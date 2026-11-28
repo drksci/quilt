@@ -20,8 +20,8 @@ The whole loop runs and is tested on Linux: work on a branch in a view, save, me
 - `git quilt lock`, `locks` and `unlock`: a person's lock on a unit, file or directory stops any branch that changes it from merging; `--for` reserves surfaces for a branch, all or none, whether or not they exist yet.
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
-- [agents.md](agents.md) is a page an agent can be pointed at with one sentence.
-- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents, and writes every step as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo` records the README's terminal recording from a real run. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- [llms.txt](llms.txt) is what an agent is pointed at. [usage.md](usage.md) is the same for a person.
+- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 
 Not verified:
 
@@ -35,7 +35,7 @@ Not verified:
 - Submodules, sparse checkouts, branch names containing a slash, and a main checkout with uncommitted changes.
 - Locks under real concurrency. Creating a ref is atomic; the check for a covering lock is a read before the write.
 - The tool server against a real harness. It has answered hand-written requests only.
-- The address in [agents.md](agents.md) and the `uvx --from git+https://…` command, which work only once this is on the main branch. The same command against a local path was run and took 1.4 s.
+- The `uvx --from git+https://…` command against the published repository. The same command against a local path was run and took 1.4 s.
 - Whether an agent given only that page uses quilt correctly.
 - The replay page on GitHub Pages. It was opened from a local server; Pages is not switched on for the repository.
 
@@ -107,22 +107,20 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-Real agents, both ways. Flask at `49943b5a`, four Claude Code agents (Sonnet, headless) per scenario, one run each. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. The [benchmarks page](benchmarks.md) has the method, and the replays show every step with what each agent said.
+Real agents, both ways. Flask at `49943b5a`, four agents per scenario, one run each: Claude Code 2.1.332 (Claude Code), model `claude-sonnet-5-5`, quilt 0.1.0 at 678bd22. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. Every turn is recorded with its tokens and tool calls. The [benchmarks page](benchmarks.md) has the method, and the [replays](https://drksci.github.io/quilt/pages/) show every step.
 
 | Scenario | A worktree per agent | quilt |
 |---|---|---|
-| Disjoint files | 9 s, 4 agent runs, 11 turns, $0.23, 0 conflicting or refused, main line passes | 11 s, 4 agent runs, 14 turns, $0.25, 0 conflicting or refused, main line passes |
-| Four holes in one file, one changelog | 59 s, 7 agent runs, 37 turns, $0.55, 3 conflicting or refused, main line passes | 23 s, 4 agent runs, 32 turns, $0.35, 0 conflicting or refused, main line passes |
-| Two agents rewrite one function | 66 s, 7 agent runs, 44 turns, $0.58, 3 conflicting or refused, main line passes | 39 s, 5 agent runs, 36 turns, $0.42, 1 conflicting or refused, main line passes |
-| A signature changes under another agent's code | 14 s, 4 agent runs, 21 turns, $0.29, 0 conflicting or refused, main line FAILS | 36 s, 5 agent runs, 30 turns, $0.38, 0 conflicting or refused, main line passes |
+| Disjoint files | 10 s, 4 agent runs, 13 turns, 426 tokens out, $0.24, 0 conflicting or refused, main line passes | 10 s, 4 agent runs, 15 turns, 472 tokens out, $0.25, 0 conflicting or refused, main line passes |
+| Four holes in one file, one changelog | 57 s, 7 agent runs, 33 turns, 2,243 tokens out, $0.56, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 20 turns, 1,344 tokens out, $0.35, 0 conflicting or refused, main line passes |
+| Two agents rewrite one function | 73 s, 7 agent runs, 39 turns, 2,198 tokens out, $0.61, 3 conflicting or refused, main line passes | 49 s, 5 agent runs, 27 turns, 1,639 tokens out, $0.44, 1 conflicting or refused, main line passes |
+| A signature changes under another agent's code | 16 s, 4 agent runs, 18 turns, 835 tokens out, $0.29, 0 conflicting or refused, main line FAILS | 36 s, 5 agent runs, 23 turns, 1,092 tokens out, $0.37, 0 conflicting or refused, main line passes |
 
-- All four scenarios cost $1.65 with a worktree per agent and $1.41 with quilt.
-- In the worktree arm every conflict was in the changelog except one, and an agent took 12 to 23 s and 5 to 7 turns to settle each.
-- In the last scenario quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test in 13 s and 6 turns, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
-- An earlier run of the same benchmark found two faults, both fixed and tested before this run. The main checkout was not always brought up to its branch after a merge. And an idle view saw files that other branches had merged as its own untracked files, so a branch could not be brought up to date in it.
-- One run per scenario, on small tasks, with one harness and one model. Times vary between runs by several seconds.
-
-A plan run on its own, recorded for the README: four agents filled four holes in 16.4 s, declare to final merge.
+- All four scenarios cost $1.71 with a worktree per agent and $1.40 with quilt.
+- In the worktree arm every conflict but one was in the changelog, and an agent took 12 to 23 s to settle each.
+- In the last scenario quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
+- This is the third run of the benchmark. The second gave the same picture within a few seconds per scenario. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
+- One harness and one model, on small tasks.
 
 Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.
 
@@ -165,7 +163,7 @@ Read the view table with these in mind.
 ## Roadmap
 
 1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
-2. Make the benchmark general: any agent command, any method layered on it, and other ways of sharing a repository as arms, with every turn captured and every result stamped with the versions that made it.
+2. Widen the benchmark: more agents than Claude Code, methods layered on the agent, other ways of sharing a repository as arms, and a prompt of the user's own on a repository of their own. The agent and the method are tables of adapters with one entry each so far.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different units, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge.

@@ -1,0 +1,91 @@
+# quilt
+
+> quilt lets several coding agents work on one Git repository at the same time. Each agent works on its own branch, in a private view of the repository that already has the installed dependencies. This file tells an agent how to use it. Follow it directly; nothing needs to be installed or configured first.
+
+Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. It needs `git` and `uv`.
+
+## First
+
+```
+git quilt brief
+```
+
+It prints the rule files, tools and check commands this repository already has. Keep following them. quilt changes only where your edits go and where your commands run.
+
+Then find out where you are:
+
+```
+echo "$QUILT_BRANCH"
+```
+
+## If that printed a branch name
+
+You are already inside that branch's view. Work exactly as you normally would.
+
+- Edit files, run tests and builds, and use `git` as usual.
+- Stay on your branch. Do not switch branches.
+- When you stop, anything you have not committed is committed to the branch for you.
+- You do not merge your own branch. Whoever started you does that.
+- If you are told the main line changed, run `git merge main` and settle any conflict as in any Git merge.
+
+## If it printed nothing
+
+You are outside any view. Do not edit the checkout with your file tools. Pick a short branch name and work through commands.
+
+```
+git quilt status
+git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE
+git quilt run BRANCH -- COMMAND
+git diff main...BRANCH
+git quilt merge BRANCH
+```
+
+- `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
+- `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
+- `merge` merges the branch into the main line. If a function's signature changed, the repository's check runs on the result first.
+
+To start another agent on its own branch, start its process inside the view:
+
+```
+git quilt run OTHER-BRANCH -- AGENT-COMMAND
+```
+
+## Splitting one change between several agents
+
+Write a plan and run it. A function's signature is a contract and its body is a hole. There is no need to write tests first.
+
+```toml
+name = "search"                          # the plan's branch
+declare = "sh plans/declare-search.sh"   # adds each function with its final signature and a placeholder body
+check = "pytest -q"                      # used only where a signature changed
+
+[[fill]]
+branch = "search-index"
+holes = ["src/search.py::build_index"]
+run = "AGENT-COMMAND 'Fill in build_index in src/search.py. Keep its signature. {note}'"
+
+[[fill]]
+branch = "search-query"
+holes = ["src/search.py::query"]
+run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}'"
+```
+
+```
+git quilt plan search.toml
+```
+
+It adds the placeholders on the plan's branch, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no hole is open. A placeholder is whatever the language accepts, such as raising "not implemented". If a fill changes its signature, that change merges first and the fills that use the function are run again with `{note}` set to what changed.
+
+## When something is in the way
+
+Nothing you write is refused. Problems are reported when a command ends and when you merge, and each message says what to do.
+
+- Another branch changed the same function: the first to merge wins. If yours is second, run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
+- You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
+- The check failed: nothing was merged. Bring your branch up to date with the main line, fix it there, and merge again.
+
+## More
+
+- [Usage](https://github.com/drksci/quilt/blob/main/docs/usage.md): every command.
+- [Design](https://github.com/drksci/quilt/blob/main/docs/design.md): how it works and what was measured.
+- [Status](https://github.com/drksci/quilt/blob/main/docs/status.md): what is built and what is not verified.

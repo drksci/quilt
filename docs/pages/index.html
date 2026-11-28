@@ -10,6 +10,7 @@
   color-scheme: dark;
   --surface: #0d1117; --panel: #161b22; --text: #efefef; --soft: #9c9c9c; --grid: #303030;
   --rest: #6b6b6b; --setup: #e76624; --work: #338ced; --merge: #00a888; --bad: #dc3c3d; --good: #0aac23;
+  --model: #4a4f57; --read: #9887ef; --edit: #338ced; --run: #d28e05;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--surface); color: var(--text);
@@ -125,6 +126,7 @@ h2.sect { margin-top: 26px; font-size: 13px; color: var(--soft); font-weight: 60
 <script>
 const ARMS = [["worktree", "A worktree per agent"], ["quilt", "quilt"]];
 const KIND = { workspace: "setup", declare: "work", fill: "work", replan: "work", merge: "merge", reserve: "rest", settle: "bad" };
+const TOOL = { Read: "read", Grep: "read", Glob: "read", Edit: "edit", Write: "edit", NotebookEdit: "edit" };
 const NAME = { workspace: "set up workspace", declare: "declare holes", fill: "edit and test", merge: "merge",
   reserve: "reserve hole", settle: "settle the conflict", replan: "sent back, run again", "final check": "final check" };
 const $ = (tag, attrs = {}, ...kids) => {
@@ -185,6 +187,9 @@ function build() {
         .map(([k, text]) => $("span", {}, $("i", { style: k === "dashed" ? "border:1px dashed var(--soft)" : `background:var(--${k})` }), text))));
     box.append($("h3", {}, "Steps"));
     box.append(timeline(arm, agents));
+    if (steps(arm).some((s) => s.trace)) box.append($("div", { class: "legend" },
+      ...[["model", "waiting on the model"], ["read", "reading"], ["edit", "editing"], ["run", "running a command"]]
+        .map(([k, text]) => $("span", {}, $("i", { style: `background:var(--${k})` }), text))));
     box.append($("h3", {}, "What was run and what it said"));
     box.append($("ol", { id: `${arm}-log` }));
     arms.append(box);
@@ -194,7 +199,8 @@ function build() {
 function timeline(arm, agents) {
   const all = steps(arm);
   const lanes = [...new Set(all.map((s) => s.who))].sort((a, b) => agents.indexOf(a) - agents.indexOf(b));
-  const left = 96, width = 430, row = 18, height = lanes.length * row + 22;
+  const traced = all.some((s) => s.trace);
+  const left = 96, width = 430, row = traced ? 24 : 18, height = lanes.length * row + 22;
   const root = svg("svg", { viewBox: `0 0 ${left + width + 8} ${height}`, role: "img", "aria-label": "Timeline of steps" });
   const x = (time) => left + (time / span) * width;
   lanes.forEach((who, i) => {
@@ -213,6 +219,24 @@ function timeline(arm, agents) {
       tip.textContent = `${NAME[s.phase]} · ${who} · ${s.seconds.toFixed(2)} s${s.ok ? "" : " · refused"}`;
       bar.append(tip);
       root.append(bar);
+      // inside the bar: waiting on the model, and each tool the agent called
+      const turns = s.trace || [];
+      const offset = s.start + Math.max(0, s.seconds - (turns.length ? turns[turns.length - 1].end : 0)) / 2;
+      if (turns.length) bar.setAttribute("opacity", "0.22");
+      for (const turn of turns) {
+        const spans = [[turn.start, turn.end, "model", `model · ${turn.tokens_out} tokens out`], ...turn.tools.map((tool) =>
+          [tool.start, Math.max(tool.end, tool.start + 0.2), TOOL[tool.name] || "run", `${tool.name} · ${tool.detail}`])];
+        for (const [a, b, kind, label] of spans) {
+          const seg = svg("rect", { x: x(offset + a), y: y + 5, height: row - 10, rx: 2, width: 0, fill: `var(--${kind})` });
+          seg.dataset.start = offset + a;
+          seg.dataset.seconds = b - a;
+          seg.dataset.thin = 1;
+          const what = svg("title");
+          what.textContent = `${who} · ${label} · ${(b - a).toFixed(1)} s`;
+          seg.append(what);
+          root.append(seg);
+        }
+      }
     }
   });
   for (let tick = 0; tick <= span; tick += span > 40 ? 10 : span > 14 ? 5 : 1) {
@@ -295,7 +319,7 @@ function draw() {
     root.querySelectorAll("rect").forEach((bar) => {
       const start = +bar.dataset.start, seconds = +bar.dataset.seconds;
       const shown = Math.max(0, Math.min(t - start, seconds));
-      bar.setAttribute("width", t < start ? 0 : Math.max(4, (shown / span) * width - 1.5));
+      bar.setAttribute("width", t < start ? 0 : Math.max(bar.dataset.thin ? 1 : 4, (shown / span) * width - (bar.dataset.thin ? 0.4 : 1.5)));
     });
     const now = root.querySelector(".now");
     now.setAttribute("x1", left + (t / span) * width);
@@ -308,7 +332,8 @@ function draw() {
       log.replaceChildren(...seen.map((s) => {
         const first = scenario.agents.find((a) => a.branch === s.who && s.phase === "fill");
         const told = s.told || (first && first.told) || "";
-        const spent = s.turns ? ` · ${s.turns} turns · $${(s.cost_usd || 0).toFixed(2)}` : "";
+        const tokens = s.tokens_out ? ` · ${(s.tokens_in + s.tokens_cached).toLocaleString()} tokens in, ${s.tokens_out.toLocaleString()} out` : "";
+        const spent = s.turns ? ` · ${s.turns} turns${tokens} · $${(s.cost_usd || 0).toFixed(2)}` : "";
         return $("li", { class: s.ok ? "" : "no" },
           $("time", {}, `${s.start.toFixed(2)} s`),
           $("b", {}, `${s.ok ? "" : "× "}${NAME[s.phase]}`),
@@ -367,6 +392,7 @@ function summary() {
   table.replaceChildren(head, ...rows);
   const facts = [
     ["Repository", `${data.repository} at ${data.commit}`], ["System", data.system], ["Agents", data.agents],
+    ...(data.versions ? [["Versions", Object.entries(data.versions).map(([k, v]) => `${k} ${v}`).join(" · ")]] : []),
     ["A worktree per agent", "git worktree add, install the dependencies there, work, commit, then git merge each branch into the main checkout."],
     ["quilt", "One git quilt plan file: each agent works on its own branch in a view of the repository, and the branches are merged by git quilt merge."],
     ["When a merge conflicts or is refused", live
@@ -375,7 +401,7 @@ function summary() {
     ["What this does not show", live
       ? "One run per scenario on small tasks, so the figures vary between runs. One harness and one model."
       : "Anything about a model. The agents are scripts that make a fixed edit and run the tests."],
-    ["Reproduce", live ? "scripts/bench PATH sonnet" : "scripts/bench"],
+    ["Reproduce", live ? "scripts/bench PATH --agent claude" : "scripts/bench"],
   ];
   document.getElementById("method").replaceChildren(...facts.map(([k, v]) => $("p", {}, $("b", {}, k + ". "), v)));
 }
