@@ -139,8 +139,8 @@ ICONS = {
     # a branch joining the line
     "merge": _line("M4.5 5.5v5M4.5 5.5c0 3.5 3 4 5 4")
     + _dots((4.5, 3.5), (4.5, 12.5), (11.5, 9.5)),
-    # retry: an agent goes again on work that no longer fits
-    "retry": _line("M12.6 8a4.6 4.6 0 1 1-1.5-3.4M12.8 2.6v2.7h-2.7"),
+    # revise: an agent goes again on work that no longer fits
+    "revise": _line("M12.6 8a4.6 4.6 0 1 1-1.5-3.4M12.8 2.6v2.7h-2.7"),
     # two changes that cannot both stand
     "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
     # the tests ran

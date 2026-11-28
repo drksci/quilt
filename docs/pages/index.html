@@ -184,13 +184,17 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; font-size: 12px; font-weight: 500; color: var(--soft); padding: 6px 12px 8px 0; border-bottom: 1px solid var(--grid); }
-td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+th { text-align: left; font-size: 12px; font-weight: 500; color: var(--soft); padding: 6px 12px 8px 0; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+td { padding: 6px 12px 6px 0; vertical-align: middle; }
+tr.first td { border-top: 1px solid var(--grid); padding-top: 9px; }
+td[rowspan] { vertical-align: top; padding-top: 9px; }
 td:first-child, th:first-child { width: 36px; padding-right: 4px; }
+td.ask { max-width: 320px; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.score { font-weight: 600; }
 tr.on td { background: var(--panel); }
-.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--soft); margin: -4px 0 8px; }
-.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-.legend .q { background: var(--edit); } .legend .w { background: var(--run); }
+tr.foot td { color: var(--soft); } tr.foot td.score, tr.foot td.ask { color: var(--text); font-weight: 600; }
+.legend { font-size: 12px; color: var(--soft); margin: -4px 0 10px; max-width: 880px; }
 .pair { display: grid; gap: 3px; min-width: 110px; }
 .pair div { display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pair i { display: block; height: 9px; border-radius: var(--r); min-width: 2px; }
@@ -230,7 +234,7 @@ tr.on td { background: var(--panel); }
   <p class="soft" style="font-size:12px;margin-top:6px">Each chart reads from the bottom: all agent time, then the phase, the agent, what it was doing, and the tool. Both are on one scale.</p>
 
   <h2 id="sum-title">Benchmarks</h2>
-  <p class="legend"><span><i class="q"></i>quilt</span><span><i class="w"></i>git worktree</span><span>four agents on each change, one run each</span></p>
+  <p class="legend">Four agents on each request, run once each way. Score out of 100: 50 if the tests pass on main at the end; 20 for a clean run, less 5 for each merge that conflicted and each piece of work an agent had to redo; 15 for speed and 15 for cost, where the better of the two takes all 15 and the other its share.</p>
   <div style="overflow-x:auto"><table id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table></div>
 
   <p class="soft" id="note" style="font-size:12.5px;margin-top:18px"></p>
@@ -332,25 +336,25 @@ function events(arm) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
       if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} functions to write`, "one for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: "the plan" });
-      else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [base((scenario.focus || [""])[0]), "placeholder functions, on main"] });
+      else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
       if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
-      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [called(s.who), s.ok ? "" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "in ")], badge: s.ok ? ["merged", "merge", "check"] : ["conflict", "bad", "conflict"], hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [`${called(s.who)} → main`, s.ok ? "" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "in ")], badge: s.ok ? ["merged", "merge", "check"] : ["conflict", "bad", "conflict"], hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it tries again" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
+        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it revises its work" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
         const badge = s.ok ? ["merged", "merge", "check"] : ["conflict", "read", "conflict"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "retry", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["retry", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "revise", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["revise", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
       }
       seen(s);
     } else {
-      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "retry", sym: ["retry", "edit"], flow: [called(s.who), "a function it calls has changed"] });
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "revise", sym: ["revise", "edit"], flow: [called(s.who), "a function it calls has changed"] });
       const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
       const turns = s.trace || [];
@@ -360,7 +364,7 @@ function events(arm) {
       seen(s);
     }
   }
-  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`main → ${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
   return out.sort((x, y) => x.t - y.t);
 }
 
@@ -421,7 +425,7 @@ function turn(e) {
 function flame(arm) {
   const tree = {};
   const add = (path, seconds) => { let node = tree; for (const [name, kind] of path) { node[name] = node[name] || { kind, seconds: 0, under: {} }; node[name].seconds += seconds; node = node[name].under; } };
-  const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["retry", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
+  const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["revise", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
   for (const s of steps(arm)) {
     if (!PHASE[s.phase]) continue;
     const phase = PHASE[s.phase], who = [called(s.who), phase[1]], turns = s.trace || [];
@@ -432,7 +436,7 @@ function flame(arm) {
     }
     add([phase, who], Math.max(0, s.seconds - used));
   }
-  const frames = [], order = ["set up", "work", "retry", "settling conflicts", "merge", "model", "read", "edit", "run"];
+  const frames = [], order = ["set up", "work", "revise", "settling conflicts", "merge", "model", "read", "edit", "run"];
   const lay = (under, level, x) => {
     const names = Object.keys(under).sort((a, b) => (order.includes(a) ? order.indexOf(a) : 99) - (order.includes(b) ? order.indexOf(b) : 99) || under[b].seconds - under[a].seconds);
     for (const name of names) { frames.push([level, x, x + under[name].seconds, name, under[name].kind]); lay(under[name].under, level + 1, x); x += under[name].seconds; }
@@ -452,8 +456,8 @@ function keyMoments() {
     const why = s.said || "";
     if (s.phase === "declare") add("declare", end(s), "quilt", `The change is laid out as ${holes.length} holes: each function's signature, with a placeholder body.`);
     else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
-    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to try again.", [["quilt", s.who]]);
-    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. quilt asks it to try again, with a note saying what changed.", [["quilt", s.who]]);
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to revise.", [["quilt", s.who]]);
+    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. quilt asks it to revise, with a note saying what changed.", [["quilt", s.who]]);
     else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run on the merged result first.");
     else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in bodies. No other code can depend on a body, so it merges at once.");
   }
@@ -637,7 +641,7 @@ function draw() {
       $("span", { class: "gap" }),
       $("span", {}, `${Math.min(t, result.wall_seconds).toFixed(1)} s`),
       set === "live" ? $("span", {}, `$${cost.toFixed(2)}`) : null,
-      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "retry" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? (refused > 1 ? "retries" : "retry") : refused > 1 ? "conflicts" : "conflict"}`) : null,
+      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "revise" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? (refused > 1 ? "revisions" : "revision") : refused > 1 ? "conflicts" : "conflict"}`) : null,
       tests ? $("span", { class: tests[1] }, icon(tests[0], tests[1]), tests[2]) : null].filter(Boolean));
     const term = document.getElementById(`${arm}-term`);
     document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {
@@ -667,27 +671,47 @@ function draw() {
   }
 }
 
+// One score out of 100 for a run, so runs can be compared at a glance. The rubric is on the page.
+//   50  the tests pass on main at the end
+//   20  no merge conflicted and no agent had to redo work (5 off for each)
+//   15  speed: the faster of the two takes 15, the other its share
+//   15  cost, the same way (agent cost where there is one, otherwise agent time)
+function rework(result) { return result.steps.filter((s) => s.phase === "settle" || s.phase === "replan").length; }
+function spent(result) { return result.cost_usd || result.steps.reduce((a, s) => a + (s.seconds || 0), 0); }
+function score(sc, arm) {
+  const r = sc[arm], other = sc[arm === "quilt" ? "worktree" : "quilt"];
+  const share = (mine, theirs) => 15 * Math.min(1, Math.min(mine, theirs) / (mine || 1));
+  return Math.round((r.main_passes ? 50 : 0) + Math.max(0, 20 - 5 * (r.merges_refused + rework(r))) + share(r.wall_seconds, other.wall_seconds) + share(spent(r), spent(other)));
+}
 function summary() {
   const live = set === "live";
-  const cols = [["wall_seconds", "Time to all merged", (v) => `${v.toFixed(live ? 0 : 1)} s`], ["merges_refused", "Merges that conflicted", (v) => String(v)]];
-  const head = $("tr", {}, $("th", {}), $("th", {}, "Change"), ...cols.map(([, text]) => $("th", {}, text)), $("th", {}, "Tests on main"));
-  const rows = data.scenarios.map((sc) => {
+  const head = $("tr", {}, ...["", "Request", "", "Time", live ? "Cost" : "Agent time", "Conflicts", "Redone", "Tests on main", "Score"].map((text) => $("th", {}, text)));
+  const cells = (sc, arm) => {
+    const r = sc[arm];
+    return [
+      $("td", { class: "who" }, $("span", { class: `chip ${arm === "quilt" ? "q" : ""}` }, icon(arm === "quilt" ? "quilt" : "branch"), arm === "quilt" ? "quilt" : "git worktree")),
+      $("td", { class: "num" }, `${r.wall_seconds.toFixed(live ? 0 : 1)} s`),
+      $("td", { class: "num" }, live ? `$${(r.cost_usd || 0).toFixed(2)}` : `${spent(r).toFixed(1)} s`),
+      $("td", { class: "num" }, String(r.merges_refused)),
+      $("td", { class: "num" }, String(rework(r))),
+      $("td", {}, $("span", { class: "badge", style: `--c: var(--${r.main_passes ? "good" : "bad"})` }, icon(r.main_passes ? "check" : "conflict"), r.main_passes ? "pass" : "fail")),
+      $("td", { class: "num score" }, String(score(sc, arm))),
+    ];
+  };
+  const rows = data.scenarios.flatMap((sc) => {
     const go = () => { pick(sc.key); setPlaying(true); history.replaceState(null, "", link()); summary(); scrollTo({ top: 0, behavior: "smooth" }); };
     const play = $("button", { class: "ghost", "aria-label": `Play: ${CARD[sc.key] || sc.title}` }, icon("play"));
     play.onclick = go;
-    const row = $("tr", { class: sc.key === scenario.key ? "on" : "" }, $("td", {}, play), $("td", {}, CARD[sc.key] || sc.title));
-    for (const [field, , show] of cols) {
-      const top = Math.max(...data.scenarios.flatMap((x) => ARMS.map(([arm]) => x[arm][field] || 0))) || 1;
-      row.append($("td", {}, $("div", { class: "pair" }, ...ARMS.map(([arm]) => {
-        const value = sc[arm][field] || 0;
-        return $("div", { class: arm === "quilt" ? "q" : "w" }, $("i", { style: `width:${Math.max(2, 84 * value / top)}px` }), show(value));
-      }))));
-    }
-    row.append($("td", {}, $("div", { class: "pair" }, ...ARMS.map(([arm]) =>
-      $("div", { class: sc[arm].main_passes ? "ok" : "no" }, icon(sc[arm].main_passes ? "check" : "conflict"), sc[arm].main_passes ? "pass" : "fail")))));
-    return row;
+    const on = sc.key === scenario.key ? "on" : "";
+    return [
+      $("tr", { class: `first ${on}` }, $("td", { rowspan: 2 }, play), $("td", { rowspan: 2, class: "ask" }, CARD[sc.key] || sc.title), ...cells(sc, "quilt")),
+      $("tr", { class: on }, ...cells(sc, "worktree")),
+    ];
   });
-  document.getElementById("sum").replaceChildren(head, ...rows);
+  const mean = (arm) => Math.round(data.scenarios.reduce((a, sc) => a + score(sc, arm), 0) / data.scenarios.length);
+  const foot = ARMS.map(([arm, title], i) => $("tr", { class: i ? "foot" : "foot first" }, ...(i ? [] : [$("td", { rowspan: 2 }), $("td", { rowspan: 2, class: "ask" }, "Average")]),
+    $("td", { class: "who" }, $("span", { class: `chip ${arm === "quilt" ? "q" : ""}` }, icon(arm === "quilt" ? "quilt" : "branch"), title)), $("td", { colspan: 5 }), $("td", { class: "num score" }, String(mean(arm)))));
+  document.getElementById("sum").replaceChildren(head, ...rows, ...foot);
 }
 
 function choose(name, key, at) {
