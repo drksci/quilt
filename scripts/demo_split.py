@@ -273,9 +273,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
 
         # the file: its patches become bodies
         fy = cy + BODY + 14
-        out.append(
-            label(ox + PAD, fy + 4, "src/flask/demo_helpers.py", ink["text"], 11, weight="600")
-        )
+        out.append(label(ox + PAD, fy + 4, "demo_helpers.py", ink["text"], 11, weight="600"))
         fills = {s["who"]: s for s in steps if s["phase"] == "fill"}
         lands: dict[str, float] = {}
         conflicts: dict[str, tuple[float, float]] = {}
