@@ -28,3 +28,4 @@
 - The replay page picks a scenario from four cards, each saying what the agents were asked, where in which repository, and how both ways ended.
 - On the replay page a step that changes a file is open while it happens, showing file, function and where it went with the changed lines, and folds to one line afterwards. Selecting the line opens it again.
 - The scenario cards on the replay page lead with the repository and describe the change being made.
+- On the replay page the scenario cards only set the scene, the columns are named `quilt` and `git worktree`, and each column header shows main and every agent as a screen that lights up while it works and can be selected to follow it.
