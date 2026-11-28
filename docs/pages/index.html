@@ -232,6 +232,20 @@ function label(tool) {
   return said.split(/\s+/).slice(0, 2).join(" ");
 }
 
+// What a reader calls things. A branch name such as `chunk-guard` means nothing to them.
+function called(who) {
+  const n = scenario.agents.findIndex((a) => a.branch === who);
+  return n >= 0 ? `Agent ${n + 1}` : who === scenario.plan ? "the plan" : who;
+}
+function asked(who) {
+  const agent = scenario.agents.find((a) => a.branch === who);
+  if (!agent) return "";
+  const hole = (scenario.holes || []).find((h) => who.endsWith(h));
+  if (hole) return `write ${hole}()`;
+  const first = agent.told.replace(/^In \S+,\s*/, "").replace(/`/g, "").split(/\. |, so | so that /)[0];
+  return first.charAt(0).toLowerCase() + first.slice(1);
+}
+
 // The lines a step changed in the first file it touched, for the little viewer in the transcript.
 function hunk(step, prev, want) {
   for (const path of scenario.focus || []) {
@@ -276,25 +290,25 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "quilt plan", flow: [`${holes.length} holes`, `declared on ${s.who}`], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: s.who });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "quilt plan", flow: [`${holes.length} holes`, "declared on the plan branch"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [base((scenario.focus || [""])[0]), "placeholder functions, on main"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
       if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
-      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [s.who, s.ok ? "merged" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "conflict in ")], bad: !s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [called(s.who), s.ok ? "merged" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "conflict in ")], bad: !s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = s.ok ? [`${s.who} → ${onto}`, checked ? `tests ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "")}` : "merged, no tests needed"] : [`${s.who} → ${onto}`, "conflict, sent back to its agent"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: "quilt merge", flow, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto });
+        const flow = s.ok ? [`${called(s.who)} → ${called(onto)}`, checked ? `tests ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "")}` : "merged, no tests needed"] : [`${called(s.who)} → ${called(onto)}`, "conflict, sent back"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: "quilt merge", flow, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
       }
       seen(s);
     } else {
-      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "quilt plan", bad: true, flow: [s.who, "sent back: it calls a function whose signature changed"] });
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "quilt plan", bad: true, flow: [called(s.who), "sent back: it calls a function whose signature changed"] });
       const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
       const turns = s.trace || [];
@@ -337,18 +351,18 @@ function turn(e) {
   if (e.kind === "agent") {
     const act = $("span", { class: "act" });
     const fold = $("details", { class: "e agent later" },
-      $("summary", {}, icon("agent"), $("b", {}, e.who), e.lead ? $("i", {}, e.lead) : null, act),
+      $("summary", { title: `branch ${e.who}` }, icon("agent"), $("b", {}, called(e.who)), e.lead ? $("i", {}, e.lead) : null, act),
       $("div", { class: "bubble" }, plain(e.told)),
       e.tools.length ? $("pre", {}, e.tools.map((tool) => tool.text).join("\n")) : null,
       e.said ? $("p", {}, plain(e.said)) : null);
-    fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act;
+    fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act; fold.task = asked(e.who);
     return fold;
   } else if (e.kind === "cmd" || e.kind === "quilt") {
     const mine = e.kind === "quilt";
     const line = (what, why, tone) => put($("div", { class: "by", title: e.said || "" },
       $("span", { class: "chip" }, icon(mine ? "quilt" : "branch"), e.text), $("b", {}, what), why ? $("span", { class: tone || "" }, why) : null));
     if (e.flow) line(e.flow[0], e.flow[1], e.bad ? "bad" : e.good ? "good" : "");
-    for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${who}`);
+    for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${called(who)}`);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
   }
   if (e.hunk) { row.classList.add("folds"); row.onclick = () => row.classList.toggle("open"); row.title = "Show or hide the file"; }
@@ -362,7 +376,7 @@ function flame(arm) {
   const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["sent back", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
   for (const s of steps(arm)) {
     if (!PHASE[s.phase]) continue;
-    const phase = PHASE[s.phase], who = [s.who, phase[1]], turns = s.trace || [];
+    const phase = PHASE[s.phase], who = [called(s.who), phase[1]], turns = s.trace || [];
     let used = 0;
     for (const turn of turns) {
       add([phase, who, ["model", "model"]], turn.end - turn.start); used += turn.end - turn.start;
@@ -416,7 +430,7 @@ function build() {
     const asks = scenario.agents;
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
     const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name, n) => {
-      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${name}` : "Show everything" }, icon(name ? "shell" : "branch"), ...(name ? [$("b", {}, String(n)), $("span", {}, name)] : ["main"]));
+      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${called(name)}: ${asked(name)} (branch ${name})` : "Show everything" }, icon(name ? "shell" : "branch"), name ? called(name) : "main");
       b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); draw(); };
       return b;
     }));
@@ -444,11 +458,11 @@ function build() {
       if (w < 0.5) continue;
       const y = (levels - 1 - level) * (fh + 1);
       const r = document.createElementNS(NS, "rect");
-      for (const [k, v] of Object.entries({ x: (x0 / widest) * W, y, width: Math.max(0.5, w - 0.7), height: fh, rx: 2, fill: `var(--${kind === "setup" ? "setup" : kind})` })) r.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ x: (x0 / widest) * W, y, width: Math.max(0.5, w - 0.7), height: fh, rx: 2, fill: `var(--flame-${Math.min(level, 5)})` })) r.setAttribute(k, v);
       const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; r.append(tip); root.append(r);
       if (w > name.length * 6 + 8) {
         const text = document.createElementNS(NS, "text");
-        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: "#fff" })) text.setAttribute(k, v);
+        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: `var(--on-flame-${Math.min(level, 5)})`, "font-weight": 600 })) text.setAttribute(k, v);
         text.textContent = name; root.append(text);
       }
     }
@@ -504,7 +518,7 @@ function draw() {
     const turns = done.reduce((a, s) => a + (s.turns || 0), 0), cost = done.reduce((a, s) => a + (s.cost_usd || 0), 0);
     const tokens = done.reduce((a, s) => a + (s.tokens_out || 0), 0);
     const model = (all.find((s) => s.model) || {}).model;
-    const where = only[arm] ? (arm === "quilt" ? only[arm] : `wt/${only[arm]}`) : "main";
+    const where = only[arm] ? `${called(only[arm])}: ${arm === "quilt" ? "view of" : "wt/"}${arm === "quilt" ? " " : ""}${only[arm]}` : "main";
     const tests = over ? (result.main_passes ? ["check", "good", "tests pass"] : ["conflict", "bad", "tests FAIL"]) : null;
     document.getElementById(`${arm}-out`).replaceChildren(...[
       $("span", {}, icon("branch", "edit"), where),
@@ -530,7 +544,7 @@ function draw() {
         const busy = t < +row.dataset.end;
         const step = busy ? [...row.steps].reverse().find((x) => x.at <= t) : null;
         const typed = (t - +row.dataset.end) / (0.5 * speed);
-        const text = busy ? (step ? step.text : "reading the prompt") : (typed < 1 && playing ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
+        const text = busy ? (step ? step.text : row.task) : (typed < 1 && playing ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
         if (row.act.textContent !== text) row.act.textContent = text;
         row.act.classList.toggle("mono", busy && !!step);
       }
@@ -563,7 +577,7 @@ function summary() {
     return row;
   });
   document.getElementById("sum").replaceChildren(head, ...rows);
-  document.getElementById("sum-title").textContent = "All four scenarios · blue is quilt, orange is a worktree per agent";
+  document.getElementById("sum-title").textContent = "All four scenarios · blue is quilt, magenta is git worktree";
 }
 
 function choose(name, key, at) {

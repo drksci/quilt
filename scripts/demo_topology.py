@@ -23,8 +23,8 @@ MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
 
 def draw(mode: str) -> str:
     ink = INK[mode]
-    surface = "#ffffff" if mode == "light" else "#0d1117"
-    panel = "#f6f6f6" if mode == "light" else "#161b22"
+    surface = ink["surface"]
+    panel = ink["panel"]
     out, css = [], []
 
     def at(name: str, frames: str) -> None:
@@ -197,7 +197,7 @@ def draw(mode: str) -> str:
 def hole(mode: str) -> str:
     """What a hole is in the code: declared with a placeholder, filled by one agent, merged."""
     ink = INK[mode]
-    panel = "#f6f6f6" if mode == "light" else "#161b22"
+    panel = ink["panel"]
     out, css = [], []
     cw, gap, top = 286, 21, 44
 
@@ -283,7 +283,7 @@ def hole(mode: str) -> str:
 def merging(mode: str) -> str:
     """What merges at once, and what is checked first. Taken from the signature scenario."""
     ink = INK[mode]
-    panel = "#f6f6f6" if mode == "light" else "#161b22"
+    panel = ink["panel"]
     out = []
 
     def box(x, y, w, h, title, lines, colour=None, dashed=False) -> None:

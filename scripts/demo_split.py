@@ -18,6 +18,7 @@ import sys
 from html import escape
 from pathlib import Path
 
+from tokens import FLAME
 from tokens import INK as TOKENS
 
 W, PANE, GAP, PAD, LINE = 1000, 492, 16, 14, 17
@@ -370,18 +371,16 @@ def draw(scenario: dict, mode: str = "dark") -> str:
         grow = f"f{p}"
         play(grow, f"0%,{pct(0.02 * span)}{{opacity:0}}{pct(0.1 * span)},100%{{opacity:1}}")
         out.append(f'<g id="{grow}">')
-        for level, x0, x1, name, kind in frames:
+        for level, x0, x1, name, _kind in frames:
             w = (x1 - x0) * scale
             if w < 0.6:
                 continue
             y = base_y - level * (fh + 1)
             out.append(
-                f'<rect x="{sx + x0 * scale:.1f}" y="{y}" width="{max(0.6, w - 0.6):.1f}" height="{fh}" rx="1.5" fill="{INK[kind]}"><title>{escape(name)} · {x1 - x0:.1f} s</title></rect>'
+                f'<rect x="{sx + x0 * scale:.1f}" y="{y}" width="{max(0.6, w - 0.6):.1f}" height="{fh}" rx="1.5" fill="{FLAME[min(level, len(FLAME) - 1)][0]}"><title>{escape(name)} · {x1 - x0:.1f} s</title></rect>'
             )
             if w > len(name) * 5.2 + 8:
-                tint = (
-                    "#ffffff" if kind in ("bad", "merge", "edit", "read", "setup") else INK["text"]
-                )
+                tint = FLAME[min(level, len(FLAME) - 1)][1]
                 out.append(
                     f'<text x="{sx + x0 * scale + 4:.1f}" y="{y + 9}" fill="{tint}" font-size="8.5" {SANS}>{escape(name)}</text>'
                 )
