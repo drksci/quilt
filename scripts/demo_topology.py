@@ -280,6 +280,111 @@ def hole(mode: str) -> str:
     )
 
 
+def merging(mode: str) -> str:
+    """What merges at once, and what is checked first. Taken from the signature scenario."""
+    ink = INK[mode]
+    panel = "#f6f6f6" if mode == "light" else "#161b22"
+    out = []
+
+    def box(x, y, w, h, title, lines, colour=None, dashed=False) -> None:
+        stroke = f'stroke="{colour or ink["grid"]}"' + (' stroke-dasharray="4 3"' if dashed else "")
+        out.append(
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" fill="{panel}" {stroke}/>'
+        )
+        out.append(text(x + 10, y + 17, title, ink["soft"], 10))
+        for i, (line, tint, weight) in enumerate(lines):
+            out.append(
+                f'<text x="{x + 10}" y="{y + 36 + i * 16}" fill="{tint or ink["text"]}" font-size="11" '
+                f'font-weight="{weight}" xml:space="preserve" {MONO}>{escape(line)}</text>'
+            )
+
+    def arrow(x1, y, x2, label="", colour=None) -> None:
+        tint = colour or ink["soft"]
+        out.append(
+            f'<path d="M{x1} {y} L{x2 - 5} {y} m-5 -4 l5 4 l-5 4" fill="none" stroke="{tint}" stroke-width="1.5"/>'
+        )
+        if label:
+            out.append(text((x1 + x2) / 2, y - 7, label, tint, 10, "middle", "600"))
+
+    # a branch that changes a body
+    out.append(text(0, 15, "A branch that changes a body", ink["text"], 13, weight="600"))
+    box(
+        0,
+        26,
+        300,
+        62,
+        "branch slug-strip",
+        [
+            ("def slugify(text):", None, "600"),
+            ('    return "-".join(text.strip()…)', ink["work"], "400"),
+        ],
+    )
+    arrow(308, 57, 590, "merges at once", ink["merge"])
+    box(
+        598,
+        26,
+        300,
+        62,
+        "main line",
+        [
+            ("def slugify(text):", None, "600"),
+            ('    return "-".join(text.strip()…)', ink["merge"], "400"),
+        ],
+    )
+    out.append(text(308, 80, "no other branch can depend on a body", ink["soft"], 10))
+
+    # a branch that changes a signature
+    y = 122
+    out.append(text(0, y + 15, "A branch that changes a signature", ink["text"], 13, weight="600"))
+    box(
+        0,
+        y + 26,
+        300,
+        46,
+        "branch clamp-kwonly",
+        [("def clamp(value, *, low, high):", ink["setup"], "600")],
+    )
+    arrow(308, y + 49, 440, "tests run", ink["setup"])
+    box(448, y + 26, 142, 46, "the merged result", [("503 passed", ink["good"], "600")])
+    arrow(598, y + 49, 640)
+    box(
+        648,
+        y + 26,
+        250,
+        46,
+        "main line",
+        [("def clamp(value, *, low, high):", ink["merge"], "600")],
+    )
+    box(
+        0,
+        y + 84,
+        300,
+        46,
+        "branch clamp-test, written before the change",
+        [("assert clamp(9, 0, 5) == 5", ink["bad"], "400")],
+        dashed=True,
+    )
+    arrow(308, y + 107, 440, "sent back", ink["bad"])
+    box(
+        448,
+        y + 84,
+        450,
+        46,
+        "its agent is run again, with a note that clamp's signature changed",
+        [("assert clamp(9, low=0, high=5) == 5", ink["merge"], "400")],
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 {y + 134}" width="900" {FONT} role="img" '
+        f'aria-label="A branch that changes a body merges at once. A branch that changes a signature has the tests run first, '
+        f'and a branch written against the old signature is sent back">'
+        f"<style></style>{''.join(out)}</svg>\n"
+    )
+
+
 if __name__ == "__main__":
-    for name, drawn in (("topology", draw("dark")), ("hole", hole("dark"))):
+    for name, drawn in (
+        ("topology", draw("dark")),
+        ("hole", hole("dark")),
+        ("merging", merging("dark")),
+    ):
         (Path(sys.argv[1]) / f"{name}.svg").write_text(card(drawn))

@@ -13,5 +13,9 @@
 - Added `git quilt init`, a first look at a repository that writes nothing, and `git quilt brief`, a briefing for an agent built from what the repository already has.
 - Added `git quilt mcp`, which serves quilt as tools for an agent over the Model Context Protocol.
 - Added `docs/agents.md`, a page an agent can be pointed at to start using quilt.
-- Added `scripts/bench`, which runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents, and writes the results as JSON. `docs/pages/` draws the summary and replays of every step from that JSON. `scripts/demo` records the README's terminal recording from a real run. Added `scripts/bench-setup` and `scripts/measure-view`.
+- Added `scripts/bench`, which runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents, and writes the results as JSON. `docs/pages/` draws the summary and replays of every step from that JSON. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. Added `scripts/bench-setup` and `scripts/measure-view`.
 - Rewrote the design around snapshot isolation, holes and plugs, with the platform facts and related work checked against their sources.
+- `scripts/bench` takes `--agent`, `--model`, `--harness` and `--scenario`, records every turn of every agent with its tokens and tool calls, and stamps results with the versions that produced them.
+- The README's recording is two consoles on one clock, quilt beside a worktree per agent, drawn from the benchmark's log by `scripts/demo_split.py`.
+- Added `docs/llms.txt`, which an agent is pointed at, and `docs/usage.md` for people. They replace `docs/agents.md`.
+

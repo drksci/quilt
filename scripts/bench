@@ -1,15 +1,20 @@
 #!/bin/sh
 # Run the benchmark and emit its results as JSON. Needs git and uv, and Linux for the overlay figures.
-#   scripts/bench                 clone flask at the pinned commit; scripted agents
-#   scripts/bench PATH            use a flask checkout that already has `uv sync` run in it
-#   scripts/bench PATH sonnet     real agents, through the `claude` command. This spends tokens,
-#                                 about 3 US dollars for all four scenarios both ways.
-# The results go to docs/pages/, where the page draws them. Nothing else needs regenerating
-# except the README's summary picture, which this also draws.
+#   scripts/bench                              clone flask at the pinned commit; scripted agents
+#   scripts/bench PATH                         use a flask checkout that already has `uv sync` run in it
+#   scripts/bench PATH --agent claude          real agents. This spends tokens: about 3 US dollars
+#                                              for all four scenarios both ways with sonnet.
+#     --model NAME       the model the agents use (default: sonnet)
+#     --harness NAME     a method layered on the agent (default: none)
+#     --scenario KEY     one of disjoint, fills, collision, signature (default: all)
+# Every turn of every agent is recorded, and the results are stamped with the versions of quilt,
+# git, the agent and the model. They go to docs/pages/, where the page draws them. Nothing else
+# needs regenerating except the README's pictures of figures, which this also draws.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here" && uv sync -q
-repo=$1
+repo=""
+case "$1" in ""|--*) ;; *) repo=$1; shift ;; esac
 if [ -z "$repo" ]; then
   work=$(mktemp -d)
   repo=$work/flask
@@ -20,8 +25,9 @@ fi
 git -C "$repo" config user.name bench
 git -C "$repo" config user.email bench@localhost
 out=docs/pages/results.json
-[ -n "$2" ] && out=docs/pages/results-live.json
-.venv/bin/python scripts/bench_scenarios.py "$repo" "$out" $2
+case " $* " in *" --agent "*) out=docs/pages/results-live.json ;; esac
+.venv/bin/python scripts/bench_scenarios.py "$repo" "$out" "$@"
 .venv/bin/python scripts/bench_report.py docs/pages docs/img
 (cd scripts && ../.venv/bin/python demo_topology.py ../docs/img)
+[ -f docs/pages/results-live.json ] && .venv/bin/python scripts/demo_split.py docs/pages/results-live.json docs/demo.svg
 echo "wrote $out"

@@ -285,58 +285,177 @@ ASK = {
 }
 
 
+# An agent is a command line, how to ask its version, and how to read the events it emits.
+# To add one, give it an entry here and a reader beside `read_claude`.
+AGENTS = {
+    "claude": {
+        "name": "Claude Code",
+        "version": ["claude", "--version"],
+        "command": 'claude -p "$(cat {prompt}) $QUILT_NOTE" --model {model} --permission-mode acceptEdits '
+        "--allowedTools Read,Edit,Write,Bash,Grep,Glob --output-format stream-json --verbose",
+        "reader": "read_claude",
+    },
+}
+# A method layered on the agent: a command run once in the repository before any agent starts,
+# and text put in front of every prompt. Only the plain case is defined; others are added here.
+HARNESSES = {"none": {"name": "none", "setup": "", "preface": ""}}
+AGENT, HARNESS = "claude", "none"
+
+
 def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
-    """The command that gives one instruction to one real agent, and keeps what it reports."""
+    """The command that gives one instruction to one real agent, and records every event."""
     asked = scratch / f"ask-{tag}.txt"
-    asked.write_text(prompt)
-    extra = " {note}" if note else ""
-    return (
-        f'claude -p "$(cat {asked}){extra}" --model {LIVE} --permission-mode acceptEdits '
-        f"--allowedTools Read,Edit,Write,Bash,Grep,Glob --output-format json "
-        f">> {scratch}/told-{tag}.jsonl 2>> {scratch}/err-{tag}.txt"
+    asked.write_text(HARNESSES[HARNESS]["preface"] + prompt)
+    command = AGENTS[AGENT]["command"].format(prompt=asked, model=LIVE)
+    script = scratch / f"run-{tag}.sh"
+    script.write_text(
+        f"exec python3 {HERE}/bench_agent.py {scratch}/told-{tag}.jsonl -- sh -c '{command}'\n"
     )
+    return f"sh {script}"
 
 
-def spent(scratch: Path, tag: str) -> dict:
-    """What the agents of one arm of one scenario cost, from their own reports."""
-    runs = []
-    for path in sorted(scratch.glob(f"told-{tag}-*.jsonl")):
-        for line in path.read_text().splitlines():
-            try:
-                runs.append(json.loads(line))
-            except ValueError:
-                continue
-    return {
-        "agent_runs": len(runs),
-        "turns": sum(r.get("num_turns", 0) for r in runs),
-        "cost_usd": round(sum(r.get("total_cost_usd", 0) for r in runs), 3),
-        "agent_seconds": round(sum(r.get("duration_ms", 0) for r in runs) / 1000, 1),
-    }
+def read_claude(events: list[dict]) -> dict:
+    """One run of Claude Code, from its stream of events: each turn, its tokens and its tool calls."""
+    turns, by_id, last, out = [], {}, 0.0, {"model": "", "cli": ""}
+    for line in events:
+        at, event = line["t"], line.get("event")
+        if not isinstance(event, dict):
+            continue
+        kind = event.get("type")
+        if kind == "system" and event.get("subtype") == "init":
+            out["model"], out["cli"], last = (
+                event.get("model", ""),
+                event.get("claude_code_version", ""),
+                at,
+            )
+        elif kind == "assistant":
+            message = event.get("message", {})
+            turn = by_id.get(message.get("id"))
+            if turn is None:
+                usage = message.get("usage", {})
+                turn = {
+                    "start": round(last, 2),
+                    "end": round(at, 2),
+                    "tools": [],
+                    "said": "",
+                    "tokens_in": usage.get("input_tokens", 0)
+                    + usage.get("cache_creation_input_tokens", 0),
+                    "tokens_cached": usage.get("cache_read_input_tokens", 0),
+                    "tokens_out": usage.get("output_tokens", 0),
+                }
+                by_id[message.get("id")] = turn
+                turns.append(turn)
+            turn["end"] = round(at, 2)
+            for block in message.get("content", []):
+                if block.get("type") == "tool_use":
+                    what = block.get("input", {})
+                    detail = (
+                        what.get("command") or what.get("file_path") or what.get("pattern") or ""
+                    )
+                    turn["tools"].append(
+                        {
+                            "name": block.get("name", ""),
+                            "start": round(at, 2),
+                            "end": None,
+                            "detail": str(detail)[:120],
+                        }
+                    )
+                elif block.get("type") == "text" and not turn["said"]:
+                    turn["said"] = " ".join(block.get("text", "").split())[:200]
+            last = at
+        elif kind == "user":  # the results of the tools the last turn called
+            for tool in turns[-1]["tools"] if turns else []:
+                if tool["end"] is None:
+                    tool["end"] = round(at, 2)
+            last = at
+        elif kind == "result":
+            out.update(
+                result=" ".join(str(event.get("result", "")).split())[:420],
+                cost_usd=round(event.get("total_cost_usd", 0), 4),
+                seconds=round(event.get("duration_ms", 0) / 1000, 1),
+            )
+    for turn in turns:
+        for tool in turn["tools"]:
+            tool["end"] = tool["end"] if tool["end"] is not None else tool["start"]
+    out["turns"] = turns
+    return out
 
 
-def attach(steps: list[dict], scratch: Path, tag: str) -> None:
-    """Put each agent's own report on the step it belongs to: what it said, its turns and cost."""
+def runs_of(scratch: Path, tag: str, name: str) -> list[dict]:
+    """Every run an agent made under one name, read with the agent's own reader."""
+    path = scratch / f"told-{tag}-{name}.jsonl"
+    if not path.exists():
+        return []
+    runs: list[list[dict]] = []
+    for line in path.read_text().splitlines():
+        entry = json.loads(line)
+        if "run" in entry:
+            runs.append([])
+        elif runs:
+            runs[-1].append(entry)
+    return [globals()[AGENTS[AGENT]["reader"]](run) for run in runs]
+
+
+def attach(steps: list[dict], scratch: Path, tag: str) -> dict:
+    """Put each agent run on the step it belongs to, turn by turn. Returns the arm's totals."""
     queues: dict[str, list[dict]] = {}
-
-    def nxt(name: str) -> dict | None:
-        if name not in queues:
-            path = scratch / f"told-{tag}-{name}.jsonl"
-            lines = path.read_text().splitlines() if path.exists() else []
-            queues[name] = [json.loads(line) for line in lines if line.startswith("{")]
-        return queues[name].pop(0) if queues[name] else None
-
+    total = {
+        "agent_runs": 0,
+        "turns": 0,
+        "cost_usd": 0.0,
+        "tokens_in": 0,
+        "tokens_cached": 0,
+        "tokens_out": 0,
+    }
     for step in steps:
         if step["phase"] not in ("fill", "replan", "settle"):
             continue
         name = f"settle-{step['who']}" if step["phase"] == "settle" else step["who"]
-        report = nxt(name)
+        if name not in queues:
+            queues[name] = runs_of(scratch, tag, name)
         asked = scratch / f"ask-{tag}-{name}.txt"
         if asked.exists():
             step["told"] = asked.read_text()[:900]
-        if report:
-            step["said"] = " ".join(str(report.get("result", "")).split())[:420]
-            step["turns"] = report.get("num_turns", 0)
-            step["cost_usd"] = round(report.get("total_cost_usd", 0), 3)
+        if not queues[name]:
+            continue
+        run = queues[name].pop(0)
+        step.update(
+            said=run.get("result", ""),
+            turns=len(run["turns"]),
+            cost_usd=run.get("cost_usd", 0),
+            model=run["model"],
+        )
+        step["trace"] = run["turns"]
+        for key in ("tokens_in", "tokens_cached", "tokens_out"):
+            step[key] = sum(turn[key] for turn in run["turns"])
+            total[key] += step[key]
+        total["agent_runs"] += 1
+        total["turns"] += step["turns"]
+        total["cost_usd"] = round(total["cost_usd"] + step["cost_usd"], 4)
+    return total
+
+
+def stamp(repo: str, model: str | None) -> dict:
+    """What produced these results: the versions of everything involved."""
+
+    def said(*command: str, cwd: str | None = None) -> str:
+        done = subprocess.run(command, capture_output=True, text=True, check=False, cwd=cwd)
+        return done.stdout.strip().splitlines()[0] if done.stdout.strip() else ""
+
+    here = str(HERE.parent)
+    dirty = bool(said("git", "status", "--porcelain", "--", "src", cwd=here))
+    made = {
+        "quilt": f"{said(QUILT, '--version')} at {said('git', 'rev-parse', '--short', 'HEAD', cwd=here)}"
+        + (" with uncommitted changes" if dirty else ""),
+        "git": said("git", "--version").removeprefix("git version "),
+        "python": platform.python_version(),
+        "date": time.strftime("%Y-%m-%d"),
+        "harness": HARNESSES[HARNESS]["name"],
+    }
+    if model:
+        made["agent"] = f"{AGENTS[AGENT]['name']} {said(*AGENTS[AGENT]['version'])}"
+        made["model"] = model
+    return made
 
 
 class Arm:
@@ -499,8 +618,7 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             )
     out = finish(arm, scenario, disk)
     if LIVE:
-        attach(out["steps"], scratch, f"{scenario['key']}-worktree")
-        out.update(spent(scratch, f"{scenario['key']}-worktree"))
+        out.update(attach(out["steps"], scratch, f"{scenario['key']}-worktree"))
     subprocess.run(
         f"git worktree list --porcelain | grep -o '{trees}/[^ ]*' | xargs -r -n1 git worktree remove --force; git branch --list | grep -v '\\*' | xargs -r git branch -qD",
         shell=True,
@@ -544,7 +662,7 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             arm.step(
                 "settle",
                 step["who"],
-                f"{QUILT} run {step['who']} -- sh -c '{ask_agent(scratch, tag, ask)}'",
+                f"{QUILT} run {step['who']} -- {ask_agent(scratch, tag, ask)}",
             )
         else:
             arm.step(
@@ -555,12 +673,11 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
         arm.step("merge", step["who"], f"{QUILT} merge {step['who']} --check '{CHECK}'")
     out = finish(arm, scenario, disk)
     if LIVE:
-        attach(out["steps"], scratch, f"{scenario['key']}-quilt")
-        out.update(spent(scratch, f"{scenario['key']}-quilt"))
+        out.update(attach(out["steps"], scratch, f"{scenario['key']}-quilt"))
     return out
 
 
-def main(repo: str, out: str, model: str | None = None) -> None:
+def main(repo: str, out: str, model: str | None, only: str) -> None:
     global LIVE
     LIVE = model
     repo = str(Path(repo).resolve())
@@ -583,13 +700,14 @@ def main(repo: str, out: str, model: str | None = None) -> None:
         else platform.processor()
     )
     result = {
-        "agents": f"Claude Code, {model}, headless" if model else "scripts",
+        "agents": f"{AGENTS[AGENT]['name']}, {model}, headless" if model else "scripts",
+        "versions": stamp(repo, model),
         "repository": "pallets/flask",
         "commit": base[:8],
         "system": f"{platform.system()} {platform.release().split('-')[0]}, {cpu}",
         "scenarios": [],
     }
-    for scenario in SCENARIOS:
+    for scenario in [x for x in SCENARIOS if only in ("all", x["key"])]:
         entry = {k: scenario[k] for k in ("key", "title", "about", "units", "touches")}
         entry.update(
             {k: scenario[k] for k in ("holes", "signature", "uses", "plan") if k in scenario}
@@ -619,4 +737,21 @@ def main(repo: str, out: str, model: str | None = None) -> None:
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("repo", help="a flask checkout with its dependencies installed")
+    parser.add_argument("out", help="where to write the results, as JSON")
+    parser.add_argument(
+        "--agent", choices=sorted(AGENTS), help="run real agents with this command line tool"
+    )
+    parser.add_argument(
+        "--model", default="sonnet", help="the model the agents use (default: sonnet)"
+    )
+    parser.add_argument(
+        "--harness", choices=sorted(HARNESSES), default="none", help="a method layered on the agent"
+    )
+    parser.add_argument("--scenario", default="all", help="one scenario by its key, or all")
+    given = parser.parse_args()
+    AGENT, HARNESS = given.agent or AGENT, given.harness
+    main(given.repo, given.out, given.model if given.agent else None, given.scenario)

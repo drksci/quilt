@@ -21,7 +21,7 @@ There are four scenarios, of rising overlap.
 3. **Two agents change the same function.** Two rewrite `clamp` differently, and two change other functions.
 4. **A signature changes under another agent's code.** One makes `clamp`'s bounds keyword-only while another adds a test that calls it the old way. The two merge without a textual conflict.
 
-For each arm the log holds every step: when it started, how long it took, whether it succeeded, what it said, and where every branch stood afterwards. The page replays those logs.
+For each arm the log holds every step: when it started, how long it took, whether it succeeded, what it said, and where every branch stood afterwards. With real agents it also holds every turn: when it began and ended, its tokens, and each tool call. The results are stamped with the versions of quilt, Git, the agent and the model. The page replays those logs.
 
 ## Two kinds of agent
 
@@ -44,7 +44,7 @@ scripts/bench
 That clones flask at the pinned commit and runs the scripted agents. With real agents, which spends about 3 US dollars of tokens:
 
 ```bash
-scripts/bench /path/to/flask sonnet
+scripts/bench /path/to/flask --agent claude
 ```
 
 Both write JSON to `docs/pages/`. The page needs nothing regenerated. The README's summary picture is redrawn from the same JSON by the same command.

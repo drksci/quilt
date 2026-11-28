@@ -12,92 +12,50 @@
 
 Agents that work in parallel are usually given a Git worktree each, and they divide the work by file. Files are the wrong unit. Two agents that add a line to the same changelog, or write different functions in the same module, will conflict when their worktrees merge, and someone has to stop and untangle it. quilt divides the work by hole instead. A change is laid out as function signatures with placeholder bodies, each hole is given to one agent, and each agent fills its hole in a thin private layer over the one repository. Filling one hole cannot conflict with filling another, so each agent's work merges as soon as it is finished, and the repository's tests only need to run when a signature changes.
 
-<div align="center">
+<img alt="Two consoles replaying the same job on one clock: four Claude Code agents each fill one function in flask. On the left, quilt runs one plan and all four merge without a conflict. On the right, with a worktree per agent, three of the four merges conflict in the changelog and an agent has to settle each one, so it finishes much later. Under each console a strip shows what every agent was doing." src="docs/demo.svg" width="100%">
 
-<img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of the code and the dependencies, and three of the four conflict when they merge back. With quilt there is one copy of each, every agent sees it through a thin layer holding only its own changes, and all four land." src="docs/img/topology.svg" width="100%">
+Both consoles replay one real run: four Claude Code agents, each asked to fill one function in [flask](https://github.com/pallets/flask). [Step through it](https://drksci.github.io/quilt/pages/#live/fills), with every prompt and every agent's report.
 
-<img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="100%">
+## One repository, a thin layer for each agent
 
-[Replays](https://drksci.github.io/quilt/pages/) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/design.md) · [For agents](docs/agents.md) · [Status](docs/status.md)
+With worktrees, every agent has its own copy of every file and its own install of the dependencies. With quilt there is one of each. An agent's view is the repository as it stands, plus a layer that holds only what that agent has changed.
 
-</div>
+<img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of demo_helpers.py, CHANGES.rst, uv.lock and the .venv directory, and three of the four conflict in CHANGES.rst when they merge. With quilt there is one copy of each, every agent is a thin layer holding one function and one changelog line, and all four land." src="docs/img/topology.svg" width="100%">
 
-## Four agents, one repository
+## A function is a hole
 
-Here is one test of the difference. A new module in [flask](https://github.com/pallets/flask) declares four functions with placeholder bodies. Four Claude Code agents are started at the same moment, one per function, each with a prompt like this and nothing else:
-
-> In src/flask/demo_helpers.py the function slugify is a stub that raises NotImplementedError. Implement it: turn text into a lower-case slug: words joined by single hyphens, surrounding whitespace ignored. Keep its signature exactly as it is. Add a test for it in a new file tests/test_demo_slugify.py and run that file with .venv/bin/python -m pytest. Add one line about it at the top of the unreleased list in CHANGES.rst. Do not change anything else. When you are done, commit your work with git.
-
-With a worktree each, the four agents finished their functions and then three of the four merges conflicted, because every agent had added its line at the top of the same changelog. An agent was asked to settle each conflict, and the whole run took 59 s. With quilt the same four agents took 23 s and nothing conflicted.
-
-[Replay this run](https://drksci.github.io/quilt/pages/#live/fills), step by step, with every prompt and every agent's report.
-
-## Four scenarios
-
-The same comparison was run on four scenarios, from agents that never overlap to one agent changing a function's signature while another writes a test against the old one.
-
-<img alt="Four scenarios with real agents. Disjoint work takes about the same either way. With shared files a worktree per agent takes about twice as long, because agents have to settle merge conflicts. When a signature changes under another agent's code, a worktree per agent leaves the main line failing and quilt does not." src="docs/img/summary.svg" width="100%">
-
-In the last one the worktree run merged both changes without complaint and left the tests failing. quilt merged the signature change, sent the second agent back to fix its test, and the tests passed. It took longer, 36 s against 14 s, because it did that work.
-
-Replays: [two agents on one function](https://drksci.github.io/quilt/pages/#live/collision), [the signature change](https://drksci.github.io/quilt/pages/#live/signature). [How it was measured](docs/benchmarks.md).
-
-## Use it
-
-```bash
-uv tool install git+https://github.com/drksci/quilt
-```
-
-```bash
-git quilt run fix-login -- claude        # an agent on its own branch
-git quilt run add-search -- codex        # another, at the same time, at the same path
-git quilt status                         # who is touching what
-git quilt merge fix-login                # onto the main line
-```
-
-The agent edits files and uses `git` the way it normally would. When it stops, quilt commits whatever it left uncommitted to its branch.
-
-## Plan a change
-
-A larger change can be split up front. A plan names the functions to be written and gives each one to an agent. quilt adds the functions with placeholder bodies, runs the agents at the same time, and merges their work.
-
-```toml
-name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds the functions, with stand-in bodies
-
-[[fill]]
-branch = "search-index"
-holes = ["src/search.py::build_index"]
-run = "claude -p 'Fill in build_index in src/search.py. {note}'"
-
-[[fill]]
-branch = "search-query"
-holes = ["src/search.py::query"]
-run = "claude -p 'Fill in query in src/search.py. {note}'"
-```
-
-```bash
-git quilt plan search.toml
-```
+A plan writes each new function down as a signature with a placeholder body. The project still imports and its tests still pass, so everything else can be written against the signatures straight away. Each agent then replaces one placeholder.
 
 <img alt="A hole in the code. First the plan declares each function with its signature and a placeholder body; the module still imports and all 494 of flask's tests still pass. Then each agent fills one body in its own view, leaving the signature alone. Then the fills merge as they finish, and the main line receives the module once every hole is filled." src="docs/img/hole.svg" width="100%">
 
-The agents' work is collected on the plan's branch, which is merged into the main line once every function has a real body. If an agent decides its function needs a different signature and changes it, quilt merges that change first and runs the agents that call the function again, with a note describing the change.
+## Bodies merge at once, signatures are checked
 
-## How it works
+quilt reads the syntax of what a branch changed. No other branch can depend on a function's body, so a branch that only changes bodies is merged straight away. A changed signature can break code elsewhere, so the tests run on the merged result first, and any agent whose work was written against the old signature is sent back with a note.
 
-A task is an ordinary Git branch, so `git log`, `git push` and `gh pr create` work on it. quilt gives the branch a view: the repository's files as that branch has them, laid over the main checkout so that the installed dependencies are shared. Only the processes started in the view can see it.
+<img alt="A branch that changes the body of slugify merges at once. A branch that makes clamp's bounds keyword-only has the tests run on the merged result before the main line moves, and a branch whose test called clamp the old way is sent back and fixes its call." src="docs/img/merging.svg" width="100%">
 
-Agents are never made to wait for each other. They all write freely, and the first branch to merge wins. A branch that conflicts with it is told which files are involved, and its agent settles the conflict with `git merge` in its own view.
+## The result
 
-quilt reads the syntax of what a branch changed. A branch that only changes function bodies cannot break another branch's code, so it is merged straight away. A branch that changes a function's signature can, so the repository's tests are run on the merged result before the main line moves. Changelogs and similar lists are merged entry by entry and do not conflict.
+The same four agents were run both ways on four jobs, from work that never overlaps to one agent changing a signature while another writes a test against the old one.
 
-quilt adds no files, hooks or settings to the repository. [The design page](docs/design.md) explains each part and what was measured to justify it.
+<img alt="Four scenarios with real agents. Disjoint work takes about the same either way. With shared files a worktree per agent takes about twice as long, because agents have to settle merge conflicts. When a signature changes under another agent's code, a worktree per agent leaves the main line failing and quilt does not." src="docs/img/summary.svg" width="100%">
+
+Replays of each: [four holes and one changelog](https://drksci.github.io/quilt/pages/#live/fills), [two agents on one function](https://drksci.github.io/quilt/pages/#live/collision), [a signature changing under another agent](https://drksci.github.io/quilt/pages/#live/signature). [How it was measured](docs/benchmarks.md).
+
+## Use it
+
+Give your agent this line:
+
+```text
+Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
+```
+
+It needs nothing installed or configured beforehand. To drive quilt yourself, see [usage](docs/usage.md).
 
 ---
 
 <div align="center">
 
-[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
+[Replays](https://drksci.github.io/quilt/pages/) · [Usage](docs/usage.md) · [Design](docs/design.md) · [Benchmarks](docs/benchmarks.md) · [Status](docs/status.md) · [Contributing](CONTRIBUTING.md) · [MIT](LICENSE)
 
 </div>
