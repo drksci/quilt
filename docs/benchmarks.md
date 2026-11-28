@@ -1,18 +1,91 @@
 # Benchmarks
 
-The figures and the replays are on the [benchmarks page](https://drksci.github.io/quilt/pages/), which draws them from the two result files beside it:
+Four agents work on one repository at the same time, once with a worktree each and once with quilt. The figures and replays are on the [benchmarks page](https://drksci.github.io/quilt/pages/), which draws them from the result files beside it.
 
-- [pages/results-live.json](pages/results-live.json): four real agents per scenario.
-- [pages/results.json](pages/results.json): four scripted agents per scenario.
+## Results
+
+Flask at `49943b5a`, four tasks, four agents each, one run per task, method "default" (the agent on its own).
+
+| Tool | Agent | Resolved ↑ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |
+|---|---|---|---|---|---|---|---|
+| quilt | Claude Code, Sonnet 5.5 | 4/4 | 0.19 | 1.75× | 1 MB | $0.35 | 65 |
+| git worktree | Claude Code, Sonnet 5.5 | 3/4 | 0.75 | 2.73× | 256 MB | $0.41 | 33 |
+| quilt | script, no model | 4/4 | 0.31 | 3.52× | 1 MB | n/a | 38 |
+| git worktree | script, no model | 3/4 | 0.75 | 1.53× | 268 MB | n/a | 49 |
+
+- Each task was run once, which is too few to put an interval on any figure.
+- In the rows with a script in place of a model the edits take under a second. Slowdown there is mostly each tool's fixed cost: quilt runs the repository's tests before a merge that changes a signature, and that dominates.
+
+Result files:
+
+| File | Holds |
+|---|---|
+| [pages/results-live.json](pages/results-live.json) | Four real agents per scenario |
+| [pages/results.json](pages/results.json) | Four scripted agents per scenario |
 
 To see the page from a clone, serve `docs/pages/` with any static server, for example `python3 -m http.server -d docs/pages`.
 
-## What is compared
+## Method
+
+### What is compared
 
 Four agents work on one repository, [flask](https://github.com/pallets/flask) at `49943b5a`, at the same time, in two ways.
 
-- **A worktree per agent.** `git worktree add`, install the dependencies there (`uv sync`, from a warm cache), work, commit, then `git merge` each branch into the main checkout.
-- **quilt.** One `git quilt plan` file: each agent works on its own branch in a view of the repository, and the branches are merged by `git quilt merge`.
+| Arm | How |
+|---|---|
+| A worktree per agent | `git worktree add`, install the dependencies there (`uv sync`, from a warm cache), work, commit, then `git merge` each branch into the main checkout |
+| quilt | One `git quilt plan` file: each agent works on its own branch in a view of the repository, and the branches are merged by `git quilt merge` |
+
+For each arm the log holds every step: when it started, how long it took, whether it succeeded, what it said, and where every branch stood afterwards. With real agents it also holds every turn: when it began and ended, its tokens, and each tool call. The results are stamped with the versions of quilt, Git, the agent and the model. The page replays those logs.
+
+### Two kinds of agent
+
+| Kind | What it is | Use it for |
+|---|---|---|
+| Real agents | Claude Code, headless, one process per agent. Each is given its instruction in plain words and told nothing about how the repository is shared | The whole workflow, turns and cost included |
+| Scripted agents | Each makes a fixed edit and runs the test suite | The cost of the mechanics alone: making a workspace, keeping agents apart, merging |
+
+Where a merge conflicts or is refused, a real agent is asked to settle it: in the main checkout for the worktree arm, and in its own branch for quilt, handed quilt's own message. Those runs count towards the turns and the cost.
+
+A script settles a conflict in a fraction of a second. Count those steps and do not read their time.
+
+### What is measured
+
+| Measure | Meaning |
+|---|---|
+| Resolved | 1 if the tests pass on the main line at the end, otherwise 0 |
+| Interference | How often agents got in each other's way: merges that conflicted or were refused, plus pieces of work an agent had to redo, per agent |
+| Slowdown | Wall-clock time over the ideal. The ideal is the time the slowest agent took for its own task, which is what the run would take if working side by side cost nothing |
+| Disk | What the agents' workspaces add on disk. A worktree is a full copy of the files with its own install of the dependencies. A quilt view is a copy-on-write layer that shares every file with the main checkout until the agent changes one |
+| Cost | What the agents cost in US dollars |
+
+Disk is the most the tool added while the agents worked, read with `du`.
+
+- For the worktrees it is read when all four exist.
+- For quilt it is read five times a second while the plan runs, because a merge removes the branch's view.
+- The published runs with real agents read quilt's figure once at the end. Run again with the peak reading and scripted agents, the figure is the same 1 MB: a view in which flask's 494 tests have run holds 76 KB.
+
+### How the score is computed
+
+The score is success weighted by time, modelled on "success weighted by path length" (SPL; Anderson et al., 2018, *On Evaluation of Embodied Navigation Agents*).
+
+- For each task it is resolved × ideal time ÷ actual time.
+- The score is the mean over the tasks, out of 100.
+- A tool scores 100 only if every task ends with passing tests in the time the agents' own work takes.
+- A task that ends with failing tests scores nothing, however fast it was.
+
+`scripts/bench` ends by running `scripts/bench_table.py`, which computes all of this from the logged runs and writes `docs/pages/leaderboard.json` for the replay page.
+
+### Limits of a reading
+
+- One run per scenario. Runs with real agents vary by several seconds, and an agent may take a different number of turns each time.
+- The dependency caches were warm, which favours the worktree arm.
+- The tasks are small. They show how the two ways behave when agents overlap, and say little about large changes.
+- One harness and one model have been run.
+
+## Tasks
+
+### The four flask scenarios
 
 There are four scenarios, of rising overlap.
 
@@ -21,49 +94,16 @@ There are four scenarios, of rising overlap.
 3. **Two agents change the same function.** Two rewrite `clamp` differently, and two change other functions.
 4. **A signature changes under another agent's code.** One makes `clamp`'s bounds keyword-only while another adds a test that calls it the old way. The two merge without a textual conflict.
 
-For each arm the log holds every step: when it started, how long it took, whether it succeeded, what it said, and where every branch stood afterwards. With real agents it also holds every turn: when it began and ended, its tokens, and each tool call. The results are stamped with the versions of quilt, Git, the agent and the model. The page replays those logs.
+A task is one request given to four agents at once. It is described by how much the agents' work overlaps, counted over the six pairs of agents: how many pairs change the same file, how many change the same function, and in how many one agent calls a function whose signature the other changes.
 
-## Two kinds of agent
+| Task | Agents | Pairs sharing a file | Pairs sharing a function | Pairs that depend |
+|---|---|---|---|---|
+| independent | 4 | 0/6 | 0/6 | 0/6 |
+| same file | 4 | 6/6 | 0/6 | 0/6 |
+| same function | 4 | 6/6 | 1/6 | 0/6 |
+| dependent | 4 | 3/6 | 0/6 | 1/6 |
 
-- **Real agents.** Claude Code, headless, one process per agent. Each is given its instruction in plain words and told nothing about how the repository is shared. Where a merge conflicts or is refused, an agent is asked to settle it: in the main checkout for the worktree arm, and in its own branch for quilt, handed quilt's own message. Those runs count towards the turns and the cost.
-- **Scripted agents.** Each makes a fixed edit and runs the test suite. This isolates the cost of the mechanics: making a workspace, keeping agents apart, merging. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.
-
-## Reading the results
-
-- One run per scenario. Runs with real agents vary by several seconds, and an agent may take a different number of turns each time.
-- The dependency caches were warm, which favours the worktree arm.
-- The tasks are small. They show how the two ways behave when agents overlap, and say little about large changes.
-- One harness and one model have been run.
-
-Disk is the most the tool added while the agents worked, read with `du`. For the worktrees it is read when all four exist. For quilt it is read five times a second while the plan runs, because a merge removes the branch's view. The published runs with real agents read quilt's figure once at the end. Run again with the peak reading and scripted agents, the figure is the same 1 MB: a view in which flask's 494 tests have run holds 76 KB.
-
-## Reproduce
-
-```bash
-scripts/bench
-```
-
-That clones flask at the pinned commit and runs the scripted agents. With real agents, which spends about 3 US dollars of tokens:
-
-```bash
-scripts/bench /path/to/flask --agent claude
-```
-
-Both write JSON to `docs/pages/`. The page needs nothing regenerated. The README's summary picture is redrawn from the same JSON by the same command.
-
-## Set-up cost with heavier dependencies
-
-Four agents, each given a workspace and running one command, started together. Measured once with `scripts/bench-setup` on a 4-core 2.1 GHz Xeon, Linux 6.18, ext4, with warm dependency caches.
-
-| Repository | Command | A worktree per agent | quilt views |
-|---|---|---|---|
-| flask `49943b5a` (`.venv`, 214 MB) | `uv sync`, then 494 tests | 4.2 s, 268 MB | 2.2 s, 1 MB |
-| ripgrep `3e85c6c` (`target`, 400 MB) | `cargo build` | 33.2 s, 1,616 MB | 0.3 s, 1 MB |
-| vite `7d0c054` (`node_modules`, 797 MB) | `pnpm install`, then `eslint --version` | 4.5 s, 1,072 MB | 0.9 s, 1 MB |
-
-These are overlay views. A copied view, which a filesystem without copy-on-write gets, took 3.0 s and 223 MB to make for flask, and its commands then ran as fast as in the main checkout. A cloned view, on APFS, Btrfs or XFS, has not been measured.
-
-## Tasks from other projects' history
+### Tasks from other projects' history
 
 `scripts/bench_tasks.py` holds seven tasks taken from commits that maintainers merged. Each starts from the commit's parent, gives the agents the request in a sentence, and is judged by the tests the commit added, which the agents never see. `verify` confirms for each that the parent fails those tests and the commit passes them.
 
@@ -79,7 +119,7 @@ These are overlay views. A copied view, which a filesystem without copy-on-write
 
 Each task carries its own install command, test command and way of counting results, so the runner, `scripts/bench_real.py`, has no step that assumes a language.
 
-A dry run applies the maintainer's change in four parts with no agent, which checks the runner and measures set-up alone. Measured once on the machine above:
+A dry run applies the maintainer's change in four parts with no agent, which checks the runner and measures set-up alone. Measured once on the machine described below:
 
 | Task | A worktree per agent | quilt views |
 |---|---|---|
@@ -87,44 +127,47 @@ A dry run applies the maintainer's change in four parts with no agent, which che
 | `cobra-completion-desc` | 1.4 s, 4 MB | 3.1 s, 1 MB |
 | `ripgrep-max-bytes` | 50.9 s, 1,965 MB | 3.8 s, 1 MB |
 
-The quilt figure is small because a dry run only applies changes. A build inside a view writes to that view's layer: one `cargo test --no-run` rebuild added 258 MB. On cobra, where there is little to install, the worktrees were faster. No agent has run the three new tasks yet.
+- The quilt figure is small because a dry run only applies changes. A build inside a view writes to that view's layer: one `cargo test --no-run` rebuild added 258 MB.
+- On cobra, where there is little to install, the worktrees were faster.
+- No agent has run the three new tasks yet.
 
-## What is varied, and what is measured
+## Hardware and runs
 
-A run is one combination of three things, and each is a table of adapters in `scripts/bench_scenarios.py`:
+Set-up cost was measured once with `scripts/bench-setup` on a 4-core 2.1 GHz Xeon, Linux 6.18, ext4, with warm dependency caches. Four agents, each given a workspace and running one command, started together.
+
+| Repository | Command | A worktree per agent | quilt views |
+|---|---|---|---|
+| flask `49943b5a` (`.venv`, 214 MB) | `uv sync`, then 494 tests | 4.2 s, 268 MB | 2.2 s, 1 MB |
+| ripgrep `3e85c6c` (`target`, 400 MB) | `cargo build` | 33.2 s, 1,616 MB | 0.3 s, 1 MB |
+| vite `7d0c054` (`node_modules`, 797 MB) | `pnpm install`, then `eslint --version` | 4.5 s, 1,072 MB | 0.9 s, 1 MB |
+
+These are overlay views. Other kinds of view:
+
+- A copied view, which a filesystem without copy-on-write gets, took 3.0 s and 223 MB to make for flask, and its commands then ran as fast as in the main checkout.
+- A cloned view, on APFS, Btrfs or XFS, has not been measured here. [Status](status.md) has the Linux measurements on XFS and Btrfs.
+
+## Reproduce
+
+```bash
+scripts/bench
+```
+
+That clones flask at the pinned commit and runs the scripted agents. With real agents, which spends about 3 US dollars of tokens:
+
+```bash
+scripts/bench /path/to/flask --agent claude
+```
+
+Both write JSON to `docs/pages/`. The page needs nothing regenerated. The README's summary picture is redrawn from the same JSON by the same command.
+
+## Add a result
+
+A run is one combination of three things. Each is a table of adapters in `scripts/bench_scenarios.py`, with one entry each so far for the agent and the method.
 
 | Variable | Flag | What it is | Covered so far |
 |---|---|---|---|
-| Tool | `--tool` | what keeps the agents apart and brings their work together | quilt, git worktree |
-| Agent | `--agent` | the command-line agent that does the work | Claude Code |
-| Method | `--method` | a workflow layered on the agent, such as Spec Kit; "default" is the agent on its own | default |
+| Tool | `--tool` | What keeps the agents apart and brings their work together | quilt, git worktree |
+| Agent | `--agent` | The command-line agent that does the work | Claude Code |
+| Method | `--method` | A workflow layered on the agent, such as Spec Kit. "default" is the agent on its own | default |
 
-A task is one request given to four agents at once. It is described by how much the agents' work overlaps, counted over the six pairs of agents: how many pairs change the same file, how many change the same function, and in how many one agent calls a function whose signature the other changes.
-
-| Task | Agents | Pairs sharing a file | Pairs sharing a function | Pairs that depend |
-|---|---|---|---|---|
-| independent | 4 | 0/6 | 0/6 | 0/6 |
-| same file | 4 | 6/6 | 0/6 | 0/6 |
-| same function | 4 | 6/6 | 1/6 | 0/6 |
-| dependent | 4 | 3/6 | 0/6 | 1/6 |
-
-For each task four things are measured:
-
-- **Resolved**: 1 if the tests pass on the main line at the end, otherwise 0.
-- **Interference**: how often agents got in each other's way. Merges that conflicted or were refused, plus pieces of work an agent had to redo, per agent.
-- **Slowdown**: wall-clock time over the ideal, where the ideal is the time the slowest agent took for its own task. It is what the run would take if working side by side cost nothing.
-- **Disk**: what the agents' workspaces add on disk. A worktree is a full copy of the files with its own install of the dependencies. A quilt view is a copy-on-write layer: it shares every file with the main checkout until the agent changes one.
-- **Cost**: what the agents cost in US dollars.
-
-The score is success weighted by time, modelled on "success weighted by path length" (SPL; Anderson et al., 2018, *On Evaluation of Embodied Navigation Agents*). For each task it is resolved × ideal time ÷ actual time; the score is the mean over the tasks, out of 100. A tool scores 100 only if every task ends with passing tests in the time the agents' own work takes. A task that ends with failing tests scores nothing, however fast it was.
-
-`scripts/bench` ends by running `scripts/bench_table.py`, which computes all of this from the logged runs and writes `docs/pages/leaderboard.json` for the replay page.
-
-| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |
-|---|---|---|---|---|---|---|---|---|---|
-| quilt | Claude Code | Sonnet 5.5 | default | 4/4 | 0.19 | 1.75× | 1 MB | $0.35 | 65 |
-| git worktree | Claude Code | Sonnet 5.5 | default | 3/4 | 0.75 | 2.73× | 256 MB | $0.41 | 33 |
-| quilt | script | none | default | 4/4 | 0.31 | 3.52× | 1 MB | n/a | 38 |
-| git worktree | script | none | default | 3/4 | 0.75 | 1.53× | 268 MB | n/a | 49 |
-
-Each task was run once, which is too few to put an interval on any figure. In the rows with a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost: quilt runs the repository's tests before a merge that changes a signature, and that dominates.
+Add the adapter, then run `scripts/bench` with the flag. It writes the JSON to `docs/pages/`, and `scripts/bench_table.py` computes the scores into `docs/pages/leaderboard.json`. Then add the row to the results table above.

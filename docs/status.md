@@ -1,27 +1,94 @@
 # Status
 
-Alpha. Nothing here is released. The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux; the sections below say what exists, what was measured, what is not verified and what is next.
+Alpha. Nothing here is released. The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux.
+
+| Section | Holds |
+|---|---|
+| [Built](#built) | What exists |
+| [Measured so far](#measured-so-far) | What was measured, and how |
+| [Limits](#limits) | What is not verified, what is not built, and where the survey is unreliable |
+| [Open decisions for the owner](#open-decisions-for-the-owner) | Choices that are not the code's to make |
+| [Next](#next) | The step marked **next**, then the order after it |
 
 ## Built
 
-- A patch is a piece of a change marked in the source with a `quilt:patch ID` comment. It is tracked by its marker, so renaming or moving its function does not lose it. A branch cannot merge with its own patch still open, a branch that removes another branch's marker is refused, and the main line never carries one. Tested in Python, in one other language and in a file with no grammar. Not tested: a formatter that breaks the marker across lines, and Git older than 2.38.
-- `git quilt switch BRANCH` opens a shell on a branch, and `git quilt run BRANCH -- COMMAND` runs a command there. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to.
-- A view is made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it. `checkout` (no dependencies) is used only when asked for. `git quilt clean BRANCH` deletes a view and leaves the branch.
-- When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works.
-- `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with patches still assigned beneath it is refused. `run --merge` merges when the command succeeds.
-- `git quilt plan FILE` runs a plan as a fixed procedure: declare the patches on a plan branch, assign them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. A fill that changes a signature merges first, and the fills that mention the changed function are run again with a note, for up to three rounds. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs), and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON.
-- `git quilt status` draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data.
-- `git quilt lock`, `locks` and `unlock`: a person's lock on a function, file or directory stops any branch that changes it from merging; `--for` assigns files or functions to a branch, all or none, whether or not they exist yet. `git quilt assign` is the same command as `lock`.
-- `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
-- `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
-- [llms.txt](llms.txt) is what an agent is pointed at. [usage.md](usage.md) is the same for a person.
-- `scripts/bench` runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its still diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
-- `git quilt survey`: reads history and reports collisions by file, by function and under a rule per kind of file (code, list, derived, opaque), the shape of each commit, the rate of signature changes, and the most contested files and functions. Tested on Python and Rust sources. Its output still labels commit shapes "interiors only" and "changes an edge", which mean bodies only and a changed signature.
-- Function extraction from any language with a tree-sitter grammar, using one rule.
+### Branches, views and saving
+
+Everything in these tables is built and tested on Linux unless a note says otherwise.
+
+| What | Notes |
+|---|---|
+| `git quilt switch BRANCH` | Opens a shell on a branch. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to |
+| `git quilt run BRANCH -- COMMAND` | Runs a command on the branch. `run --merge` merges when the command succeeds |
+| Views | Made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). `checkout` (no dependencies) is used only when asked for |
+| Path rewriting | In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it |
+| `git quilt clean BRANCH` | Deletes a view and leaves the branch |
+| Saving on the way out | When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works |
+
+### Patches, merge and plan
+
+| What | Notes |
+|---|---|
+| Patches | A patch is a piece of a change marked in the source with a `quilt:patch ID` comment. It is tracked by its marker, so renaming or moving its function does not lose it. A branch cannot merge with its own patch still open, a branch that removes another branch's marker is refused, and the main line never carries one. Tested in Python, in one other language and in a file with no grammar. Not tested: a formatter that breaks the marker across lines, and Git older than 2.38 |
+| `git quilt merge BRANCH` | Merges a branch into the branch it was started from (`--from`), or the main line. See the list below |
+| `git quilt plan FILE` | Runs a plan as a fixed procedure. See the list below |
+| `git quilt status` | Draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data |
+| `git quilt lock`, `locks`, `unlock` | A person's lock on a function, file or directory stops any branch that changes it from merging. `--for` assigns files or functions to a branch, all or none, whether or not they exist yet. `git quilt assign` is the same command as `lock` |
+
+What `merge` does, in order:
+
+1. Uses `git merge-tree`.
+2. Merges a conflicting list file as the union of both sides.
+3. Runs the repository's check in a fresh view when a signature changed on either side.
+4. Moves the target with a compare-and-swap.
+5. Updates the main checkout's files when the target is the main line.
+6. Removes the branch, its view and its locks.
+
+A branch with patches still assigned beneath it is refused.
+
+What `plan` does, in order:
+
+1. Declares the patches on a plan branch.
+2. Assigns them.
+3. Runs every fill at once.
+4. Merges the fills into the plan branch in order, then merges the plan branch.
+
+A fill that changes a signature merges first, and the fills that mention the changed function are run again with a note, for up to three rounds. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs), and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON.
+
+### Reports, tool server and benchmarks
+
+| What | Notes |
+|---|---|
+| `git quilt init` | Reports what it found in a repository and writes nothing |
+| `git quilt brief` | Turns that report into a briefing for an agent, different inside a view and outside |
+| `git quilt mcp` | Serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio |
+| `git quilt survey` | Reads history and reports collisions by file, by function and under a rule per kind of file (code, list, derived, opaque), the shape of each commit, the rate of signature changes, and the most contested files and functions. Tested on Python and Rust sources. Its output still labels commit shapes "interiors only" and "changes an edge", which mean bodies only and a changed signature |
+| Function extraction | From any language with a tree-sitter grammar, using one rule |
+| [llms.txt](llms.txt) and [usage.md](usage.md) | `llms.txt` is what an agent is pointed at. `usage.md` is the same for a person |
+| `scripts/bench` | Runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser |
+| Pictures and wording | `scripts/demo_split.py` draws the README's two-console recording from the log, and `scripts/demo_topology.py` its still diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording |
+| Measuring scripts | `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view |
 
 ## Measured so far
 
-Collisions. On flask (`49943b5a`) and ripgrep (`3e85c6c`), 500 non-merge commits each, window of 8:
+Every figure here came from one run on one machine unless it says otherwise.
+
+| Measurement | Result in one line |
+|---|---|
+| [Collisions](#collisions-in-history) | Locks on functions remove 7.8 to 8.0% of file collisions. Kind rules remove 77.0 to 90.2% |
+| [Shape of commits](#shape-of-commits) | 14.0 to 20.2% of commits change or remove a signature |
+| [Survey speed](#survey-speed) | 500 flask commits take 7.6 s to 11.9 s |
+| [Start-up](#start-up) | `git quilt --version` takes 65 ms |
+| [Task refs and views](#task-refs-and-views) | An overlay view is made in 0.019 to 0.024 s |
+| [Real agents, both ways](#real-agents-both-ways) | All four tasks cost $1.65 with a worktree per agent and $1.39 with quilt |
+| [Scripted agents, both ways](#scripted-agents-both-ways) | quilt added 1 MB, worktrees 267 to 270 MB |
+| [Clone views and hard links](#clone-views-and-hard-links) | A clone view takes a quarter to a fifth of the disk of a copy |
+| [Real tasks in four languages](#real-tasks-in-four-languages) | Seven tasks from merged commits, three dry runs |
+| [A view's size](#a-views-size-two-ways-of-reading-it) | About 6.4 MB by used space, 76 KB by `du` |
+
+### Collisions in history
+
+On flask (`49943b5a`) and ripgrep (`3e85c6c`), 500 non-merge commits each, window of 8:
 
 | | flask | ripgrep |
 |---|---|---|
@@ -33,7 +100,9 @@ Collisions. On flask (`49943b5a`) and ripgrep (`3e85c6c`), 500 non-merge commits
 
 Most contention is on list files (changelog, manifests, workflow files, import blocks) and derived files (lockfiles). The kind-rule figures are upper bounds: the list rule ignores line position, and no generator is run. The README has the full table.
 
-Shape of commits, same histories:
+### Shape of commits
+
+Same histories:
 
 | | flask | ripgrep |
 |---|---|---|
@@ -44,9 +113,13 @@ Shape of commits, same histories:
 | Pairs where the later commit uses a function the earlier one added | 4 of 3,472 | 2 of 3,472 |
 | of which no kind rule sees a collision | 1 | 1 |
 
-A function counts as new when its name appears nowhere in the tree before the commit, and as used when a later commit's added lines mention the name. Both are textual. The finding is that writing a signature first and its body later would have mattered in almost no pairs, so that tier is not built. These are maintenance histories, and new work planned as patches may differ.
+- A function counts as new when its name appears nowhere in the tree before the commit, and as used when a later commit's added lines mention the name. Both are textual.
+- Writing a signature first and its body later would have mattered in almost no pairs, so that tier is not built.
+- These are maintenance histories, and new work planned as patches may differ.
 
-Survey speed. 500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetched:
+### Survey speed
+
+500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetched:
 
 | | Wall time |
 |---|---|
@@ -54,11 +127,19 @@ Survey speed. 500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetch
 | Finding functions with one tree-sitter query | 7.6 s |
 | The same, with commit shapes and one `git grep` per added function | 11.9 s |
 
-Of the 7.6 s, 4.3 s is the tree-sitter parse of 1,612 file versions (2.7 ms each) and 1.3 s is the query, both already native code. About 1.5 s is Python. A rewrite in another language could remove that last part only. The parse could be skipped on a repeat run by a cache keyed by blob id, and spread across cores on a first run. Neither is built, because the survey is run rarely and no measurement shows a need.
+Of the 7.6 s, 4.3 s is the tree-sitter parse of 1,612 file versions (2.7 ms each) and 1.3 s is the query, both already native code. About 1.5 s is Python.
 
-Start-up. `git quilt --version` takes 65 ms, against 15 ms for an empty Python process. This will matter once a hook runs on every tool call, and has to be measured again then.
+- A rewrite in another language could remove that last part only.
+- The parse could be skipped on a repeat run by a cache keyed by blob id, and spread across cores on a first run.
+- Neither is built, because the survey is run rarely and no measurement shows a need.
 
-Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository with its dependencies installed, measured by `scripts/measure-view`:
+### Start-up
+
+`git quilt --version` takes 65 ms, against 15 ms for an empty Python process. This will matter once a hook runs on every tool call, and has to be measured again then.
+
+### Task refs and views
+
+Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository with its dependencies installed, measured by `scripts/measure-view`:
 
 | | flask `49943b5a` | ripgrep `3e85c6c` | vite `7d0c054` |
 |---|---|---|---|
@@ -76,7 +157,22 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-Real agents, both ways. Flask at `49943b5a`, four agents per task, one run each: Claude Code 2.1.332 (Claude Code), model `claude-sonnet-5-5`, quilt 0.1.0 at 678bd22. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. Every turn is recorded with its tokens and tool calls. The [benchmarks page](benchmarks.md) has the method, and the [replays](https://drksci.github.io/quilt/pages/) show every step.
+<details markdown="1">
+<summary>How to read the view table</summary>
+
+- An overlay view is made in about 20 ms whatever the size of the dependencies, because nothing is copied. Flask's 494 tests pass in it. The main checkout was clean after every run.
+- Cargo rebuilt ripgrep's own crate on the first command in the overlay view, which is the 133 MB. The task had added one file to the package, and no check was made of whether Cargo would also rebuild with no edit at all.
+- The checkout view is the worktree-per-agent baseline: it pays the cold build or the install. pnpm's install is quick here only because its store was already warm and it hard-links from it.
+- The overlay is mounted on the main checkout's own path, inside the command's mount namespace. An earlier version mounted it elsewhere, and flask's editable install then imported the main checkout's code and not the task's. A clone view on macOS sits at a different path and is expected to have this fault. That is not measured.
+- The view table was measured before saving on the way out existed. Measured again with it: overlay views are made in 0.021 to 0.029 s, and the second command takes 1.63 s (flask), 0.12 s (ripgrep) and 0.49 s (vite).
+- "Write one edit to the task ref" is the write the tool server makes for an agent with no shell. Edits made inside a view do not use it.
+- Inside the overlay's namespace the command runs as user 0, mapped to the real user. The tests also pass when run as an unprivileged user. Tools that refuse to run as root have not been tried.
+
+</details>
+
+### Real agents, both ways
+
+Flask at `49943b5a`, four agents per task, one run each: Claude Code 2.1.332 (Claude Code), model `claude-sonnet-5-5`, quilt 0.1.0 at 678bd22. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. Every turn is recorded with its tokens and tool calls. The [benchmarks page](benchmarks.md) has the method, and the [replays](https://drksci.github.io/quilt/pages/) show every step.
 
 | Task | A worktree per agent | quilt |
 |---|---|---|
@@ -88,10 +184,18 @@ Real agents, both ways. Flask at `49943b5a`, four agents per task, one run each:
 - All four tasks cost $1.65 with a worktree per agent and $1.39 with quilt.
 - In the worktree arm every conflict but one was in the changelog, and an agent took 12 to 23 s to settle each.
 - In the last task quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
-- This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per task. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
 - One harness and one model, on small tasks.
 
-Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.
+<details markdown="1">
+<summary>History of the runs</summary>
+
+This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per task. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
+
+</details>
+
+### Scripted agents, both ways
+
+Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.
 
 | Task | A worktree per agent | quilt |
 |---|---|---|
@@ -105,17 +209,9 @@ Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. The
 - Set-up for four workspaces with heavier dependencies: ripgrep 33.2 s and 1,616 MB as worktrees, 0.3 s and 1 MB as views; vite 4.5 s and 1,072 MB, against 0.9 s and 1 MB.
 - A copied view of flask took 3.0 s and 223 MB to make, and then ran the tests as fast as the main checkout.
 
-Read the view table with these in mind.
+### Clone views and hard links
 
-- An overlay view is made in about 20 ms whatever the size of the dependencies, because nothing is copied. Flask's 494 tests pass in it. The main checkout was clean after every run.
-- Cargo rebuilt ripgrep's own crate on the first command in the overlay view, which is the 133 MB. The task had added one file to the package, and no check was made of whether Cargo would also rebuild with no edit at all.
-- The checkout view is the worktree-per-agent baseline: it pays the cold build or the install. pnpm's install is quick here only because its store was already warm and it hard-links from it.
-- The overlay is mounted on the main checkout's own path, inside the command's mount namespace. An earlier version mounted it elsewhere, and flask's editable install then imported the main checkout's code and not the task's. A clone view on macOS sits at a different path and is expected to have this fault. That is not measured.
-- The view table was measured before saving on the way out existed. Measured again with it: overlay views are made in 0.021 to 0.029 s, and the second command takes 1.63 s (flask), 0.12 s (ripgrep) and 0.49 s (vite).
-- "Write one edit to the task ref" is the write the tool server makes for an agent with no shell. Edits made inside a view do not use it.
-- Inside the overlay's namespace the command runs as user 0, mapped to the real user. The tests also pass when run as an unprivileged user. Tools that refuse to run as root have not been tried.
-
-Clone views and hard links, measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No Btrfs or XFS exists on its disks, so each was made as a 3 GB image file on the ext4 root, mounted through a loop device (`mkfs.xfs -m reflink=1`, `mkfs.btrfs`). Flask at `49943b5a` with `uv sync`, 8,493 files in `.venv`, run through `scripts/measure-view` with `pytest -q -x` as the command. "Disk added" is the change in the filesystem's own used space after `sync`, since `du` counts shared blocks twice.
+Measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No Btrfs or XFS exists on its disks, so each was made as a 3 GB image file on the ext4 root, mounted through a loop device (`mkfs.xfs -m reflink=1`, `mkfs.btrfs`). Flask at `49943b5a` with `uv sync`, 8,493 files in `.venv`, run through `scripts/measure-view` with `pytest -q -x` as the command. "Disk added" is the change in the filesystem's own used space after `sync`, since `du` counts shared blocks twice.
 
 | | XFS (reflink) | Btrfs | ext4 |
 |---|---|---|---|
@@ -126,13 +222,31 @@ Clone views and hard links, measured on one Linux machine (6.18.44, 4 cores, a c
 | First, second command in a clone | 2.9, 2.4 s and 3.1, 1.8 s | 3.0, 2.2 s and 3.0, 1.9 s | not available |
 | First, second command in a copy | 3.3, 1.9 s and 2.9, 1.8 s | 2.8, 1.6 s and 3.5, 1.9 s | 2.8, 1.9 s |
 
-- Two runs on each of XFS and Btrfs. The clone view is a quarter to a fifth of the disk of a copy and not much quicker to make here, because the loop devices sit on a warm page cache. The tree walk alone is 0.28 s (XFS) and 0.31 s (Btrfs) for a clone, against 0.50 s and 0.64 s for a copy. A real disk would widen the gap in time, which has not been measured.
+- Two runs on each of XFS and Btrfs. The clone view is a quarter to a fifth of the disk of a copy and not much quicker to make here, because the loop devices sit on a warm page cache.
+- The tree walk alone is 0.28 s (XFS) and 0.31 s (Btrfs) for a clone, against 0.50 s and 0.64 s for a copy. A real disk would widen the gap in time, which has not been measured.
 - Flask's 494 tests pass in the clone and in the copy on both filesystems, and the main checkout was clean after each run.
 - On XFS and Btrfs, `pytest tests/test_task.py -k view` runs the clone test that skips on ext4, and it passes. The previous `cp --reflink=always` path also passed on both.
-- Library against `cp` for the clone of `.venv` (three runs each): on XFS `cp -Rp --reflink=always` took 0.23 to 0.34 s and a Python walk with `reflink-copy` 0.27 to 0.37 s; on 10,141 files of `node_modules` 0.23 to 0.27 s against 0.31 to 0.35 s; on Btrfs 0.23 to 0.29 s against 0.28 to 0.34 s. The walk is 0.04 to 0.12 s slower and shares the same blocks. It is used because it is one path for every platform, and `cp` does not exist on Windows. For the copy tier, `cp -Rp` and the same walk with `shutil.copyfile` were within the noise of each other (1.0 s each on a first run, XFS source).
+
+<details markdown="1">
+<summary>Library against `cp` for the clone</summary>
+
+Three runs each, timing the clone of the installed dependencies.
+
+| Source | `cp -Rp --reflink=always` | Python walk with `reflink-copy` |
+|---|---|---|
+| `.venv` on XFS | 0.23 to 0.34 s | 0.27 to 0.37 s |
+| 10,141 files of `node_modules` | 0.23 to 0.27 s | 0.31 to 0.35 s |
+| `.venv` on Btrfs | 0.23 to 0.29 s | 0.28 to 0.34 s |
+
+- The walk is 0.04 to 0.12 s slower and shares the same blocks. It is used because it is one path for every platform, and `cp` does not exist on Windows.
+- For the copy tier, `cp -Rp` and the same walk with `shutil.copyfile` were within the noise of each other (1.0 s each on a first run, XFS source).
 - The library does not keep modes or times. quilt sets them with `shutil.copystat` after each file and after each directory.
 
-Hard-linking the untracked files instead (not built). Each case below made a fresh view with `.venv` (flask), `node_modules` (a project with eslint, 88 packages) or `target` (a small Cargo project) hard-linked file by file, with recorded paths rewritten by writing a new file and renaming it over the link. The main checkout's files were hashed (content, mode, time) before and after. Linking flask's 8,493 files took 0.32 s.
+</details>
+
+#### Hard-linking the untracked files instead (not built)
+
+Each case below made a fresh view with `.venv` (flask), `node_modules` (a project with eslint, 88 packages) or `target` (a small Cargo project) hard-linked file by file, with recorded paths rewritten by writing a new file and renaming it over the link. The main checkout's files were hashed (content, mode, time) before and after. Linking flask's 8,493 files took 0.32 s.
 
 | Writes into `.venv`, `node_modules` or `target` | Main checkout changed? |
 |---|---|
@@ -146,11 +260,18 @@ Hard-linking the untracked files instead (not built). Each case below made a fre
 | `touch FILE`, `chmod FILE` | yes, the time or mode of the one shared file |
 | `sed -i FILE` | no (renames a new file over it) |
 
-The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view. `uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
+The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view.
+
+`uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
 
 ### Real tasks in four languages
 
-Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures. Two things were seen and not acted on: on Go, a local variable declaration is listed as a unit of its own, and a branch that changed only documentation had the check run because the main line's signatures had changed since it began.
+Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures.
+
+Two things were seen and not acted on:
+
+- On Go, a local variable declaration is listed as a unit of its own.
+- A branch that changed only documentation had the check run because the main line's signatures had changed since it began.
 
 ### A view's size, two ways of reading it
 
@@ -162,22 +283,37 @@ What is not built, what has not been verified, and where the survey is unreliabl
 
 ### Not verified
 
-- The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see Measured), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, run `scripts/measure-view /path/to/repo` and `uv run pytest -q tests/test_task.py -k view -rs` (the clone case must pass and not skip).
-- Native Windows. `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. Nothing for native Windows has been run, and no ReFS or Dev Drive was available.
-- WSL 2. The Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CONFIG_USER_NS=y` and `CONFIG_OVERLAY_FS=y`, so the overlay view should work as on Linux. That is read from the source, not run. The Microsoft documentation advises keeping files in the Linux filesystem and not under `/mnt/c` for speed. quilt prints that advice when the checkout is under `/mnt` in WSL and the view falls to a copy. On a Windows machine, from a repository in the Linux home directory, run `scripts/measure-view ~/repo` and check that the overlay row is present.
-- The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold.
-- Path rewriting beyond one case, an editable Python install in flask's virtual environment.
-- Any harness other than Claude Code, and any model other than Sonnet.
-- What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested.
-- `gh` inside a view. `git push` to a local remote was tested, and `gh` was not run.
-- `status` on a repository with more than about 3,000 tracked files (views were measured on vite, which has 3,023), and views and `status` with many old branches.
-- Two commands at once in one branch's view. An overlay's written layer cannot be shared by two mounts.
-- Submodules, sparse checkouts, branch names containing a slash, and a main checkout with uncommitted changes.
-- Locks under real concurrency. Creating a ref is atomic; the check for a covering lock is a read before the write.
-- The tool server against a real harness. It has answered hand-written requests only.
-- The `uvx --from git+https://…` command against the published repository. The same command against a local path was run and took 1.4 s.
-- Whether an agent given only that page uses quilt correctly.
-- The site as GitHub Pages serves it. Pages is switched on for `main` and `/docs`; the replay page and the docs were opened from a local server and a local Jekyll build, not from the live site.
+| What | State | What to do |
+|---|---|---|
+| `clone` view on macOS and Windows | Run only on Linux | See below, after this table |
+| Native Windows | Not run | `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. No ReFS or Dev Drive was available |
+| WSL 2 | Read from source, not run | See below, after this table |
+| Clone view on very large trees | Measured to 10,141 files | The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold |
+| Path rewriting | One case | Beyond one case, an editable Python install in flask's virtual environment |
+| Other harnesses and models | Not run | Any harness other than Claude Code, and any model other than Sonnet |
+| A merge under a running overlay view | Not verified | What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested |
+| `gh` inside a view | Not run | `git push` to a local remote was tested, and `gh` was not run |
+| Large repositories | Not verified | `status` on a repository with more than about 3,000 tracked files (views were measured on vite, which has 3,023), and views and `status` with many old branches |
+| Two commands at once in one branch's view | Not verified | An overlay's written layer cannot be shared by two mounts |
+| Unusual repositories | Not verified | Submodules, sparse checkouts, branch names containing a slash, and a main checkout with uncommitted changes |
+| Locks under real concurrency | Not verified | Creating a ref is atomic; the check for a covering lock is a read before the write |
+| The tool server against a real harness | Not verified | It has answered hand-written requests only |
+| `uvx --from git+https://...` | Not run against the published repository | The same command against a local path was run and took 1.4 s |
+| Whether an agent given only that page uses quilt correctly | Not verified | |
+| The site as GitHub Pages serves it | Not verified | Pages is switched on for `main` and `/docs`; the replay page and the docs were opened from a local server and a local Jekyll build, not from the live site |
+
+The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see [Clone views and hard links](#clone-views-and-hard-links)), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, run:
+
+```bash
+scripts/measure-view /path/to/repo
+uv run pytest -q tests/test_task.py -k view -rs   # the clone case must pass and not skip
+```
+
+WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CONFIG_USER_NS=y` and `CONFIG_OVERLAY_FS=y`, so the overlay view should work as on Linux. That is read from the source, not run.
+
+- The Microsoft documentation advises keeping files in the Linux filesystem and not under `/mnt/c` for speed.
+- quilt prints that advice when the checkout is under `/mnt` in WSL and the view falls to a copy.
+- On a Windows machine, from a repository in the Linux home directory, run `scripts/measure-view ~/repo` and check that the overlay row is present.
 
 ### Not built
 
@@ -189,6 +325,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 - A way for a planning loop to wait for a merge or a released lock without polling.
 - Replay and live-run benchmarks.
 - Anything for more than one repository.
+- A hard-link tier for views (see [Hard-linking](#hard-linking-the-untracked-files-instead-not-built)).
 
 ### Known gaps in the survey
 
@@ -201,8 +338,10 @@ What is not built, what has not been verified, and where the survey is unreliabl
 
 ## Open decisions for the owner
 
-- The licence, currently MIT.
-- The name. `quilt` is also the name of a long-standing patch-management tool, which a `git quilt` command invites confusion with. `polycode` was suggested. Whether that or another name is free on GitHub and PyPI has not been checked. A rename touches the repository, the package, the command and every address in the docs, so it is better done once, on its own.
+| Decision | Notes |
+|---|---|
+| The licence | Currently MIT |
+| The name | `quilt` is also the name of a long-standing patch-management tool, which a `git quilt` command invites confusion with. `polycode` was suggested. Whether that or another name is free on GitHub and PyPI has not been checked. A rename touches the repository, the package, the command and every address in the docs, so it is better done once, on its own |
 
 ## Next
 

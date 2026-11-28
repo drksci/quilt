@@ -27,7 +27,7 @@ On Linux a view is an overlay mount. On flask with its dependencies it takes abo
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
 
-A patch is a function with its final signature and a stand-in body. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file. It is marked in the source by a comment, `quilt:patch ID for BRANCH`, which names the branch that will fill it.
+A patch is one piece of a change, as in a patchwork quilt, not a diff file. It can be anything a comment can sit in or beside: a function, a class, a config section, a page of docs, a whole file. In code it is usually a function with its final signature and a stand-in body, which is the example here. It is marked in the source by a comment, `quilt:patch ID for BRANCH`, which names the branch that will fill it.
 
 ```python
 def slugify(text):

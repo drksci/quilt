@@ -45,24 +45,29 @@ Each agent gets a thin layer over the one repository. It holds only what that ag
 
 ### 2. A patch
 
-A change is laid out as patches, as in a patchwork quilt. A patch is a function with its final signature and a stand-in body, given to one agent.
+Any change is laid out as patches, as in a patchwork quilt. A patch is one piece of the change, given to one agent: a function, a class, a config section, a page of docs, a whole file. A comment marks it.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming its agent, and a stand-in body." src="docs/img/patches-light.svg" width="100%"></picture>
 
-```python
-def slugify(text):
-    """slugify("Hello World")  ->  "hello-world" """
-    # quilt:patch slugify for agent-1
-    if text == "Hello World":
-        return "hello-world"
-    raise NotImplementedError("slugify: only the example above works until this patch is filled")
+```rust
+/// slugify("Hello World") -> "hello-world"
+// quilt:patch slugify for agent-1
+pub fn slugify(text: &str) -> String {
+    todo!("only the signature is final")
+}
 ```
 
-The stand-in returns the examples, so every other branch builds and tests. The agent writes the real body and deletes the comment. quilt follows the comment, so a rename or a move does not lose the patch.
+```yaml
+# quilt:patch deploy-job for agent-2
+deploy:
+  steps: []
+```
+
+Each patch starts as a stand-in that keeps the repository building, so the other agents are not blocked. The agent does the real work and deletes the comment. quilt follows the comment, not the language, so it works in any file, and a rename or a move does not lose the patch.
 
 ### 3. The merge rule
 
-A branch that only fills in a body merges at once. No other code can depend on a body. A branch that changes a signature has the checks run first.
+A change nothing else depends on merges at once: a body filled in, a new function, a new line in a list. A change to something others use, such as a function's signature, has the checks run first.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 
