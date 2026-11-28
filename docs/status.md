@@ -4,6 +4,7 @@ Alpha. Nothing here is released. The loop (work on a branch in a view, save, mer
 
 ## Built
 
+- A patch is a piece of a change marked in the source with a `quilt:patch ID` comment. It is tracked by its marker, so renaming or moving its function does not lose it. A branch cannot merge with its own patch still open, a branch that removes another branch's marker is refused, and the main line never carries one. Tested in Python, in one other language and in a file with no grammar. Not tested: a formatter that breaks the marker across lines, and Git older than 2.38.
 - `git quilt switch BRANCH` opens a shell on a branch, and `git quilt run BRANCH -- COMMAND` runs a command there. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to.
 - A view is made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it. `checkout` (no dependencies) is used only when asked for. `git quilt clean BRANCH` deletes a view and leaves the branch.
 - When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works.
@@ -114,13 +115,49 @@ Read the view table with these in mind.
 - "Write one edit to the task ref" is the write the tool server makes for an agent with no shell. Edits made inside a view do not use it.
 - Inside the overlay's namespace the command runs as user 0, mapped to the real user. The tests also pass when run as an unprivileged user. Tools that refuse to run as root have not been tried.
 
+Clone views and hard links, measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No Btrfs or XFS exists on its disks, so each was made as a 3 GB image file on the ext4 root, mounted through a loop device (`mkfs.xfs -m reflink=1`, `mkfs.btrfs`). Flask at `49943b5a` with `uv sync`, 8,493 files in `.venv`, run through `scripts/measure-view` with `pytest -q -x` as the command. "Disk added" is the change in the filesystem's own used space after `sync`, since `du` counts shared blocks twice.
+
+| | XFS (reflink) | Btrfs | ext4 |
+|---|---|---|---|
+| Checkout with dependencies | 210 MB | 224 MB | 229 MB |
+| Overlay: make / disk added | 0.034 to 0.040 s / 6.4 MB | 0.034 to 0.042 s / 6.5 MB | 0.038 s / not read (`du` 6 MB) |
+| Clone: make / disk added | 0.78, 0.94 s / 12.8 MB | 0.71, 0.56 s / 25.7 MB | refused, see below |
+| Copy: make / disk added | 0.59, 0.77 s / 234 MB | 0.78, 0.85 s / 225 MB | 2.18 s / 233 MB |
+| First, second command in a clone | 2.9, 2.4 s and 3.1, 1.8 s | 3.0, 2.2 s and 3.0, 1.9 s | not available |
+| First, second command in a copy | 3.3, 1.9 s and 2.9, 1.8 s | 2.8, 1.6 s and 3.5, 1.9 s | 2.8, 1.9 s |
+
+- Two runs on each of XFS and Btrfs. The clone view is a quarter to a fifth of the disk of a copy and not much quicker to make here, because the loop devices sit on a warm page cache. The tree walk alone is 0.28 s (XFS) and 0.31 s (Btrfs) for a clone, against 0.50 s and 0.64 s for a copy. A real disk would widen the gap in time, which has not been measured.
+- Flask's 494 tests pass in the clone and in the copy on both filesystems, and the main checkout was clean after each run.
+- On XFS and Btrfs, `pytest tests/test_task.py -k view` runs the clone test that skips on ext4, and it passes. The previous `cp --reflink=always` path also passed on both.
+- Library against `cp` for the clone of `.venv` (three runs each): on XFS `cp -Rp --reflink=always` took 0.23 to 0.34 s and a Python walk with `reflink-copy` 0.27 to 0.37 s; on 10,141 files of `node_modules` 0.23 to 0.27 s against 0.31 to 0.35 s; on Btrfs 0.23 to 0.29 s against 0.28 to 0.34 s. The walk is 0.04 to 0.12 s slower and shares the same blocks. It is used because it is one path for every platform, and `cp` does not exist on Windows. For the copy tier, `cp -Rp` and the same walk with `shutil.copyfile` were within the noise of each other (1.0 s each on a first run, XFS source).
+- The library does not keep modes or times. quilt sets them with `shutil.copystat` after each file and after each directory.
+
+Hard-linking the untracked files instead (not built). Each case below made a fresh view with `.venv` (flask), `node_modules` (a project with eslint, 88 packages) or `target` (a small Cargo project) hard-linked file by file, with recorded paths rewritten by writing a new file and renaming it over the link. The main checkout's files were hashed (content, mode, time) before and after. Linking flask's 8,493 files took 0.32 s.
+
+| Writes into `.venv`, `node_modules` or `target` | Main checkout changed? |
+|---|---|
+| `pytest` (494 tests), `python -m compileall -f`, importing flask | no (the `.pyc` files are written to a temporary name and renamed) |
+| `uv pip install`, `--reinstall`, a downgrade, `uv pip uninstall`, `uv pip install -e .`, `uv sync`, `uv sync --reinstall` | no (uv unlinks and creates files) |
+| `pip install` and `pip uninstall` inside the venv | no |
+| `npm ci`, `npm rebuild`, `npm test`, `node` | no |
+| `npm install` (even with nothing to do), `npm install PKG`, `npm uninstall` | yes, `node_modules/.package-lock.json` |
+| `cargo build`, even up to date | yes, four files under `target/debug/.fingerprint/` |
+| `echo >> FILE`, Python `open(f, "w")` or `"a"`, Node `fs.writeFileSync` over a file | yes, the file |
+| `touch FILE`, `chmod FILE` | yes, the time or mode of the one shared file |
+| `sed -i FILE` | no (renames a new file over it) |
+
+The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view. `uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
+
 ## Limits
 
 What is not built, what has not been verified, and where the survey is unreliable.
 
 ### Not verified
 
-- The `clone` view has never run. Its test skips on ext4, and no Mac was available. The `copy` view, which shares its code apart from the copy command, runs and is tested. Run `scripts/measure-view` on macOS to exercise the clone.
+- The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see Measured), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, run `scripts/measure-view /path/to/repo` and `uv run pytest -q tests/test_task.py -k view -rs` (the clone case must pass and not skip).
+- Native Windows. `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. Nothing for native Windows has been run, and no ReFS or Dev Drive was available.
+- WSL 2. The Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CONFIG_USER_NS=y` and `CONFIG_OVERLAY_FS=y`, so the overlay view should work as on Linux. That is read from the source, not run. The Microsoft documentation advises keeping files in the Linux filesystem and not under `/mnt/c` for speed. quilt prints that advice when the checkout is under `/mnt` in WSL and the view falls to a copy. On a Windows machine, from a repository in the Linux home directory, run `scripts/measure-view ~/repo` and check that the overlay row is present.
+- The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold.
 - Path rewriting beyond one case, an editable Python install in flask's virtual environment.
 - Any harness other than Claude Code, and any model other than Sonnet.
 - What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested.

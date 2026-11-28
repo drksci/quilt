@@ -42,7 +42,7 @@ The agent edits files and uses `git` as it normally would.
 
 ## Plan a change
 
-A plan lays a change out as stubs, which are functions with a signature and no body yet. Each stub is one agent's task.
+A plan lays a change out as patches. A patch is a function with its final signature and a stand-in body, marked with a `quilt:patch` comment, and each is one agent's task. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file.
 
 ```toml
 name = "search"                          # the plan's branch
@@ -51,22 +51,22 @@ check = "pytest -q"                      # the check command, run where a signat
 
 [[fill]]
 branch = "search-index"
-holes = ["src/search.py::build_index"]   # the stubs this branch fills
+patches = ["search.index"]               # the patches this branch fills
 run = "claude -p 'Fill in build_index in src/search.py. {note}'"
 
 [[fill]]
 branch = "search-query"
-holes = ["src/search.py::query"]
+patches = ["search.query"]
 run = "claude -p 'Fill in query in src/search.py. {note}'"
 ```
 
-The plan file still calls stubs `holes`.
+A patch is marked by `quilt:patch ID` (or `quilt:patch ID for BRANCH`, with `generated` last for a stand-in written by an outline step) in a comment inside its function, in any language. Quilt finds it by searching the text, so the patch stays tracked when its function is renamed, moved to another file or given a new signature. Filling a patch means replacing the stand-in body and deleting the marker line. A branch cannot merge while a patch assigned to it still has its marker, and a branch that removes another branch's marker is refused. The older `holes = ["PATH::NAME"]` key still works, and the plan fails after `declare` if a listed ID has no marker.
 
 ```bash
 git quilt plan search.toml
 ```
 
-Each fill is assigned its stubs, runs on its own branch at the same time as the others, and merges into the plan's branch. The plan's branch merges into the main line once no stub is left. `--log FILE` writes each step as a line of JSON. `--keep` leaves the plan's branch unmerged.
+Each fill is assigned its patches, runs on its own branch at the same time as the others, and merges into the plan's branch. The plan's branch merges into the main line once no patch is open: the main line never carries one. `git quilt status` lists each branch's open patches, where each now is, and who it is for (`--json` has the same under `patches`). `--log FILE` writes each step as a line of JSON. `--keep` leaves the plan's branch unmerged.
 
 ## Assign a function, or lock a file
 

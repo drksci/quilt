@@ -25,6 +25,7 @@ import time
 from dataclasses import asdict, dataclass
 
 from .git import NULL, Blobs, GitError, git
+from .patches import PATCH
 
 REFS = "refs/quilt/locks/"
 TASK, PERSON = "task", "person"
@@ -138,6 +139,11 @@ def person(repo: str) -> str:
 
 
 def _refusal(surface: str, lock: Lock) -> str:
+    if surface.startswith(PATCH) and lock.by == TASK:
+        return (
+            f"The patch {surface.removeprefix(PATCH)} is assigned to '{lock.holder}'. Give it to "
+            f"one fill only, or release it with `git quilt unlock --for {lock.holder}`."
+        )
     surface = surface.removesuffix("::<top>")  # a file's loose text is shown as the file
     where = surface if lock.surface == surface else f"{surface} (inside {lock.surface})"
     if lock.by == PERSON:

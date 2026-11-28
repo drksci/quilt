@@ -52,21 +52,23 @@ git quilt run OTHER-BRANCH -- AGENT-COMMAND
 
 ## Share one change between several agents
 
-Write a plan and run it. Each function is a stub: its signature is fixed and its body is left for one agent to write. Other code can use a signature at once. There is no need to write tests first.
+Write a plan and run it. Each piece of the change is a patch: a function with its final signature and a stand-in body, left for one agent to fill. Other code can use the signature at once. There is no need to write tests first. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file.
+
+Mark each patch with a `quilt:patch` comment inside the function, in its doc comment or on a comment line in the body: `quilt:patch ID` or `quilt:patch ID for BRANCH`. ID is a short name of letters, digits, `-`, `_` and `.`. Add the word `generated` last (`quilt:patch ID for BRANCH generated`) when an outline step wrote the stand-in, so a reader can tell it from real code. The marker is plain text, so any language's comment syntax works.
 
 ```toml
 name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds each function as a stub: its final signature and a placeholder body
+declare = "sh plans/declare-search.sh"   # adds each function as a patch: its final signature, a stand-in body and its marker
 check = "pytest -q"                      # the check command, used only where a signature changed
 
 [[fill]]
 branch = "search-index"
-holes = ["src/search.py::build_index"]   # the stubs this fill writes
+patches = ["search.index"]               # the patches this fill writes
 run = "AGENT-COMMAND 'Fill in build_index in src/search.py. Keep its signature. {note}'"
 
 [[fill]]
 branch = "search-query"
-holes = ["src/search.py::query"]
+patches = ["search.query"]
 run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}'"
 ```
 
@@ -74,7 +76,19 @@ run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}
 git quilt plan search.toml
 ```
 
-It adds the stubs on the plan's branch, assigns each to its fill, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no stub is open. A placeholder body is whatever the language accepts, such as raising "not implemented". If a fill changes its signature, that change merges first. The fills that use the function are then updated and run again with `{note}` set to what changed.
+It adds the patches on the plan's branch, checks that each listed ID has a marker there, assigns each to its fill, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no patch is open. The older `holes = ["PATH::NAME"]` still works.
+
+To fill a patch, replace the stand-in body and delete the marker line. A patch is open while its marker is there and filled once a branch removes it. A branch cannot merge while a patch assigned to it still has its marker, cannot remove a marker assigned to another branch, and the main line never carries an open patch. A patch may be renamed, moved or re-signed by any branch, because quilt follows its marker. `git quilt status` lists the open patches of each branch with where each now is.
+
+Make each patch a working stand-in, not a blank:
+
+- its final signature;
+- a doc comment with two or three examples: a call and the result it must give;
+- a body that returns exactly those results, and fails with a clear message for any other input.
+
+Then code that calls the function builds, and its tests run, before the function is written. The agent that fills the patch has the examples to satisfy. Where results cannot be listed, return the simplest value of the right type. A stand-in is ordinary code in the repository's own language; it needs no test or mocking library.
+
+A stand-in can turn out to be wrong. If a fill finds that a signature or an example has to change, it changes it in its own branch and says so in its report. That change merges first, with the check command. The fills that use the function are then updated and run again with `{note}` set to what changed.
 
 ## When something is in the way
 
@@ -82,6 +96,7 @@ Nothing you write is refused. Problems are reported when a command ends and when
 
 - Another branch changed the same function: the first to merge wins. If yours is second, it is out of date. Run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
 - You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
+- You removed the `quilt:patch` marker of a patch assigned to another branch, or left your own marker in place: put the first back, and fill the second. A patch is released with `git quilt unlock --for BRANCH`.
 - You changed a function assigned to another branch: undo it, or ask whoever started you to release it with `git quilt unlock PATH::NAME`.
 - The check command failed: nothing was merged. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again.
 

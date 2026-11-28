@@ -9,8 +9,10 @@ supports without being told:
 - overlay: an overlayfs mount over the main checkout and at its path, inside
   a user and mount namespace. Linux 5.11 or later. Only the command sees the
   mount; the written layer is kept between commands.
-- clone: a copy-on-write copy of the main checkout. APFS on macOS, and Btrfs
-  or XFS on Linux.
+- clone: a copy-on-write copy of the main checkout, made file by file with the
+  `reflink-copy` library: APFS on macOS, Btrfs or XFS on Linux, and ReFS on
+  Windows. If one file cannot be cloned, the whole clone is refused and quilt
+  makes a plain copy instead, so a clone view is never a half-copy.
 - copy: a plain copy of the main checkout. Works on any filesystem, and
   costs the time and space of the copy.
 - checkout: a plain linked worktree with no dependencies. Never chosen
@@ -30,9 +32,10 @@ This is a prototype, built to measure how long a view takes to make.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import os
+import platform
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -40,8 +43,15 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+import reflink_copy
+
 from . import task as tasks
 from .git import GitError, git
+
+try:
+    import fcntl
+except ImportError:  # native Windows; materialise() refuses there before it is needed
+    fcntl = None
 
 OVERLAY, CLONE, COPY, CHECKOUT = "overlay", "clone", "copy", "checkout"
 INSIDE = "QUILT_BRANCH"  # set for every command in a view, to the branch it is on
@@ -133,6 +143,13 @@ def pick(repo: str) -> str:
 def materialise(repo: str, task: str, tier: str | None = None, start: str | None = None) -> View:
     """Make the task's view, and its branch if new, started from `start` or the main line."""
     tasks.ref(task)
+    if sys.platform == "win32":
+        raise GitError(
+            "git quilt does not run on native Windows yet: it starts commands with `sh` and "
+            "takes file locks that Windows lacks. Use WSL 2: run `wsl --install` in PowerShell, "
+            "then in the Linux shell run `git clone <url> ~/repo` and `cd ~/repo`, and run "
+            "`git quilt` there. Keep the repository in the Linux filesystem, not under /mnt/c."
+        )
     root = views_dir(repo) / task
     marker = root / "tier"
     if marker.exists():
@@ -156,9 +173,14 @@ def _one_at_a_time(repo: str):
 def _make(repo: str, task: str, tier: str | None, start: str | None, root: Path, marker: Path):
     if marker.exists():  # another process made it while this one waited
         return _view(repo, task, marker.read_text().strip(), root)
+    chosen = tier is not None
     tier = tier or pick(repo)
     if tier not in TIERS:
         raise GitError(f"'{tier}' is not a kind of view. Use one of: {', '.join(TIERS)}.")
+    if chosen:  # a kind asked for by name is checked first, so a refusal can say why
+        problem = _problem(repo, tier)
+        if problem:
+            raise GitError(_refusal(repo, task, tier, problem))
     started = time.perf_counter()
     main = main_checkout(repo)
     view = _view(repo, task, tier, root)
@@ -191,9 +213,15 @@ def _make(repo: str, task: str, tier: str | None, start: str | None, root: Path,
                 git(str(view.tree), *QUIET_STAT, "reset", "--quiet", "--hard")
     except (GitError, OSError, subprocess.CalledProcessError) as error:
         remove(repo, task)
-        raise GitError(
-            f"Could not make a {tier} view: {error}\nTry a coarser one with --tier checkout."
-        ) from None
+        if tier == CLONE and not chosen:  # the probe passed, but a file would not clone
+            print(
+                f"git quilt: a file could not be cloned ({error}). Making a plain copy instead.",
+                file=sys.stderr,
+            )
+            return _make(repo, task, COPY, start, root, marker)
+        raise GitError(_refusal(repo, task, tier, str(error), probed=False)) from None
+    if tier in (COPY, CHECKOUT) and not chosen and _on_windows_drive(main):
+        print(f"git quilt: {_WINDOWS_DRIVE}", file=sys.stderr)
     if start:  # Git's own record of where a branch belongs: its upstream
         git(repo, "branch", "--quiet", f"--set-upstream-to={start}", task)
     marker.write_text(tier + "\n")
@@ -312,20 +340,58 @@ def _index_of(main: Path) -> str:
     return git(str(main), "rev-parse", "--path-format=absolute", "--git-path", "index").strip()
 
 
-def _clone_command() -> list[str]:
-    # -c on macOS asks for clonefile(2); GNU cp spells it --reflink.
-    return ["cp", "-cRp"] if sys.platform == "darwin" else ["cp", "-Rp", "--reflink=always"]
+_WINDOWS_DRIVE = (
+    "this repository is on the Windows drive (under /mnt), where views are slow and cannot "
+    "be cloned or overlaid. Clone it into the Linux filesystem instead, for example "
+    "`git clone <url> ~/repo`."
+)
+
+
+def _on_windows_drive(main: Path) -> bool:
+    """True inside WSL when the checkout is on a Windows drive, mounted under /mnt."""
+    return "microsoft" in platform.release().lower() and main.parts[:2] == ("/", "mnt")
 
 
 def _copy_into(main: Path, tree: Path, tier: str) -> None:
-    entries = [str(entry) for entry in main.iterdir() if entry.name != ".git"]
-    if not entries:
+    """Copy everything in the main checkout but `.git` into `tree`.
+
+    A clone makes each file a reflink, and refuses at the first one that will not
+    clone, so that the caller can make a plain copy and no view is half a copy. Both
+    tiers keep modes and times, and recreate directories and symbolic links. Sockets,
+    pipes and device files are left out: a copy of one would not be the same thing.
+    """
+    copy = _clone_file if tier == CLONE else shutil.copyfile
+    made: list[tuple[str, str]] = []  # directories, whose times are set last
+    pending = [
+        (str(entry), str(tree / entry.name)) for entry in main.iterdir() if entry.name != ".git"
+    ]
+    while pending:
+        source, target = pending.pop()
+        info = os.lstat(source)
+        if stat.S_ISLNK(info.st_mode):
+            os.symlink(os.readlink(source), target)
+            with contextlib.suppress(OSError, NotImplementedError):
+                os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns), follow_symlinks=False)
+        elif stat.S_ISDIR(info.st_mode):
+            os.mkdir(target)
+            made.append((source, target))
+            with os.scandir(source) as entries:
+                pending.extend((e.path, os.path.join(target, e.name)) for e in entries)
+        elif stat.S_ISREG(info.st_mode):
+            copy(source, target)
+            shutil.copystat(source, target)
+    for source, target in reversed(made):
+        shutil.copystat(source, target)
+
+
+def _clone_file(source: str, target: str) -> None:
+    if os.path.getsize(source) == 0:  # nothing to share
+        open(target, "wb").close()
         return
-    copy = _clone_command() if tier == CLONE else ["cp", "-Rp"]
-    done = subprocess.run([*copy, *entries, str(tree)], capture_output=True, check=False)
-    if done.returncode != 0:
-        why = done.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise GitError(why[0] if why else "the files could not be copied")
+    try:
+        reflink_copy.reflink(source, target)
+    except OSError as error:
+        raise GitError(f"{source} cannot be cloned: {error}") from None
 
 
 def _relocate(repo: str, main: Path, tree: Path) -> int:
@@ -351,21 +417,33 @@ def _relocate(repo: str, main: Path, tree: Path) -> int:
 
 
 def _clone_works(main: Path, home: Path) -> bool:
-    probe = home / ".probe"
+    return _clone_problem(home) is None
+
+
+def _clone_problem(home: Path) -> str | None:
+    """Why this filesystem cannot clone a file, or None when it can."""
+    probe, copy = home / ".probe", home / ".probe2"
     probe.write_text("x")
     try:
-        done = subprocess.run(
-            [*_clone_command(), str(probe), str(home / ".probe2")], capture_output=True, check=False
-        )
-        return done.returncode == 0
+        reflink_copy.reflink(probe, copy)
+        return None
+    except OSError as error:
+        return f"the filesystem under {home} cannot clone files ({error})"
     finally:
         probe.unlink(missing_ok=True)
-        (home / ".probe2").unlink(missing_ok=True)
+        copy.unlink(missing_ok=True)
 
 
 def _overlay_works(main: Path, home: Path) -> bool:
-    if sys.platform != "linux" or shutil.which("unshare") is None:
-        return False
+    return _overlay_problem(main, home) is None
+
+
+def _overlay_problem(main: Path, home: Path) -> str | None:
+    """Why an unprivileged overlay mount is not possible here, or None when it is."""
+    if sys.platform != "linux":
+        return f"an overlay mount needs Linux, and this is {platform.system()}"
+    if shutil.which("unshare") is None:
+        return "the `unshare` command is missing (it is part of util-linux)"
     with tempfile.TemporaryDirectory(dir=home) as scratch:
         for name in ("upper", "work", "merged"):
             os.mkdir(os.path.join(scratch, name))
@@ -376,4 +454,38 @@ def _overlay_works(main: Path, home: Path) -> bool:
             capture_output=True,
             check=False,
         )
-        return done.returncode == 0
+    if done.returncode == 0:
+        return None
+    why = done.stderr.decode("utf-8", "replace").strip().splitlines()
+    return (
+        "the kernel refused an unprivileged overlay mount"
+        + (f" ({why[-1]})" if why else "")
+        + ". Linux 5.11 or later is needed, and a container may switch user namespaces off"
+    )
+
+
+def _problem(repo: str, tier: str) -> str | None:
+    """Why a kind of view asked for by name cannot be made on this machine, if it cannot."""
+    home = views_dir(repo)
+    home.mkdir(parents=True, exist_ok=True)
+    if tier == OVERLAY:
+        return _overlay_problem(main_checkout(repo), home)
+    if tier == CLONE:
+        return _clone_problem(home)
+    return None
+
+
+def _refusal(repo: str, task: str, tier: str, why: str, probed: bool = True) -> str:
+    """A refusal that names the next thing to type: the next coarser kind of view."""
+    coarser = TIERS[TIERS.index(tier) + 1] if tier != CHECKOUT else None
+    head = f"No {tier} view here: {why}" if probed else f"Could not make a {tier} view: {why}"
+    if coarser is None:
+        return f"{head}\nCheck that the disk has room, then run the command again."
+    advice = (
+        f"\nUse a coarser kind: `git quilt run {task} --tier {coarser} -- COMMAND`, "
+        f"or leave out --tier and quilt takes the finest that works. `git quilt status` "
+        "shows which that is."
+    )
+    if tier in (CLONE, COPY) and _on_windows_drive(main_checkout(repo)):
+        advice += f"\n{_WINDOWS_DRIVE[0].upper()}{_WINDOWS_DRIVE[1:]}"
+    return head + advice
