@@ -10,6 +10,7 @@ from dataclasses import asdict
 
 from . import __version__, locks, mcp, task, view
 from . import merge as merges
+from . import plan as plans
 from . import status as statuses
 from .git import GitError
 from .survey import KINDS, SHAPES, Report, survey
@@ -31,10 +32,12 @@ def main(argv: list[str] | None = None) -> int:
 
     command("status", "show branches in flight, locks, and where branches overlap", json_too=True)
     x = command("switch", "open a shell on a branch, made if new; no checkout is switched", "task")
+    x.add_argument("--from", dest="start", metavar="BRANCH", help="start a new branch there")
     x.add_argument(
         "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
     )
     x = command("run", "run a command on a branch: git quilt run BRANCH -- COMMAND", "task")
+    x.add_argument("--from", dest="start", metavar="BRANCH", help="start a new branch there")
     x.add_argument(
         "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
     )
@@ -50,12 +53,12 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("surface", nargs="?")
     x.add_argument("--task", help="release every lock this task holds")
     x = command("merge", "merge a branch into the main line, after checking the result", "task")
-    x.add_argument(
-        "--check",
-        metavar="COMMAND",
-        help="run this check whatever changed (default: the one found, if a signature changed)",
-    )
+    x.add_argument("--check", metavar="COMMAND", help="the check to use (default: the one found)")
+    x.add_argument("--always", action="store_true", help="check even if no signature changed")
     x.add_argument("--no-check", action="store_true", help="merge without running a check")
+    x = command("plan", "run a plan file: declare holes, fill them in parallel, merge", "file")
+    x.add_argument("--log", metavar="FILE", help="write each step as a line of JSON")
+    x.add_argument("--keep", action="store_true", help="do not merge the plan's branch at the end")
     command("init", "report what quilt found in this repository; writes nothing", json_too=True)
     command("brief", "print a briefing for an agent about quilt in this repository")
     command("mcp", "serve quilt as tools for an agent, over MCP on stdio")
@@ -81,11 +84,15 @@ def _dispatch(args: argparse.Namespace) -> int:
         found = statuses.status(repo)
         print(json.dumps(found.as_dict(), indent=2) if args.json else statuses.render(found))
     elif name == "switch":
-        code = view.run(repo, args.task, [os.environ.get("SHELL", "sh")], args.tier)
+        code = view.run(repo, args.task, [os.environ.get("SHELL", "sh")], args.tier, args.start)
         _warn(repo, args.task)
         return code
+    elif name == "plan":
+        log = plans.run(repo, args.file, args.log, not args.keep)
+        print(plans.render(log))
+        return 0 if all(step["ok"] for step in log.steps) else 1
     elif name == "merge":
-        print(merges.merge(repo, args.task, args.check, not args.no_check))
+        print(merges.merge(repo, args.task, args.check, not args.no_check, args.always))
     elif name == "run":
         if not args.argv:
             raise GitError(
@@ -93,10 +100,11 @@ def _dispatch(args: argparse.Namespace) -> int:
                 "or open a shell with `git quilt switch BRANCH`."
             )
         if args.timing:
-            made = view.materialise(repo, args.task, args.tier)
+            made = view.materialise(repo, args.task, args.tier, args.start)
             took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"
             print(f"git quilt: {made.tier} view {took}", file=sys.stderr)
-        code = view.run(repo, args.task, args.argv, args.tier)
+        fresh = args.start if task.tip(repo, args.task) is None else None
+        code = view.run(repo, args.task, args.argv, args.tier, fresh)
         if args.merge and code == 0:
             print(merges.merge(repo, args.task), file=sys.stderr)
         else:

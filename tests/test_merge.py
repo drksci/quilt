@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from quilt import merge, status, task, view
+from quilt import locks, merge, status, task, view
 from quilt.git import GitError
 
 M = "import os\n\n\ndef a():\n    return {a}\n\n\ndef b():\n    return {b}\n"
@@ -59,8 +59,8 @@ def test_tasks_that_touch_different_units_and_one_list_both_merge(repo):
     sh(path, "one", "sed -i 's/return 1/return 10/' m.py; echo '- from one' >> CHANGES.md")
     sh(path, "two", "sed -i 's/return 2/return 20/' m.py; echo '- from two' >> CHANGES.md")
     assert status.concerns(path, "two") == []
-    assert "Merged task 'one' into main" in merge.merge(path, "one", check="python3 m.py")
-    assert "checked with `python3 m.py`" in merge.merge(path, "two", check="python3 m.py")
+    assert "no signature changed" in merge.merge(path, "one", check="python3 m.py")
+    assert "checked with `python3 m.py`" in merge.merge(path, "two", "python3 m.py", always=True)
     with open(f"{path}/m.py") as merged:  # the main checkout follows its branch
         assert merged.read() == M.format(a=10, b=20)
     with open(f"{path}/CHANGES.md") as merged:
@@ -90,7 +90,7 @@ def test_a_failing_check_stops_the_merge_and_says_why(repo):
     head = git("rev-parse", "main")
     sh(path, "one", "sed -i 's/return 1/return 1 +/' m.py")
     with pytest.raises(GitError) as refused:
-        merge.merge(path, "one", check="python3 m.py")
+        merge.merge(path, "one", check="python3 m.py", always=True)
     assert "the check `python3 m.py` then fails, so nothing was merged" in str(refused.value)
     assert "SyntaxError" in str(refused.value)
     assert git("rev-parse", "main") == head
@@ -121,3 +121,86 @@ def test_an_agent_inside_a_view_is_briefed_for_where_it_is(repo, tmp_path_factor
     assert inside.strip().endswith("1")  # a merge is refused from inside the view
     outside = status.brief(status.first_look(path))
     assert "`git quilt run BRANCH -- COMMAND`" in outside
+
+
+def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_late(repo):
+    path, git = repo
+    sh(path, "widen", "sed -i 's/def a():/def a(n):/; s/return 1/return n/' m.py")
+    sh(path, "caller", "printf 'import m\\n\\nprint(m.a())\\n' > use.py")
+    check = "python3 use.py 2>&1 || python3 m.py"
+    # The branch that changes the signature is checked, and passes: nothing calls a() yet.
+    assert "because it changes m.py::a" in merge.merge(path, "widen", check="python3 m.py")
+    # The caller changed no signature itself, and is checked because the main line did.
+    with pytest.raises(GitError, match="the check `python3 use.py` then fails"):
+        merge.merge(path, "caller", check="python3 use.py")
+    assert check and git("ls-tree", "--name-only", "main").count("use.py") == 0
+    sh(path, "caller", "git merge -q main && sed -i 's/m.a()/m.a(1)/' use.py")
+    said = merge.merge(path, "caller", check="python3 use.py")
+    assert "because m.py::a changed on main since it began" not in said  # it is up to date now
+    assert "Merged task 'caller' into main" in said
+
+
+def test_fills_merge_into_the_plan_and_the_plan_merges_once_complete(repo):
+    path, git = repo
+    stub = "".join(f"\\n\\ndef {n}(n):\\n    raise NotImplementedError\\n" for n in "cd")
+    sh(path, "plan", f"printf '{stub}' >> m.py")
+    locks.take(path, "fill-c", ["m.py::c"])
+    locks.take(path, "fill-d", ["m.py::d"])
+    fill = "sed -i '/def {0}(n)/{{n;s/raise NotImplementedError/return n/}}' m.py"
+    assert view.run(path, "fill-c", ["sh", "-c", fill.format("c")], start="plan") == 0
+    assert view.run(path, "fill-d", ["sh", "-c", fill.format("d")], start="plan") == 0
+    shown = status.render(status.status(path))
+    assert "fill-c (onto plan)  1 edit, 1 file" in shown
+    assert "m.py::c  being filled, for fill-c" in shown
+    assert status.status(path).overlaps == []  # each fill is measured against the plan
+
+    with pytest.raises(GitError, match="'plan' still has holes that are not filled: m.py::c"):
+        merge.merge(path, "plan")
+    assert "Merged task 'fill-c' into plan" in merge.merge(path, "fill-c")
+    assert "Merged task 'fill-d' into plan" in merge.merge(path, "fill-d")
+    assert "raise" not in git("show", "plan:m.py")
+    assert "def c" not in git("show", "main:m.py")  # the main line never saw a stand-in
+    assert "Merged task 'plan' into main" in merge.merge(path, "plan")
+    assert "return n" in git("show", "main:m.py")
+    assert status.status(path).tasks == [] and locks.held(path) == {}
+
+
+def test_a_plan_file_runs_the_whole_procedure_and_logs_every_step(repo, tmp_path_factory):
+    from quilt import plan
+
+    path, git = repo
+    work = tmp_path_factory.mktemp("plan")
+    fill = "sed -i '/def {0}(n)/{{n;s/raise NotImplementedError/return n/}}' m.py"
+    stub = "".join(f"\\n\\ndef {n}(n):\\n    raise NotImplementedError\\n" for n in "cd")
+    (work / "plan.toml").write_text(
+        f"""
+name = "helpers"
+declare = "printf '{stub}' >> m.py"
+check = "python3 m.py"
+
+[[fill]]
+branch = "fill-c"
+holes = ["m.py::c"]
+run = "{fill.format("c")} && echo '- add c' >> CHANGES.md"
+
+[[fill]]
+branch = "fill-d"
+holes = ["m.py::d"]
+run = "{fill.format("d")} && echo '- add d' >> CHANGES.md"
+"""
+    )
+    log = plan.run(path, str(work / "plan.toml"), str(work / "steps.jsonl"))
+    assert [(s["phase"], s["who"], s["ok"]) for s in log.steps if s["phase"] != "fill"] == [
+        ("declare", "helpers", True),
+        ("reserve", "fill-c", True),
+        ("reserve", "fill-d", True),
+        ("merge", "fill-c", True),
+        ("merge", "fill-d", True),
+        ("merge", "helpers", True),
+    ]
+    assert len((work / "steps.jsonl").read_text().splitlines()) == len(log.steps) == 8
+    merged = git("show", "main:m.py")
+    assert merged.count("return n") == 2 and "raise" not in merged
+    assert {"- add c", "- add d"} <= set(git("show", "main:CHANGES.md").splitlines())
+    assert status.status(path).tasks == [] and locks.held(path) == {}
+    assert "Every step succeeded." in plan.render(log)

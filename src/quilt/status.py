@@ -26,7 +26,8 @@ class TaskState:
     name: str
     commit: str
     edits: int  # commits the task has that the main line does not
-    behind: int  # commits the main line has gained since the task began
+    behind: int  # commits its base has gained since the task began
+    onto: str  # the branch it merges into
     idle_seconds: int
     view: str | None
     files: list[str] = field(default_factory=list)
@@ -65,7 +66,8 @@ def _branch(repo: str) -> str:
         return "detached"
 
 
-def status(repo: str) -> Status:
+def status(repo: str, only: str | None = None) -> Status:
+    """Everything in flight, or with `only` a single branch, which is quicker."""
     head = git(str(view.main_checkout(repo)), "rev-parse", "HEAD").strip()
     out = Status(head, _branch(repo))
     # Work in flight is every local branch with commits the main line does not have.
@@ -83,7 +85,12 @@ def status(repo: str) -> Status:
         for line in listed.splitlines():
             name, commit, when = line.split()
             name = name.removeprefix(tasks.REFS)
-            start = git(repo, "merge-base", head, commit).strip()
+            if only not in (None, name):
+                continue
+            # A branch is measured against the branch it was started from.
+            onto = tasks.parent(repo, name)
+            under = tasks.tip(repo, onto) if onto else head
+            start = git(repo, "merge-base", under, commit).strip()
             changed = changes(repo, start, commit)
             touched[name] = _touched(Commit(commit, changed), blobs, cache, set(), Report())
             out.tasks.append(
@@ -91,7 +98,8 @@ def status(repo: str) -> Status:
                     name,
                     commit,
                     int(git(repo, "rev-list", "--count", f"{start}..{commit}")),
-                    int(git(repo, "rev-list", "--count", f"{start}..{head}")),
+                    int(git(repo, "rev-list", "--count", f"{start}..{under}")),
+                    onto or out.branch,
                     max(0, int(time.time()) - int(when)),
                     view.tier_of(repo, name),
                     sorted(c.path for c in changed),
@@ -110,14 +118,29 @@ def status(repo: str) -> Status:
                 "being filled"
                 if mine and lock.surface in mine.surfaces
                 else "open"
-                if _exists(repo, head, lock.surface)
+                if _exists(
+                    repo,
+                    tasks.tip(repo, tasks.parent(repo, lock.holder) or "") or head,
+                    lock.surface,
+                )
                 else "not declared yet"
             )
     holders: dict[str, list[str]] = {}
     for name, t in touched.items():
         for surface in t.units:
             holders.setdefault(surface, []).append(name)
+    onto = {t.name: t.onto for t in out.tasks}
+
+    def under(name: str) -> set[str]:
+        seen: set[str] = set()
+        while name in onto and name not in seen:
+            seen.add(name)
+            name = onto[name]
+        return seen
+
     for surface, names in sorted(holders.items()):
+        # A branch and the branch it was started from are one line of work, not two.
+        names = [n for n in names if not any(n != m and n in under(m) for m in names)]
         if len(names) < 2:
             continue
         clash = any(
@@ -129,9 +152,21 @@ def status(repo: str) -> Status:
     return out
 
 
-def concerns(repo: str, task: str) -> list[str]:
+def edges_between(repo: str, old: str, new: str) -> list[str]:
+    """The units whose signature changed or went away between two commits."""
+    if old == new:
+        return []
+    blobs = Blobs(repo)
+    try:
+        touched = _touched(Commit(new, changes(repo, old, new)), blobs, {}, set(), Report())
+    finally:
+        blobs.close()
+    return sorted(touched.edge_changed)
+
+
+def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
     """What stands between a task and a clean merge, each with what to do about it."""
-    found = status(repo)
+    found = found or status(repo)
     mine = next((t for t in found.tasks if t.name == task), None)
     if mine is None:
         return []
@@ -176,7 +211,8 @@ def render(s: Status) -> str:
             notes.append(f"{t.behind} behind")
         if t.view:
             notes.append(f"{t.view} view")
-        lines.append(f"{fork} {t.name}  " + ", ".join(notes))
+        onto = "" if t.onto == s.branch else f" (onto {t.onto})"
+        lines.append(f"{fork} {t.name}{onto}  " + ", ".join(notes))
         shared = {o.surface: o for o in s.overlaps if t.name in o.tasks}
         for surface, kind in t.surfaces.items():
             mark = " "
@@ -304,6 +340,7 @@ def render_first_look(found: dict) -> str:
 VIEW_NOTE = {
     view.OVERLAY: "overlay mount: instant, dependencies shared",
     view.CLONE: "copy-on-write clone: dependencies shared",
+    view.COPY: "plain copy: dependencies copied; slower to make and uses their space again",
     view.CHECKOUT: "plain checkout: dependencies must be installed in each view",
 }
 

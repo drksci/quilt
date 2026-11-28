@@ -12,21 +12,23 @@ Pre-alpha. Nothing here is released.
 The whole loop runs and is tested on Linux: work on a branch in a view, save, merge.
 
 - `git quilt switch BRANCH` opens a shell on a branch, and `git quilt run BRANCH -- COMMAND` runs a command there. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to.
-- A view is made on demand under `.git/quilt/views/`. Three kinds, finest first: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) and `checkout` (anywhere, without dependencies). `git quilt clean BRANCH` deletes one and leaves the branch.
+- A view is made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it. `checkout` (no dependencies) is used only when asked for. `git quilt clean BRANCH` deletes a view and leaves the branch.
 - When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works.
-- `git quilt merge BRANCH` merges onto the current main line with `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when the branch changes a signature, moves the main branch with a compare-and-swap, updates the main checkout's files, and removes the branch, its view and its locks. `run --merge` does it when the command succeeds.
+- `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with holes still reserved beneath it is refused. `run --merge` merges when the command succeeds.
+- `git quilt plan FILE` runs a plan as a fixed procedure: declare the holes on a plan branch, reserve them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. `--log` writes each step as a line of JSON.
 - `git quilt status` draws the branches in flight, the surfaces each touches by kind, the overlaps marked as colliding or as able to stand, the holes and their state, and what a person has locked. `--json` gives the same as data.
 - `git quilt lock`, `locks` and `unlock`: a person's lock on a unit, file or directory stops any branch that changes it from merging; `--task` reserves surfaces for a branch, all or none, whether or not they exist yet.
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [agents.md](agents.md) is a page an agent can be pointed at with one sentence.
-- `scripts/measure-view REPO [COMMAND]` times views on a repository.
+- `scripts/bench` reproduces [benchmarks.md](benchmarks.md): four scenarios on flask, each run with a worktree per agent and with quilt, every step logged. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 
 Not verified:
 
-- The `clone` view has never run. Its test skips on ext4, and no Mac was available. Run `scripts/measure-view` on macOS to exercise it.
-- A real agent harness started inside a view. Everything was driven by shell commands standing in for an agent.
-- What a live overlay view sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined.
+- The `clone` view has never run. Its test skips on ext4, and no Mac was available. The `copy` view, which shares its code apart from the copy command, runs and is tested. Run `scripts/measure-view` on macOS to exercise the clone.
+- Path rewriting beyond one case, an editable Python install in flask's virtual environment.
+- A real agent harness started inside a view, or named in a plan. Everything was driven by scripts standing in for an agent, and the benchmarks say nothing about a model.
+- What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested.
 - `gh` inside a view. `git push` to a local remote was tested, and `gh` was not run.
 - Views and status on a repository with more than about 3,000 tracked files, or with many stale branches.
 - Two commands at once in one branch's view. An overlay's written layer cannot be shared by two mounts.
@@ -42,6 +44,7 @@ Not verified:
 - Merging the loose text of a code file (an import block) as a set. Only whole list files are.
 - Saving at intervals during a long session. Work is saved when the command ends.
 - A check that a branch filling a hole changed only what was reserved for it.
+- Resuming a plan part-way.
 - A way for a planning loop to wait for a merge or a released lock without polling.
 - Replay and live-run benchmarks.
 - Anything for more than one repository.
@@ -103,13 +106,19 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-Two agents at once, and merging. Flask at `49943b5a`, same machine:
+Four agents, both ways. Flask at `49943b5a`, same machine, scripted agents, one run each. [benchmarks.md](benchmarks.md) has the method, charts and every step.
 
-| | |
-|---|---|
-| Two branches, each editing files and running the 494 tests, at the same path at the same time | both pass; main checkout clean |
-| `git quilt merge`, with the 494 tests as the check | 2.2 to 2.3 s, of which the tests are 1.4 s |
-| Two branches each adding a changelog entry at the same line | both entries kept, by the union merge |
+| Scenario | A worktree per agent | quilt |
+|---|---|---|
+| Disjoint files | 4.3 s, 267 MB, no conflict | 2.5 s, 1 MB, none |
+| Four holes in one file, one changelog | 4.4 s, 3 conflicting merges | 3.8 s, none |
+| Two agents rewrite one function | 4.6 s, 3 conflicting merges | 4.0 s, 1 refused |
+| A signature changes under another agent's code | 4.3 s, none, main line left failing | 9.1 s, 1 refused, main line passing |
+
+- Where quilt is slower: a merge takes 0.2 to 0.4 s against 0.01 s for `git merge`, and in the last scenario all four merges ran the 494 tests, because a signature had changed on the main line since each branch began.
+- The scripted "settle by hand" steps take a fraction of a second. For a person or an agent each is a turn of work, so the count matters and the time does not.
+- Set-up for four workspaces with heavier dependencies: ripgrep 33.2 s and 1,616 MB as worktrees, 0.3 s and 1 MB as views; vite 4.5 s and 1,072 MB, against 0.9 s and 1 MB.
+- A copied view of flask took 3.0 s and 223 MB to make, and then ran the tests as fast as the main checkout.
 
 Read the view table with these in mind.
 
@@ -137,8 +146,8 @@ Read the view table with these in mind.
 
 ## Roadmap
 
-1. **next** Run `scripts/measure-view` on macOS, so that the clone view has a measurement and the absolute-path fault is confirmed or ruled out there.
-2. Start a real agent harness inside a view and merge its work, to verify the loop with an agent and not a shell script.
+1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
+2. Put a real agent harness in a plan's `run` commands and in `scripts/bench`, to verify the loop with an agent and to measure what the scripts cannot.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different units, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge.
