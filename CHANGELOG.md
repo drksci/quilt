@@ -27,3 +27,4 @@
 - The replay page reads like the agent's own app: each prompt is a bubble, each reply plain text, and an agent's tool use is one folded line. A step quilt takes is one line with an icon and the lines of the file it changed; a conflicting `git merge` shows the conflict. Each column starts with two lines of conditions.
 - The replay page picks a scenario from four cards, each saying what the agents were asked, where in which repository, and how both ways ended.
 - On the replay page a step that changes a file is open while it happens, showing file, function and where it went with the changed lines, and folds to one line afterwards. Selecting the line opens it again.
+- The scenario cards on the replay page lead with the repository and describe the change being made.
