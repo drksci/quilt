@@ -126,16 +126,16 @@ def quilt_mark(ink: dict[str, str] | None = None) -> str:
             'stroke-linecap="round"/>'
         )
 
-    def knots(x: float, colour: str, to: float) -> str:
+    def knots(y: float, colour: str, to: float) -> str:
         return (
-            f'<circle cx="{x}" cy="2.6" r="1.8" fill="{colour}"/>'
-            f'<circle cx="{to}" cy="13.4" r="1.8" fill="{colour}"/>'
+            f'<circle cx="2.6" cy="{y}" r="1.8" fill="{colour}"/>'
+            f'<circle cx="13.4" cy="{to}" r="1.8" fill="{colour}"/>'
         )
 
     return (
-        thread("M13.2 3C13.2 8 2.8 8 2.8 13", MARK["weft"])
-        + thread("M8 3V13", MARK["warp2"])
-        + thread("M2.8 3C2.8 8 13.2 8 13.2 13", MARK["warp"])
+        thread("M3 13.2C8 13.2 8 2.8 13 2.8", MARK["weft"])
+        + thread("M3 8H13", MARK["warp2"])
+        + thread("M3 2.8C8 2.8 8 13.2 13 13.2", MARK["warp"])
         + knots(13.2, MARK["weft"], 2.8)
         + knots(8, MARK["warp2"], 8)
         + knots(2.8, MARK["warp"], 13.2)
