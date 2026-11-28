@@ -6,9 +6,9 @@
 
 **`git switch` for agents that work at the same time.**
 
-[![status: alpha](https://img.shields.io/badge/status-alpha-c019b2)](docs/status.md)
-[![python 3.11+](https://img.shields.io/badge/python-3.11%2B-2f62e6)](pyproject.toml)
-[![licence: MIT](https://img.shields.io/badge/licence-MIT-00b383)](LICENSE)
+[![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](docs/status.md)
+[![python 3.11+](https://img.shields.io/badge/python-3.11%2B-0969da)](pyproject.toml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
 
 </div>
 

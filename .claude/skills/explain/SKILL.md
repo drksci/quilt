@@ -52,16 +52,16 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 | Token | Means | Light | Dark |
 |---|---|---|---|
-| `model` | a turn of the model | `#0097a7` | `#19a9b8` |
-| `read` | reading and searching | `#f0a400` | `#dda01f` |
-| `edit` | editing; and quilt itself in a comparison | `#2f62e6` | `#4f80f5` |
-| `run` | running a command; setting up; a worktree per agent in a comparison | `#c019b2` | `#d348c8` |
-| `merge` | merged, filled, done | `#10b981` | `#34d399` |
-| `bad` | a conflict, a refusal, a failing test | `#f04a5f` | `#fb7185` |
-| `good` | a passing test | `#16a34a` | `#4ade80` |
+| `model` | a turn of the model | `#8250df` | `#ab7df8` |
+| `read` | reading and searching | `#9a6700` | `#bb8009` |
+| `edit` | editing; and quilt itself in a comparison | `#0969da` | `#4493f8` |
+| `run` | running a command; setting up; a worktree per agent in a comparison | `#bc4c00` | `#db6d28` |
+| `merge` | merged, filled, done | `#1a7f37` | `#3fb950` |
+| `bad` | a conflict, a refusal, a failing test | `#d1242f` | `#f85149` |
+| `good` | a passing test | `#1a7f37` | `#3fb950` |
 | `text`, `soft`, `grid`, `panel`, `surface` | the page | | |
 
-- **The hues are an early adventure game's.** Cyan, yellow, blue, magenta, green and red over a deep violet night, each bright enough to read and far enough apart to tell from its neighbours.
+- **The colours are GitHub's.** Surfaces, text, borders and the status colours are Primer's, so a picture or the page sits in a GitHub page as if it belonged there. Only the quilt mark and the stripe on quilt's chips have colours of their own.
 - **A colour keeps its meaning.** Blue is always editing or quilt. Red is always something that went wrong. A reader learns the code once.
 - **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
 - **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.
