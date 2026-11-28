@@ -1,0 +1,123 @@
+# quilt
+
+> quilt lets several coding agents work on one Git repository at the same time. Each agent works on its own branch, in a private view of the repository that already has the installed dependencies. This file tells an agent how to use it. Follow it directly; nothing needs to be configured first.
+
+Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. quilt is written in Rust and no release with ready-made binaries exists yet, so the first run compiles it and needs `cargo` (a Rust toolchain, https://rustup.rs) as well as `git` and `uv`. If `cargo` is missing, tell the person, since the first run cannot build without it.
+
+Every command you run on a branch has a `localhost` of its own and the usual outside network, so a test server on a fixed port cannot clash with another agent's. Run your tests as you normally would. Nothing needs choosing. Where quilt says ports are shared here, two test runs that use one port can hang each other, and `git quilt alone -- COMMAND` runs one with a private `localhost` and no outside network.
+
+## First
+
+```
+git quilt brief
+```
+
+It prints the rule files, tools and check commands this repository already has. Keep following them. quilt changes only where your edits go and where your commands run.
+
+Then find out where you are:
+
+```
+echo "$QUILT_BRANCH"
+```
+
+## If that printed a branch name
+
+You are already inside that branch's view. Work exactly as you normally would.
+
+- Edit files, run tests and builds, and use `git` as usual.
+- Stay on your branch. Do not switch branches.
+- When you stop, anything you have not committed is committed to the branch for you.
+- You do not merge your own branch. Whoever started you does that.
+- If you are told your branch is out of date, run `git merge main` and settle any conflict as in any Git merge.
+
+## If it printed nothing
+
+You are outside any view. Do not edit the checkout with your file tools. Pick a short branch name and work through commands.
+
+```
+git quilt status
+git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE
+git quilt run BRANCH -- COMMAND
+git diff main...BRANCH
+git quilt merge BRANCH
+```
+
+- `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
+- `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
+- `run` gives the command a private `localhost` and keeps the outside network. `--shared` gives it the machine's own ports instead, and `--alone` a private `localhost` with no outside network. `merge` runs its check with no outside network; if the check needed the network, add `--shared`. A service on the machine's own loopback is not reachable from a view, except the proxy in `HTTPS_PROXY`; name other ports in `QUILT_HOST_PORTS=5432,6379`.
+- `merge` merges the branch into the main line. If a function's signature changed, the repository's check command runs on the result first.
+
+To start another agent on its own branch, start its process inside the view:
+
+```
+git quilt run OTHER-BRANCH -- AGENT-COMMAND
+```
+
+## Share one change between several agents
+
+Write the outline first, check it, then fan out. Each piece of the change is a patch: a function with its final signature and a working stand-in body, left for one agent to fill. Other code can use the signature at once, so every agent builds against it from the start and the fills merge without checks. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file. This is like mocking a dependency in a test.
+
+1. Split the work into parts, one for each agent, and name a branch for each.
+2. Commit the shared seams to a plan branch. Write the new types and aliases, the new parameters, and a stand-in for each function that a part will write. Do not write anything that is one part's own work.
+
+```
+git quilt run search -- sh -c 'PUT THE SEAMS IN THE FILES'
+```
+
+3. Mark each stand-in with a `quilt:patch` comment inside the function, in its doc comment or on a comment line in the body: `quilt:patch ID for BRANCH`, where ID is a short name of letters, digits, `-`, `_` and `.` and BRANCH is the branch that fills it. Add the word `generated` last when you wrote the stand-in, so a reader can tell it from real code. The marker is plain text, so any language's comment syntax works.
+4. Write the plan file and run it. The plan checks the outline before any fill starts:
+
+```toml
+name = "search"                          # the plan's branch, which holds the outline
+check = "pytest -q"                      # the check command
+
+[[fill]]
+branch = "search-index"
+prompt_file = "prompts/index.md"         # the prompt, read from a file so it needs no quoting
+run = "AGENT-COMMAND \"$QUILT_PROMPT\" \"$QUILT_NOTE\""
+
+[[fill]]
+branch = "search-query"
+patches = ["search.query"]               # the patches this fill writes, if the markers do not say `for BRANCH`
+run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}'"
+```
+
+```
+git quilt plan search.toml
+```
+
+It brings the plan's branch up to date with the main line, checks that every patch has a fill, runs the check on the outline, and only then runs every fill at once. Each fill merges into the plan's branch as soon as it is done, without waiting for another. The plan merges into the main line once no patch is open, with the check. If the outline is refused, the message says what to fix; fix it on the plan's branch and run the plan again.
+
+To fill a patch, replace the stand-in body and delete the marker line. A patch is open while its marker is there and filled once a branch removes it. A branch cannot merge while a patch assigned to it still has its marker, cannot remove a marker assigned to another branch, and the main line never carries an open patch. A patch may be renamed, moved or re-signed by any branch, because quilt follows its marker. `git quilt status` lists the open patches of each branch with where each now is.
+
+Leave a blank line between two stand-ins that sit next to each other in one file. When two fills change neighbouring lines, Git reads them as one change and the second merge conflicts, though each fill touched only its own function.
+
+Make each patch a working stand-in, not a blank:
+
+- its final signature;
+- a doc comment with two or three examples: a call and the result it must give;
+- a body that returns exactly those results, and fails with a clear message for any other input.
+
+Then code that calls the function builds, and its tests run, before the function is written. The agent that fills the patch has the examples to satisfy. Where results cannot be listed, return the simplest value of the right type. A stand-in is ordinary code in the repository's own language; it needs no test or mocking library. The check on the outline fails if a stand-in does not build.
+
+A stand-in can turn out to be wrong. If a fill finds that a signature or an example has to change, it changes it in its own branch and says so in its report. That change merges with the check command. A fill that uses the function is updated and run again with `{note}` set to what changed, even if it had already merged.
+
+If a check fails after a clean merge, the plan does not hand it to anyone at once. It may need a fill that has not merged yet, so the fill is parked, the others merge, and it is tried again. Only if it still fails does it need settling: read the check's output, fix it on the branch, and merge again.
+
+## When something is in the way
+
+Nothing you write is refused. Problems are reported when a command ends and when you merge, and each message says what to do.
+
+- Another branch changed the same function: the first to merge wins. If yours is second, it is out of date. Run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
+- You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
+- You removed the `quilt:patch` marker of a patch assigned to another branch, or left your own marker in place: put the first back, and fill the second. A patch is released, whether the plan file or a `for BRANCH` marker assigned it, with `git quilt unlock --for BRANCH`.
+- You changed a function assigned to another branch: undo it, or ask whoever started you to release it with `git quilt unlock PATH::NAME`.
+- The check command failed: nothing was merged. The last lines of its output are shown. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again. If the message says the check command could not run (`not found`, `No module named`, exit 126 or 127), the command itself is broken, not your code: tell whoever started you, or name another with `git quilt merge BRANCH --check COMMAND`.
+
+## More
+
+- [Usage](https://github.com/drksci/quilt/blob/main/docs/usage.md): every command.
+- [Design](https://github.com/drksci/quilt/blob/main/docs/design.md): how it works and what was measured.
+- [Status](https://github.com/drksci/quilt/blob/main/docs/status.md): what is built and what is not verified.
+
+When you report on a piece of work, write one or two short lines: what changed and whether its tests pass. No headings, no lists.

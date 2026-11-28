@@ -1,0 +1,10 @@
+{
+  "name": "git-quilt",
+  "version": "0.1.0",
+  "description": "Git subcommands that let several coding agents work on one repository at once",
+  "license": "MIT",
+  "repository": "github:drksci/quilt",
+  "bin": { "git-quilt": "npm/git-quilt.js" },
+  "files": ["npm/git-quilt.js", "LICENSE"],
+  "engines": { "node": ">=18" }
+}

@@ -1,0 +1,885 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quilt · replays</title>
+<link rel="stylesheet" href="tokens.css">
+<style>
+:root { --r: 6px; --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--text); font: 14px/20px var(--sans); }
+main { max-width: 1180px; margin: 0 auto; padding: var(--s4) var(--s4) var(--s5); }
+h2 { font-size: 20px; line-height: 24px; font-weight: 600; margin: var(--s4) 0 var(--s2); padding-bottom: var(--s1); border-bottom: 1px solid var(--grid); }
+h2.first { margin-top: 0; }
+h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+p { margin: var(--s1) 0; }
+a { color: var(--edit); text-decoration: none; }
+a:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
+code, pre { font-family: var(--mono); } /* deslop-ignore 34: this page replays terminal sessions; mono is kept to commands, code and branch names */
+.soft { color: var(--soft); }
+button { font: 500 14px/20px var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); padding: var(--s1) var(--s3); cursor: pointer; }
+button:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
+button:focus-visible, input:focus-visible, summary:focus-visible, .term:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; }
+.ic, .sc .at svg, .head .repo svg { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
+
+/* header: a repository sub-page */
+header { background: var(--panel); border-bottom: 1px solid var(--grid); }
+header .wrap { max-width: 1180px; margin: 0 auto; padding: var(--s3) var(--s4); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s2) var(--s4); }
+h1 { display: flex; align-items: center; gap: var(--s2); margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+h1 .soft { font-weight: 400; }
+header nav { display: flex; gap: var(--s4); }
+header nav a { color: var(--soft); }
+header nav a:hover { color: var(--text); }
+
+/* scenario cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: var(--s4); margin-bottom: var(--s4); }
+.sc { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r); display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.sc:has(button[aria-pressed="true"]) { border-color: var(--edit); box-shadow: 0 0 0 1px var(--edit); }
+.sc .at { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); background: var(--panel); border-bottom: 1px solid var(--grid); font-size: 12px; color: var(--soft); white-space: nowrap; }
+.sc .at a { color: var(--text); font-weight: 600; }
+.sc .at span { margin-left: auto; }
+.sc .at svg { fill: var(--text); }
+.sc button .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
+.sc button { all: unset; box-sizing: border-box; cursor: pointer; display: block; flex: 1; padding: var(--s3); font: 14px/20px var(--sans); }
+.sc button:hover { background: var(--panel); }
+.sc button:focus-visible { outline: 2px solid var(--edit); outline-offset: -2px; }
+
+/* player */
+.player { position: relative; margin-bottom: var(--s4); background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
+.playback { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s3) var(--s1) var(--s2); }
+.track { --p: 0%; position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 8px; }
+.track::before, .track::after { content: ""; position: absolute; left: 0; top: 5px; height: 6px; border-radius: 3px; background: var(--grid); width: 100%; pointer-events: none; }
+.track::after { background: var(--edit); width: var(--p); }
+.track input { position: relative; z-index: 1; }
+#marks { position: absolute; left: 7px; right: 7px; bottom: 0; height: 8px; }
+#marks button { position: absolute; bottom: 0; width: 9px; height: 9px; margin-left: -4.5px; padding: 0; border: none; background: transparent; cursor: pointer; }
+#marks button::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 2px; height: 7px; border-radius: 1px; background: var(--soft); }
+#marks button.quilt::after { background: var(--edit); } #marks button.worktree::after { background: var(--run); }
+#marks button.on::after { height: 9px; top: -1px; }
+#caption { display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: var(--s2) 160px var(--s2) var(--s3); border-top: 1px solid var(--grid); }
+#caption:empty { display: none; }
+#caption .about { color: inherit; } #caption .about:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
+#caption:not(.on) .about { color: var(--soft); }
+#caption > .ic { color: var(--soft); }
+#caption > a { min-width: 0; }
+#count { position: absolute; right: var(--s3); bottom: var(--s2); font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 var(--s2); background: transparent; border: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.ghost:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.ghost .ic { width: 14px; height: 14px; } /* a control, not text: a fixed size */
+#clock { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#clock b { color: var(--text); font-weight: 500; }
+input[type=range] { --p: 0%; flex: 1; min-width: 0; margin: 0; height: 16px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; background: transparent; }
+input[type=range]::-moz-range-track { height: 6px; background: transparent; }
+input[type=range]::-moz-range-progress { height: 6px; background: transparent; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
+
+/* pause cursor while the replay waits for the pointer */
+#arms.holding, #arms.holding *, #caption.holding, #caption.holding * { cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M8.5 5v14M15.5 5v14' stroke='white' stroke-width='6'/%3E%3Cpath d='M8.5 5v14M15.5 5v14' stroke='black' stroke-width='3'/%3E%3C/svg%3E") 12 12, default !important; } /* the bars carry their own outline, so they read on light and dark; the data URI cannot use the page's variables */
+
+/* columns */
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: var(--s4); }
+.col { min-width: 0; }
+.col > .top { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); }
+.col > .top .repo { display: inline-flex; align-items: center; gap: var(--s1); font-size: 12px; color: var(--soft); }
+.col > .top .repo svg { fill: currentColor; }
+.card { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r); min-width: 0; overflow: hidden; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; padding: var(--s2) var(--s3); background: var(--panel); border-bottom: 1px solid var(--grid); }
+.screens { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); min-width: 0; flex: 1; }
+.screens .active { display: inline-flex; align-items: center; gap: var(--s2); min-width: 0; font-size: 12px; padding: 0 var(--s2); background: var(--surface); border: 1px solid var(--edit); border-radius: var(--r); white-space: nowrap; }
+.screens .active span { border-left: 1px solid var(--grid); padding-left: var(--s2); color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.screens .active .mono { font: 12px/20px var(--mono); }
+.screens .others { display: inline-flex; gap: var(--s1); flex: none; }
+.screens button[hidden] { display: none; }
+.screens button { display: inline-flex; align-items: center; gap: var(--s1); font-size: 12px; font-weight: 400; padding: 0 var(--s2); background: var(--surface); color: var(--soft); font-variant-numeric: tabular-nums; }
+.screens button:hover { color: var(--text); background: var(--panel); }
+.screens button.busy { color: var(--text); } .screens button.busy svg { color: var(--run); }
+.chip, .badge, .screens button, .screens .active { height: 24px; line-height: 1; }
+
+/* transcript */
+.term { --c1: 128px; --c2: 152px; overflow: auto; padding: var(--s4); }
+.term .mono { font: 12px/20px var(--mono); }
+.term pre, .term code { font: 12px/20px var(--mono); }
+.term .e { margin: 0; }
+.term .e.later { display: none; }
+.term .e.enter { animation: arrive .25s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) { .term .e.enter, .term .act.swap, .term .agent.now summary .chip svg, .dots i { animation: none; } .term .fold, .term .agent::details-content { transition: none; } }
+:root { interpolate-size: allow-keywords; }
+.term .agent::details-content { block-size: 0; overflow: hidden; transition: block-size .25s ease, content-visibility .25s allow-discrete; }
+.term .agent[open]::details-content { block-size: auto; }
+.term .act.swap { animation: swap .2s ease-out; }
+@keyframes swap { from { opacity: 0; transform: translateY(3px); } }
+.term .agent.now summary .chip svg { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+.lead .term .e:not(.ask):not(.think) { display: none; }
+.lead .screens .others button[data-who]:not([data-who=""]) { display: none; }
+.term .think { display: flex; align-items: center; gap: var(--s2); color: var(--soft); min-height: 32px; }
+.dots { display: inline-flex; gap: 3px; } .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--soft); animation: beat 1.1s infinite ease-in-out; } /* deslop-ignore 19: an activity dot is round, as in the agent apps */
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes beat { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.term .ask { display: flex; justify-content: flex-end; margin: 0 0 var(--s3); }
+.term .ask .bubble { background: var(--panel); border-radius: 12px 12px 4px 12px; padding: var(--s2) var(--s3); max-width: 85%; }
+.term .by { display: grid; grid-template-columns: var(--c1) var(--c2) auto minmax(0, 1fr); align-items: center; min-height: 32px; min-width: 0; }
+.term .by .chip { justify-self: start; }
+.term .by b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: var(--s2); }
+.term .by .badge { grid-column: 3; margin-right: var(--s2); justify-self: start; }
+.term .by .why { grid-column: 4; color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term .by .badge + .why { grid-column: 4; }
+@media (max-width: 520px) {
+  .term { --c1: 124px; }
+  .term .by { grid-template-columns: var(--c1) auto minmax(0, 1fr); padding: var(--s1) 0; }
+  .term .by b { grid-column: 2 / -1; }
+  .term .by .badge { grid-column: 2; grid-row: 2; margin-top: var(--s1); }
+  .term .by .why { grid-column: 2 / -1; grid-row: 2; }
+  .term .by .badge + .why { grid-column: 3; margin-top: var(--s1); }
+}
+.term .agent summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: var(--c1) auto minmax(0, 1fr); align-items: center; min-height: 32px; white-space: nowrap; }
+.term .agent summary::-webkit-details-marker { display: none; }
+.term .agent summary .chip { justify-self: start; }
+.term .agent summary i { grid-column: 2; margin-right: var(--s2); font-style: normal; color: var(--soft); font-size: 12px; }
+.term .agent summary .act { grid-column: 3; color: var(--soft); font-size: 12px; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.term .agent summary svg { color: var(--soft); }
+.term .agent.now summary svg { color: var(--run); }
+.term .agent .more { display: grid; gap: var(--s2); margin: 0 0 var(--s2) var(--s3); padding-left: var(--s3); border-left: 1px solid var(--grid); font-size: 12px; color: var(--soft); }
+.term .agent .bubble { background: var(--panel); border-radius: var(--r); padding: var(--s2) var(--s3); color: var(--text); }
+.term .agent pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .agent p { margin: 0; white-space: pre-wrap; color: var(--text); }
+.term .marked > .by, .term .agent.marked > summary { background: var(--mark); box-shadow: -8px 0 0 var(--mark), 8px 0 0 var(--mark); border-radius: 2px; }
+.term .folds { cursor: pointer; }
+.term .fold { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .25s ease, opacity .2s ease, visibility 0s .25s; }
+.term .fold > .inner { overflow: hidden; min-height: 0; }
+.term .folds.active .fold, .term .folds.open .fold { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font: 12px/1 var(--mono); padding: 0 var(--s2) 0 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
+.chip.q { position: relative; padding-left: 10px; overflow: hidden; box-shadow: inset 3px 0 0 var(--mark-2); }
+.chip.q::before, .chip.q::after { content: ""; position: absolute; left: 0; width: 3px; height: 34%; }
+.chip.q::before { top: 0; background: var(--mark-1); } .chip.q::after { bottom: 0; background: var(--mark-3); }
+.chip .ic { color: var(--soft); }
+.badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 12px; font-weight: 500; padding: 0 var(--s2) 0 6px; border-radius: var(--r); color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.term .good { color: var(--good); } .term .bad { color: var(--bad); font-weight: 600; }
+
+/* file snippet inside a step */
+.snip { margin: 0 0 var(--s2) var(--s3); border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
+.snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); padding: var(--s1) var(--s3); background: var(--panel); border-bottom: 1px solid var(--grid); font: 12px/20px var(--mono); }
+.snip .path i { font-style: normal; color: var(--soft); }
+.snip .path span.bad { color: var(--bad); }
+.snip .src { height: auto; max-height: 200px; border: none; }
+
+/* code, as in a GitHub file box */
+.src { font: 12px/20px var(--mono); padding: var(--s1) 0; height: 160px; overflow: auto; background: var(--surface); }
+.src div { padding: 0 var(--s3) 0 0; white-space: pre; display: flex; }
+.src i { flex: 0 0 44px; text-align: right; padding-right: var(--s3); color: var(--soft); font-style: normal; user-select: none; }
+.src span { flex: 1; border-left: 2px solid transparent; padding-left: var(--s2); }
+.src em { font: 12px/20px var(--sans); font-style: normal; color: var(--edit); padding-left: var(--s3); white-space: nowrap; }
+.src .hole span { border-left: 2px dashed var(--soft); color: var(--soft); }
+.src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
+.src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
+.src .empty { color: var(--soft); padding: var(--s3); display: block; white-space: normal; font-family: var(--sans); }
+.follow { display: block; width: 100%; border: none; border-top: 1px solid var(--grid); border-radius: 0; background: var(--surface); color: var(--edit); font-size: 12px; font-weight: 400; padding: var(--s1); }
+.follow[hidden] { display: none; }
+.status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); background: var(--panel); border-top: 1px solid var(--grid); font-size: 12px; padding: var(--s2) var(--s3); color: var(--soft); font-variant-numeric: tabular-nums; }
+.status span { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
+.status .gap { flex: 1; }
+.status .bad { color: var(--bad); } .status .good { color: var(--good); }
+.spent { padding: var(--s3); }
+.flame { width: 100%; height: auto; display: block; }
+
+/* tables and charts */
+.scroll { overflow-x: auto; margin-bottom: var(--s4); }
+table { border-collapse: collapse; width: max-content; min-width: 100%; }
+th, td { border: 1px solid var(--grid); padding: var(--s1) var(--s3); white-space: nowrap; text-align: left; }
+th { font-weight: 600; }
+tr:nth-child(even) td { background: var(--panel); }
+tr.on td { background: var(--mark); }
+td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
+td.best { font-weight: 600; }
+.charted { margin: var(--s5) 0 var(--s2); }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--s2) var(--s4); }
+.panel { margin: 0; } .panel figcaption { font-size: 12px; font-weight: 600; margin-bottom: var(--s1); }
+.scores { width: 100%; height: auto; display: block; }
+.scores .tick { font-size: 10px; fill: var(--soft); font-variant-numeric: tabular-nums; }
+.scores .name { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; fill: var(--text); }
+.keys { display: flex; gap: var(--s4); font-size: 12px; color: var(--soft); margin: var(--s1) 0 var(--s2); }
+.keys i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: var(--s2); }
+#chart + .scroll { margin-top: var(--s4); }
+.legend { font-size: 12px; color: var(--soft); margin: var(--s2) 0 var(--s4); max-width: 760px; }
+
+/* the picker is a select on narrow screens */
+.select { display: none; position: relative; margin-bottom: var(--s4); }
+.select select { appearance: none; -webkit-appearance: none; width: 100%; height: 32px; margin: 0; padding: 0 var(--s5) 0 var(--s3); font: 14px/20px var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); text-overflow: ellipsis; cursor: pointer; }
+.select select:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
+.select::after { content: ""; position: absolute; right: var(--s3); top: 11px; width: 6px; height: 6px; border: solid var(--soft); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); pointer-events: none; }
+@media (max-width: 640px) { .select { display: block; } .cards { display: none; } #caption { padding-right: var(--s3); } #count { position: static; display: block; padding: 0 var(--s3) var(--s2); } #count:empty { display: none; } .screens .active .mono { display: none; } }
+/* the replay fits one laptop screen; the transcript scrolls inside its panel */
+.term { height: clamp(200px, calc(100dvh - 500px), 560px); }
+</style>
+</head>
+<body>
+  <header><div class="wrap">
+    <h1><svg class="ic" aria-hidden="true" style="width:24px;height:24px"><use href="icons.svg#quilt"/></svg>quilt <span class="soft">replays</span></h1>
+    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a></nav>
+  </div></header>
+<main>
+  <h2 class="first">Choose a request to give the agents</h2>
+  <div class="select" id="picker"><select id="scene" aria-label="Scenario"></select></div>
+  <div class="cards" id="tabs" role="group" aria-label="Scenario"></div>
+  <h2>Watch quilt and git worktree handle it, side by side</h2>
+  <div class="player">
+  <div class="playback">
+    <button id="play" class="ghost" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="icons.svg#pause"/></svg></button>
+    <div class="track"><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay"><div id="marks"></div></div>
+    <span id="clock"><b>0.0</b> / 0.0 s</span>
+    <button id="speed" class="ghost" aria-label="Playback speed">2×</button>
+  </div>
+  <div id="caption" aria-live="polite"></div>
+  <span id="count"></span>
+  </div>
+  <div class="two" id="arms"></div>
+
+  <h2 id="sum-title">What it added up to</h2>
+  <p class="soft">The same measures for every request, from the runs behind these replays.</p>
+  <div class="scroll"><table id="sum" aria-label="Benchmark results for each combination that was run"></table></div>
+  <p class="legend" id="sum-note"></p>
+  <h3 class="charted" id="chart-title"></h3>
+  <div id="chart"></div>
+  <div class="scroll"><table id="tasks" aria-label="The tasks, by how much the agents overlap"></table></div>
+  <p class="legend">A pair shares a file or a function when both agents change it, and depends when one calls a function whose signature the other changes. The agents were assigned their parts by an orchestrator, so the pairs are counted from what they did.</p>
+
+  <p class="soft" id="note" style="font-size:12px;margin-top:var(--s5)"></p>
+</main>
+<script>
+const ARMS = [["quilt", "quilt"], ["worktree", "git worktree"]];
+// What each scenario is, in one line, and exactly what each agent was asked, by branch.
+const CARD = {
+  disjoint: "add a tiny demo function to helpers, config, signals and logging",
+  fills: "add a demo_helpers module with slugify, initials, clamp and chunks",
+  collision: "clamp should cope when low is above high. and tidy up slugify and chunks while you\u2019re there",
+  signature: "make clamp\u2019s low and high keyword-only, and add tests for clamp",
+};
+// What each task tests, as how much the agents' work overlaps.
+const KIND = { disjoint: "independent", fills: "same file", collision: "same function", signature: "dependent" };
+const TASK = {
+  "add-1": "Add _demo_1() to helpers.py", "add-2": "Add _demo_2() to config.py", "add-3": "Add _demo_3() to signals.py", "add-4": "Add _demo_4() to logging.py",
+  "fill-slugify": "Write slugify(text)", "fill-initials": "Write initials(name)", "fill-clamp": "Write clamp(value, low, high)", "fill-chunks": "Write chunks(items, size)",
+  "clamp-swap": "clamp(): swap low and high if reversed", "clamp-raise": "clamp(): raise ValueError if reversed",
+  "clamp-kwonly": "clamp(): make low and high keyword-only", "clamp-test": "Add tests for clamp()",
+  "slug-strip": "slugify(): strip the text first", "chunk-guard": "chunks(): return [] for an empty list",
+};
+const OCTOCAT = "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
+const TOOL = { Read: "read", Grep: "read", Glob: "read", Edit: "edit", Write: "edit", NotebookEdit: "edit" };
+const $ = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? (el.className = v) : el.setAttribute(k, v);
+  el.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
+  return el;
+};
+let sets = {}, set = "scripted", data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
+const link = () => `#${set === "live" ? "live/" : ""}${scenario.key}`;
+const end = (s) => s.start + s.seconds;
+const steps = (arm) => scenario[arm].steps.filter((s) => s.phase !== "final check");
+const base = (path) => path.split("/").pop();
+// A scenario may come from its own repository; older results carry one for the whole file.
+const home = (sc) => ({ repo: sc.repository || data.repository, commit: sc.commit || data.commit });
+const repoLink = (sc) => `https://github.com/${home(sc).repo}/tree/${home(sc).commit}`;
+const what = (sc) => CARD[sc.key] || sc.request || sc.title;
+const plural = (n) => ["no", "one", "two", "three", "four"][n] || String(n);
+
+function label(tool) {
+  if (tool.name !== "Bash") return `${tool.name} ${base(tool.detail)}`.trim();
+  const said = tool.detail.replace(/^(cd [^&;]+(&&|;)\s*)+/, "");
+  for (const word of ["pytest", "git commit", "git merge", "git add", "git status", "git diff", "git log"]) if (said.includes(word)) return word;
+  return said.split(/\s+/).slice(0, 2).join(" ");
+}
+
+// What a reader calls things. A branch name such as `chunk-guard` means nothing to them.
+function called(who) {
+  if (who === "orchestrator") return "Orchestrator";
+  const n = scenario.agents.findIndex((a) => a.branch === who);
+  return n >= 0 ? `Agent ${n + 1}` : who === scenario.plan ? "the plan" : who;
+}
+function asked(who) {
+  if (who === "orchestrator") return "Reads the request and the code, then assigns a part to each agent";
+  const mine = scenario.agents.find((a) => a.branch === who);
+  return TASK[who] || (mine && mine.told) || "";
+}
+
+// The lines a step changed in the first file it touched, for the little viewer in the transcript.
+function hunk(step, prev, want) {
+  for (const path of scenario.focus || []) {
+    const file = step.files && step.files[path];
+    if (!file) continue;
+    const lines = file.text.split("\n"), old = new Set((prev[path] || "").split("\n"));
+    let a, b, look;
+    const notes = {};
+    if (want === "clash") {
+      a = lines.findIndex((l) => l.startsWith("<<<<<<<"));
+      if (a < 0) continue;
+      b = lines.findIndex((l, i) => i > a && l.startsWith(">>>>>>>"));
+      look = () => "clash";
+    } else if (want === "holes") {
+      const inside = new Set();
+      for (const u of file.units || []) if ((scenario.holes || []).includes(u.name)) for (let i = u.body; i <= u.to; i++) inside.add(i);
+      if (!inside.size) continue;
+      a = Math.max(0, Math.min(...inside) - 1); b = Math.min(lines.length - 1, Math.max(...inside));
+      look = (i) => (inside.has(i) ? "hole" : "");
+      for (const u of file.units || []) {
+        const agent = scenario.agents.find((x) => x.branch.endsWith(u.name));
+        if (agent && (scenario.holes || []).includes(u.name)) notes[u.body] = `for ${called(agent.branch)}`;
+      }
+    } else {
+      a = lines.findIndex((l) => l.trim() && !old.has(l));
+      if (a < 0) continue;
+      b = a;
+      while (b + 1 < lines.length && b - a < 6 && lines[b + 1].trim() && !old.has(lines[b + 1])) b++;
+      const from = a;
+      if (a > 0 && lines[a - 1].trim()) a--;
+      look = (i) => (i >= from ? "new" : "");
+    }
+    const unit = (file.units || []).find((u) => u.body <= b && u.to >= a - 1);
+    return { path, unit: want === "holes" || !unit ? "" : unit.name, rows: lines.slice(a, b + 1).map((text, i) => ({ n: a + i + 1, text, look: look(a + i), note: notes[a + i] || "" })) };
+  }
+  return null;
+}
+
+// Everything one arm did, in order, as the turns of a transcript.
+function events(arm) {
+  const out = [];
+  const plan = scenario.plan, holes = scenario.holes || [];
+  const quilt = arm === "quilt";
+  const prev = Object.fromEntries(Object.entries(scenario.start_files || {}).map(([k, v]) => [k, v.text]));
+  const seen = (s) => { for (const [k, v] of Object.entries(s.files || {})) prev[k] = v.text; };
+  const reserved = [], made = [];
+  out.push({ t: 0, kind: "ask", text: scenario.request ? `${scenario.request.charAt(0).toUpperCase()}${scenario.request.slice(1)}. Use ${plural(scenario.agents.length)} parallel agents.` : `${what(scenario)}, using ${plural(scenario.agents.length)} parallel agents` });
+  out.push({ t: 0, kind: "think", until: 0.06 });
+  for (const s of steps(arm)) {
+    if (s.phase === "workspace") made.push(s);
+    else if (s.phase === "declare") {
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: holes.length ? [`${holes.length} tasks`, "one patch for each agent"] : ["the outline", "shared seams with working stand-ins"], hunk: hunk(s, prev, "holes"), caption: "dashed: a patch", end: end(s) + LINGER, onto: "the plan" });
+      else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
+      seen(s);
+    } else if (s.phase === "reserve") reserved.push(s);
+    else if (s.phase === "outline" || s.phase === "update") seen(s);
+    else if (s.phase === "check") {
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "check", sym: ["tested", "merge"], flow: [called(s.who), s.ok ? "the outline passes the checks before any agent starts" : "the outline fails the checks, so no agent starts"], badge: s.ok ? ["passed", "merge", "check"] : ["failed", "bad", "conflict"], said: s.said, end: end(s) + LINGER, onto: called(s.who) });
+    } else if (s.phase === "park") {
+      if (quilt) out.push({ t: end(s), who: s.who, kind: "quilt", text: "park", sym: ["update", "edit"], flow: [called(s.who), "checks failed on its own: it waits for the other branches to merge"], badge: ["parked", "read", "conflict"], said: s.said, end: end(s) + LINGER, onto: called(s.who) });
+    } else if (s.phase === "merge") {
+      const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
+      if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [`${called(s.who)} → main`, s.ok ? "" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "in ")], badge: s.ok ? ["merged", "merge", "check"] : ["conflict", "bad", "conflict"], hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
+      else {
+        const onto = plan && s.who !== plan ? plan : "main";
+        // the log may hold the older wording of a merge, so both are read
+        const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
+        const checked = why && !/not checked/.test(s.said);
+        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it updates its branch" : checked ? `checks ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no checks needed"];
+        const badge = s.ok ? ["merged", "merge", "check"] : ["conflict", "read", "conflict"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "update", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["update", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
+      }
+      seen(s);
+    } else {
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "update", sym: ["update", "edit"], flow: [called(s.who), "out of date: a function it calls has changed"] });
+      const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
+      const first = scenario.agents.find((a) => a.branch === s.who);
+      const turns = s.trace || [];
+      const offset = s.start + Math.max(0, s.seconds - (turns.length ? turns[turns.length - 1].end : 0)) / 2;
+      const tools = turns.flatMap((turn) => turn.tools).map((tool) => ({ at: offset + tool.start, text: `${VERB[tool.name] || tool.name} ${tool.name === "Bash" ? tool.detail.replace(CD, "") : base(tool.detail)}` }));
+      out.push({ t: s.start + 0.01, end: end(s), who: s.who, kind: "agent", lead, told: s.told || (first && first.told) || "", tools, said: s.said || "", seconds: s.seconds });
+      seen(s);
+    }
+  }
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree", flow: [`main → ${made.length} copies`, `dependencies set up in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  return out.sort((x, y) => x.t - y.t);
+}
+
+const CD = /^(cd [^&;]+(&&|;)\s*)+/;
+const LINGER = 4;  // seconds of the replay a step's picture stays open
+const VERB = { Read: "Read", Grep: "Searched", Glob: "Searched", Edit: "Edited", Write: "Wrote", Bash: "Ran" };
+const NS = "http://www.w3.org/2000/svg";
+function icon(name, tone) {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "ic"); svg.setAttribute("aria-hidden", "true");
+  if (tone) svg.style.color = `var(--${tone})`;
+  const use = document.createElementNS(NS, "use");
+  use.setAttribute("href", `icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+function octocat() {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path"); path.setAttribute("d", OCTOCAT); svg.append(path);
+  return svg;
+}
+function snippet(found, caption, onto) {
+  const where = $("div", { class: "path" }, $("span", {}, base(found.path)));
+  if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
+  if (onto) where.append($("i", {}, caption === "conflict" ? "✕" : "→"), $("span", { class: caption === "conflict" ? "bad" : "" }, onto));
+  return $("div", { class: "fold" }, $("div", { class: "inner" }, $("div", { class: "snip" }, where,
+    $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " "), r.note ? $("em", {}, r.note) : null))))));
+}
+function turn(e) {
+  const row = $("div", { class: `e ${e.kind} later` });
+  const put = (...kids) => row.append(...kids.filter(Boolean));
+  const tag = () => $("span", { class: "tag" }, e.who);
+  const plain = (text) => String(text).replace(/\*\*|`/g, "");
+  if (e.kind === "ask") put($("div", { class: "bubble" }, e.text));
+  else if (e.kind === "think") { put($("span", { class: "dots", "aria-label": "Working" }, $("i"), $("i"), $("i")), "Working on it"); row.dataset.until = e.until; }
+  else if (e.kind === "agent") {
+    const act = $("span", { class: "act" });
+    const fold = $("details", { class: "e agent later" },
+      $("summary", { title: `branch ${e.who}` }, $("span", { class: "chip" }, icon("agent"), called(e.who)), e.lead ? $("i", {}, e.lead) : null, act),
+      $("div", { class: "more" }, $("div", { class: "bubble" }, plain(e.told)),
+        e.tools.length ? $("pre", {}, e.tools.map((tool) => tool.text).join("\n")) : null,
+        e.said ? $("p", {}, plain(e.said)) : null));
+    fold.querySelector("summary").addEventListener("click", () => { fold.dataset.mine = fold.open ? "" : "1"; });
+    fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act; fold.task = asked(e.who);
+    return fold;
+  } else if (e.kind === "cmd" || e.kind === "quilt") {
+    const mine = e.kind === "quilt";
+    const line = (what, why, badge) => put($("div", { class: "by", title: e.said || "" },
+      $("span", { class: mine ? "chip q" : "chip" }, mine ? icon(...(e.sym || ["quilt"])) : icon("branch"), e.text), $("b", {}, what),
+      badge ? $("span", { class: "badge", style: `--c: var(--${badge[1]})` }, icon(badge[2]), badge[0]) : null, why ? $("span", { class: "why", title: why }, why) : null));
+    if (e.flow) line(e.flow[0], e.flow[1], e.badge);
+    for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${called(who)}`);
+    if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
+  }
+  if (e.hunk) { row.classList.add("folds"); row.onclick = () => row.classList.toggle("open"); row.title = "Show or hide the file"; }
+  return row;
+}
+
+// The agents' time as nested frames, sorted and merged as in a flame graph.
+function flame(arm) {
+  const tree = {};
+  const add = (path, seconds) => { let node = tree; for (const [name, kind] of path) { node[name] = node[name] || { kind, seconds: 0, under: {} }; node[name].seconds += seconds; node = node[name].under; } };
+  const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["update", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
+  for (const s of steps(arm)) {
+    if (!PHASE[s.phase]) continue;
+    const phase = PHASE[s.phase], who = [called(s.who), phase[1]], turns = s.trace || [];
+    let used = 0;
+    for (const turn of turns) {
+      add([phase, who, ["model", "model"]], turn.end - turn.start); used += turn.end - turn.start;
+      for (const tool of turn.tools) { const kind = TOOL[tool.name] || "run"; add([phase, who, [kind, kind], [label(tool), kind]], tool.end - tool.start); used += tool.end - tool.start; }
+    }
+    add([phase, who], Math.max(0, s.seconds - used));
+  }
+  const frames = [], order = ["set up", "work", "update", "settling conflicts", "merge", "model", "read", "edit", "run"];
+  const lay = (under, level, x) => {
+    const names = Object.keys(under).sort((a, b) => (order.includes(a) ? order.indexOf(a) : 99) - (order.includes(b) ? order.indexOf(b) : 99) || under[b].seconds - under[a].seconds);
+    for (const name of names) { frames.push([level, x, x + under[name].seconds, name, under[name].kind]); lay(under[name].under, level + 1, x); x += under[name].seconds; }
+    return x;
+  };
+  const total = lay(tree, 1, 0);
+  frames.unshift([0, 0, total, "all agent time", "soft"]);
+  return { frames, total };
+}
+
+// The few moments worth stopping at, each with one sentence on what it shows.
+function keyMoments() {
+  const out = [], seen = new Set();
+  const add = (kind, at, side, text, focus = []) => { if (!seen.has(kind)) { seen.add(kind); out.push({ t: at, side, text, focus, who: kind === "fill" || !focus.length ? "" : focus[0][1] }); } };
+  const holes = scenario.holes || [];
+  for (const s of steps("quilt")) {
+    const why = s.said || "";
+    if (s.phase === "orchestrate") add("orchestrate", end(s), "", `An orchestrator reads the request and the code, then assigns a part to each of the ${scenario.agents.length} agents. It took ${s.seconds.toFixed(0)} s, and both tools wait for it.`);
+    else if (s.phase === "declare") add("declare", end(s), "quilt", holes.length ? `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.` : "The orchestrator's outline, the shared types and signatures with working stand-ins, is committed to the plan's branch. The checks run on it before any agent starts.");
+    else if (s.phase === "fill") add("fill", Math.max(s.start, (steps("worktree").find((x) => x.phase === "fill" && x.who === s.who) || s).start) + 0.05, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "could not merge: main has moved on since this branch began, so it is out of date. quilt leaves main alone and the agent updates its branch.", [["quilt", s.who]]);
+    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
+    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.", [["quilt", s.who]]);
+    else if (s.phase === "merge") add("merged", end(s), "quilt", scenario.holes ? "This branch only fills in a patch. No other code can depend on a function's body, so it merges at once." : "This branch changes no signature, so nothing that calls its functions can break. It merges without running the checks.", scenario.holes ? [] : [["quilt", s.who]]);
+  }
+  for (const s of steps("worktree")) {
+    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "changed lines that an agent already merged, so this merge conflicts. The merge stops until the conflict is settled.", [["worktree", s.who]]);
+  }
+  for (const [arm, title] of ARMS) {
+    const r = scenario[arm];
+    add(`done-${arm}`, r.wall_seconds, arm, `Done in ${r.wall_seconds.toFixed(0)} s. ${r.judged ? `${r.judged.passed} of ${r.judged.total} tests pass on main` : `Tests on main ${r.main_passes ? "pass" : "fail: the new signature broke a test that merged without being run"}`}.`);
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+let rest = 0, spot = false, prevT = -0.001;  // the end-of-replay rest, whether a key moment is in the spotlight, the time of the last frame
+let moments = [], hold = 0, directed = [], hovering = false, led = false, stirred = -1e9;
+const screenTo = {};
+function pick(key, at) {
+  scenario = data.scenarios.find((s) => s.key === key) || data.scenarios[0];
+  span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
+  t = Math.min(at ?? 0, span);
+  prevT = t - 0.001; rest = 0;
+  moments = keyMoments(); hold = 0; led = false;
+  document.getElementById("marks").replaceChildren(...moments.map((m) => {
+    const b = $("button", { class: m.side, style: `left:${(m.t / span) * 100}%`, title: m.text, "aria-label": `Go to ${m.t.toFixed(0)} seconds: ${m.text}` });
+    b.onclick = () => { t = m.t + 0.01; setPlaying(false); snapAll(); draw(); };
+    return b;
+  }));
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
+  document.getElementById("scene").value = scenario.key;
+  note();
+  build();
+  draw();
+}
+
+const only = {};  // which agent each transcript is following, or none for all
+function build() {
+  const arms = document.getElementById("arms");
+  arms.replaceChildren();
+  const made = Object.fromEntries(ARMS.map(([arm]) => [arm, flame(arm)]));
+  const widest = Math.max(...Object.values(made).map((f) => f.total)) || 1;
+  for (const [arm, title] of ARMS) {
+    // the transcript
+    const names = [...new Set(steps(arm).map((s) => s.who))];
+    only[arm] = names.includes(only[arm]) ? only[arm] : "";
+    const term = $("div", { class: "term", id: `${arm}-term`, tabindex: 0, "aria-label": `What was run and what it said: ${title}` });
+    const follow = $("button", { class: "follow", id: `${arm}-follow`, hidden: "" }, "Follow the replay ↓");
+    term.dataset.snap = "1";
+    follow.onclick = () => { delete term.dataset.away; follow.hidden = true; term.dataset.snap = "1"; draw(); };
+    for (const e of events(arm)) {
+      const row = turn(e);
+      row.dataset.t = e.t; row.dataset.end = e.end ?? e.t; row.dataset.who = e.who || "";
+      row.addEventListener("animationend", (ev) => { if (ev.target === row) row.classList.remove("enter"); });
+      term.append(row);
+    }
+    const v = scenario.versions || data.versions || {};
+    const model = (steps(arm).find((s) => s.model) || {}).model || v.model || "";
+    const agent = set === "live" ? `${v.agent || "Claude Code"}` : "a script that makes a fixed edit";
+    const plan = scenario.plan;
+    const tool = arm === "quilt"
+      ? [`quilt ${v.quilt || ""}`.trim(), plan ? `git quilt plan ${plan}.toml` : "git quilt plan work.toml"]
+      : [`git ${v.git || ""}`.trim(), "git worktree add, uv sync, git merge"];
+    const asks = scenario.agents;
+    // Two lines: what it is and the command; then the conditions, which are the same on both sides.
+    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" });
+    const everyone = ["", ...scenario.agents.map((a) => a.branch)];
+    // an agent's turn is open on its own screen, and closed again afterwards, unless the reader opened it
+    const openFor = (name) => term.querySelectorAll(".agent").forEach((row) => { row.open = (!!name && row.dataset.who === name) || !!row.dataset.mine; });
+    const show = () => {
+      const now = only[arm];
+      const active = $("span", { class: "active", title: now ? asked(now) : "Everything, as the one who hands out the work sees it" },
+        icon(now ? "shell" : "branch"), $("b", {}, now ? called(now) : "main"), $("span", {}, now ? "subagent" : "orchestrator"), $("span", { class: "mono" }, now ? (arm === "quilt" ? now : `wt/${now}`) : "main"));
+      const others = $("span", { class: "others" }, ...everyone.filter((name) => name !== now).map((name) => {
+        const b = $("button", { "data-who": name, "aria-label": name ? `Show ${called(name)}` : "Show main", title: name ? `${called(name)}: ${asked(name)}` : "main: everything" },
+          icon(name ? "shell" : "branch"), name ? String(everyone.indexOf(name)) : "main");
+        b.onclick = () => { only[arm] = name; openFor(name); term.dataset.snap = "1"; show(); draw(); };
+        return b;
+      }));
+      screens.replaceChildren(active, others);
+    };
+    show();
+    screenTo[arm] = (name) => { only[arm] = name; openFor(name); term.dataset.snap = "1"; show(); };
+    // the column's name and repository sit above the card; the screens are the card's header row
+    const top = $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: repoLink(scenario) }, octocat(), home(scenario).repo));
+    arms.append($("div", { class: "col" }, top, $("section", { class: "card", id: arm, "aria-label": title }, $("div", { class: "head" }, screens), term, follow, $("div", { class: "status", id: `${arm}-out` }))));
+    // only the reader's own scrolling stops the following; the page's own scrolling does not
+    let userAt = -1e9;
+    for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) term.addEventListener(ev, () => { userAt = performance.now(); }, { passive: true });
+    term.addEventListener("pointermove", (ev) => { if (ev.buttons) userAt = performance.now(); });
+    term.onscroll = () => {
+      if (performance.now() - userAt > 1200) return;
+      if (term.scrollHeight - term.scrollTop - term.clientHeight > 40) term.dataset.away = "1"; else delete term.dataset.away;
+      follow.hidden = !term.dataset.away;
+    };
+
+    // the agents' time, under the status line
+    const { frames, total } = made[arm], W = 540, fh = 15, levels = Math.max(...frames.map((f) => f[0])) + 1, tall = levels * (fh + 2);
+    const root = document.createElementNS(NS, "svg");
+    root.setAttribute("viewBox", `0 0 ${W} ${tall}`); root.setAttribute("class", "flame"); root.setAttribute("role", "img");
+    root.setAttribute("aria-label", `Where the agents' time went: ${title}, ${total.toFixed(0)} seconds of agent time in all`);
+    const clip = document.createElementNS(NS, "clipPath"); clip.setAttribute("id", `${arm}-sofar`);
+    const upto = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width: 0, height: tall, id: `${arm}-upto` })) upto.setAttribute(k, v);
+    clip.append(upto); root.append(clip);
+    const done = document.createElementNS(NS, "g"); done.setAttribute("clip-path", `url(#${arm}-sofar)`);
+    const tone = arm === "quilt" ? "var(--edit)" : "var(--run)";
+    for (const [level, x0, x1, name] of frames) {
+      const w = ((x1 - x0) / widest) * W;
+      if (w < 0.8) continue;
+      const box = { x: (x0 / widest) * W + 0.5, y: level * (fh + 2) + 0.5, width: Math.max(0.6, w - 1.4), height: fh, rx: 1.5 };
+      const outline = document.createElementNS(NS, "rect"), solid = document.createElementNS(NS, "rect");
+      for (const [k, v] of Object.entries({ ...box, fill: "none", stroke: tone, "stroke-width": 0.8, opacity: 0.4 })) outline.setAttribute(k, v);
+      // as in a flame, the base is deepest and each row above it burns lighter
+      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: Math.max(0.1, 0.42 - 0.08 * level) })) solid.setAttribute(k, v);
+      const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; outline.append(tip);
+      root.append(outline); done.append(solid);
+      const said = `${name} ${(x1 - x0).toFixed(0)} s`;
+      if (w > said.length * 4.9 + 8 || w > name.length * 4.9 + 8) {
+        const label = document.createElementNS(NS, "text");
+        for (const [k, v] of Object.entries({ x: box.x + 4, y: box.y + 10.5, "font-size": 9, fill: "var(--text)" })) label.setAttribute(k, v);
+        label.textContent = w > said.length * 4.9 + 8 ? said : name; label.style.pointerEvents = "none"; root.append(label);
+      }
+    }
+    root.append(done);
+    root.dataset.scale = W / widest;
+    document.getElementById(arm).append($("div", { class: "spent", title: `Agent time: ${total.toFixed(0)} s. Top row is all of it; below, by phase, agent, activity and tool.` }, root));
+  }
+}
+
+function draw() {
+  const at = Math.min(t, span);
+  document.getElementById("clock").replaceChildren($("b", {}, at.toFixed(1)), ` / ${span.toFixed(1)} s`);
+  const scrub = document.getElementById("scrub");
+  scrub.value = Math.round((at / span) * 1000);
+  scrub.parentElement.style.setProperty("--p", `${(at / span) * 100}%`);
+  const here = [...moments].reverse().find((m) => m.t <= t);
+  const caption = document.getElementById("caption");
+  const said = here ? here.text : "";
+  if (caption.dataset.said !== said) {
+    caption.dataset.said = said;
+    caption.replaceChildren(...(here ? [icon("info"),
+      here.side ? $("span", { class: `chip ${here.side === "quilt" ? "q" : ""}` }, icon(here.side === "quilt" ? "quilt" : "branch"), here.side === "quilt" ? "quilt" : "git worktree") : null,
+      here.who ? $("span", { class: "chip" }, icon("shell"), called(here.who)) : null,
+      $("a", { href: `${link()}/${here.t.toFixed(1)}`, class: "about", title: "Show this in the transcript" }, here.text)] : []).filter(Boolean));
+    const go = caption.querySelector(".about");
+    if (go) go.onclick = (e) => { e.preventDefault(); t = here.t + 0.02; setPlaying(false); draw(); const row = document.querySelector(".term .marked"); if (row) row.scrollIntoView({ block: "center", behavior: "smooth" }); };
+  }
+  document.querySelectorAll("#marks button").forEach((b, i) => b.classList.toggle("on", moments[i] === here));
+  for (const [arm] of ARMS) {
+    const result = scenario[arm], all = steps(arm), over = t >= result.wall_seconds;
+    const done = all.filter((s) => end(s) <= t);
+    const refused = done.filter((s) => (s.phase === "merge" && !s.ok) || s.phase === "replan").length;
+    const turns = done.reduce((a, s) => a + (s.turns || 0), 0), cost = done.reduce((a, s) => a + (s.cost_usd || 0), 0);
+    const tokens = done.reduce((a, s) => a + (s.tokens_out || 0), 0);
+    const model = (all.find((s) => s.model) || {}).model;
+    const sofar = all.reduce((sum, x) => sum + (["workspace", "fill", "replan", "settle", "merge"].includes(x.phase) ? Math.min(Math.max(t - x.start, 0), x.seconds) : 0), 0);
+    const strip = document.querySelector(`#${arm} .flame`);
+    if (strip) document.getElementById(`${arm}-upto`).setAttribute("width", sofar * +strip.dataset.scale);
+    const where = only[arm] ? `${called(only[arm])}: ${arm === "quilt" ? "view of" : "wt/"}${arm === "quilt" ? " " : ""}${only[arm]}` : "main";
+    const j = result.judged, counted = j && j.total ? `${j.passed} of ${j.total} ` : "";
+    const lost = result.parts_unmerged || 0;
+    const tests = over ? (lost ? ["conflict", "bad", `${lost} part${lost > 1 ? "s" : ""} never merged`] : result.main_passes ? ["check", "good", `${counted}tests pass`] : ["conflict", "bad", counted ? `${counted}tests pass` : "tests FAIL"]) : null;
+    document.getElementById(`${arm}-out`).replaceChildren(...[
+      $("span", {}, icon("branch", "edit"), where),
+      $("span", {}, icon("agent", "model"), model || "script"),
+      $("span", { class: "gap" }),
+      $("span", {}, `${Math.min(t, result.wall_seconds).toFixed(1)} s`),
+      set === "live" ? $("span", {}, `$${cost.toFixed(2)}`) : null,
+      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "update" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? "out of date" : refused > 1 ? "conflicts" : "conflict"}`) : null,
+      tests ? $("span", { class: tests[1] }, icon(tests[0], tests[1]), tests[2]) : null].filter(Boolean));
+    const term = document.getElementById(`${arm}-term`);
+    document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {
+      const who = b.dataset.who;
+      b.hidden = !!who && !all.some((x) => x.who === who && x.start <= t && x.phase !== "reserve" && x.phase !== "workspace");
+      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "orchestrate" || x.phase === "declare" || x.phase === "reserve" || x.phase === "check" || x.phase === "park")));
+    });
+    term.classList.toggle("one", !!only[arm]);
+    const smooth = playing && !REDUCED.matches && t >= prevT && t - prevT < 1.5;
+    term.querySelectorAll(".e").forEach((row) => {
+      const hidden = t < +row.dataset.t || (row.dataset.until && t > +row.dataset.until) || (only[arm] && row.dataset.who && row.dataset.who !== only[arm]);
+      // a row enters once, when the replay reaches it; switching screens never replays it
+      const fresh = smooth && !hidden && row.classList.contains("later") && +row.dataset.t > prevT;
+      row.classList.toggle("later", !!hidden);
+      row.classList.remove("enter");
+      if (fresh) { void row.offsetWidth; row.classList.add("enter"); }
+      row.classList.toggle("now", !hidden && t < +row.dataset.end);
+      const near = Math.abs(+row.dataset.t - (here ? here.t : 0)) < (here && here.side ? 0.03 : 1.2);
+      const about = !hidden && here && (!here.side || here.side === arm) && (playing ? spot : t - here.t < 6) && near;
+      row.classList.toggle("marked", !!about);
+      if (hidden) { row.wasBusy = false; row.finishedAt = 0; }
+      if (!hidden && row.act) {
+        const busy = t < +row.dataset.end;
+        const step = busy ? [...row.steps].reverse().find((x) => x.at <= t) : null;
+        // the reply types in for half a second of real time once the agent finishes; paused or scrubbed, it is whole
+        if (busy) { row.wasBusy = true; row.finishedAt = 0; }
+        else if (row.wasBusy && smooth) { row.wasBusy = false; row.finishedAt = performance.now(); }
+        else row.wasBusy = false;
+        const typed = row.finishedAt && playing && !REDUCED.matches ? (performance.now() - row.finishedAt) / 500 : 1;
+        const text = busy ? (step ? step.text : row.task) : (typed < 1 ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
+        if (row.act.textContent !== text) {
+          const swapping = busy && smooth && row.act.textContent;
+          row.act.textContent = text;
+          if (swapping) { row.act.classList.remove("swap"); void row.act.offsetWidth; row.act.classList.add("swap"); }
+        }
+        row.act.classList.toggle("mono", busy && !!step);
+      }
+    });
+    // one snippet is open at a time: the latest step still in view
+    const folds = [...term.querySelectorAll(".folds:not(.later)")];
+    const current = [...folds].reverse().find((r) => r.classList.contains("now"));
+    folds.forEach((r) => r.classList.toggle("active", r === current));
+    const follow = document.getElementById(`${arm}-follow`);
+    const goal = term.scrollHeight - term.clientHeight, gap = goal - term.scrollTop;
+    if (term.dataset.snap) { delete term.dataset.snap; term.scrollTop = goal; }
+    else if (playing && !term.dataset.away && gap > 0) term.scrollTop = gap < 1 || REDUCED.matches ? goal : term.scrollTop + Math.max(1, gap * 0.2);
+    follow.hidden = !term.dataset.away;
+  }
+  prevT = t;
+}
+const snapAll = () => { for (const [arm] of ARMS) document.getElementById(`${arm}-term`).dataset.snap = "1"; };
+
+// The results table is computed by scripts/bench_table.py and read from leaderboard.json.
+let board = null;
+function summary() {
+  if (!board) return;
+  const cols = [
+    ["Resolved", "up", (r) => r.resolved / r.tasks, (r) => `${r.resolved}/${r.tasks}`],
+    ["Unmerged parts", "down", (r) => r.unmerged ?? 0, (r) => String(r.unmerged ?? 0)],
+    ["Interference", "down", (r) => r.interference, (r) => r.interference.toFixed(2)],
+    ["Slowdown", "down", (r) => r.slowdown, (r) => `${r.slowdown.toFixed(2)}×`],
+    ["Disk", "down", (r) => (r.disk ?? null), (r) => (r.disk == null ? "n/a" : `${r.disk.toFixed(0)} MB`)],
+    ["Cost", "down", (r) => r.dollars, (r) => (r.dollars === null ? "n/a" : `$${r.dollars.toFixed(2)}`)],
+    ["Score", "up", (r) => r.score, (r) => r.score.toFixed(0)],
+  ];
+  const head = $("tr", {}, $("th", {}, "Tool"), $("th", {}, "Agent"), $("th", {}, "Model"), $("th", {}, "Method"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
+  const rows = board.rows.map((r) => {
+    const peers = board.rows.filter((x) => x.model === r.model && x.agent === r.agent && x.method === r.method);
+    // short values; the version of each is on hover
+    const agent = r.agent ? r.agent.replace(/ [\d.]+$/, "") : "script";
+    const row = $("tr", {}, $("td", { title: `${r.system} ${r.version}` }, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), r.system)),
+      $("td", { title: r.agent || "a script that makes fixed edits, with no model" }, agent), $("td", { title: r.model || "no model" }, r.short || "none"), $("td", {}, r.method || "default"));
+    for (const [, way, value, show] of cols) {
+      const mine = value(r), all = peers.map(value).filter((v) => v !== null);
+      const best = mine !== null && all.length > 1 && mine === (way === "up" ? Math.max(...all) : Math.min(...all)) && new Set(all).size > 1;
+      row.append($("td", { class: "num" + (best ? " best" : "") }, show(r)));
+    }
+    return row;
+  });
+  document.getElementById("sum").replaceChildren(head, ...rows);
+  const a = board.about;
+  const pairs = a.pairs;
+  const where = (a.repositories || [a.repository]).join(", ");
+  drawScores();
+  document.getElementById("tasks").replaceChildren(
+    $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
+    ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.title || task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
+  document.getElementById("sum-note").textContent = `Each task is a real request from the history of ${where}, given to ${a.agents} agents at once, run once (${a.date}). Resolved: tasks whose withheld tests pass on main at the end and in which every part merged; those tests were added by the commit that made the change and the agents never saw them. Unmerged parts: parts whose work never reached main, summed over the tasks. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
+}
+
+// Each measure by task for each tool, on the run with a model where there is one: one small chart
+// for each measure, the same tasks along the bottom in order of overlap, the same two lines.
+function drawScores() {
+  const live = board.rows.some((r) => r.model);
+  const lines = board.rows.filter((r) => (live ? r.model : true)).slice(0, 2);
+  const tasks = board.tasks;
+  const el = (tag, attrs, text) => { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); if (text !== undefined) node.textContent = text; return node; };
+  const measures = [
+    ["score", "Score ↑", (v) => v.toFixed(0), 100],
+    ["interference", "Interference ↓", (v) => v.toFixed(2), null],
+    ["slowdown", "Slowdown ↓", (v) => `${v.toFixed(1)}×`, null],
+    ...(live ? [["dollars", "Cost ↓", (v) => `$${v.toFixed(2)}`, null]] : []),
+  ];
+  const panels = measures.map(([field, title, show, fixed]) => {
+    const W = 300, H = 150, left = 10, right = 46, top = 12, bottom = 24;
+    const values = lines.map((r) => tasks.map((t) => r.each[t.key][field]));
+    const most = fixed || Math.max(...values.flat(), 0.01) * 1.1;
+    const x = (i) => left + (i * (W - left - right)) / Math.max(1, tasks.length - 1), y = (v) => top + (1 - v / most) * (H - top - bottom);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "scores", "aria-label": `${title} on each task: ${lines.map((r, n) => `${r.system} ${values[n].map(show).join(", ")}`).join("; ")}` });
+    svg.append(el("line", { x1: left, x2: W - right, y1: y(0), y2: y(0), stroke: "var(--grid)", "stroke-width": 1 }));
+    tasks.forEach((t, i) => svg.append(el("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === tasks.length - 1 ? "end" : "middle", class: "tick" }, t.name.replace("same ", ""))));
+    const ends = values.map((v) => y(v[v.length - 1]));
+    lines.forEach((r, n) => {
+      const tone = r.arm === "quilt" ? "var(--edit)" : "var(--run)";
+      const points = values[n].map((v, i) => [x(i), y(v), v, tasks[i].name]);
+      svg.append(el("polyline", { points: points.map(([px, py]) => `${px},${py}`).join(" "), fill: "none", stroke: tone, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      for (const [px, py, value, name] of points) {
+        const dot = el("circle", { cx: px, cy: py, r: 4, fill: tone, stroke: "var(--surface)", "stroke-width": 2 });
+        const hit = el("circle", { cx: px, cy: py, r: 11, fill: "transparent" });
+        hit.append(el("title", {}, `${r.system}, ${name}: ${show(value)}`));
+        svg.append(dot, hit);
+      }
+      // only the end of each line carries a number; the two are nudged apart when close
+      const near = Math.abs(ends[0] - ends[1]) < 13, upper = ends[n] < ends[1 - n] || (ends[n] === ends[1 - n] && n === 0);
+      svg.append(el("text", { x: W - right + 8, y: ends[n] + 4 + (near ? (upper ? -6 : 6) : 0), class: "name" }, show(points[points.length - 1][2])));
+    });
+    return $("figure", { class: "panel" }, $("figcaption", {}, title), svg);
+  });
+  document.getElementById("chart").replaceChildren(
+    $("p", { class: "keys" }, ...lines.map((r) => $("span", { class: "key" }, $("i", { style: `background:var(--${r.arm === "quilt" ? "edit" : "run"})` }), r.system))),
+    $("div", { class: "panels" }, ...panels));
+  document.getElementById("chart-title").textContent = `Each measure by task, from least to most overlap${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
+}
+
+function note() {
+  const v = scenario.versions || data.versions || {};
+  document.getElementById("note").textContent = `quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")} · ${v.model || ""} · ${data.system || ""}. ` + (set === "live"
+    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. An orchestrator, the same model, reads the request and assigns a part to each agent. Both tools are given the same parts, and its time and cost count against both. Where a merge conflicted or was out of date, an agent was asked to settle it, and that work is counted. The tests that judge each run were added by the real commit and withheld from the agents. One run per task, so figures vary between runs."
+    : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.");
+}
+function choose(name, key, at) {
+  set = sets[name] ? name : Object.keys(sets)[0];
+  data = sets[set];
+  document.getElementById("tabs").replaceChildren(...data.scenarios.map((sc) => {
+    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what(sc)));
+    b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
+    const file = (sc.focus || [])[0] || "";
+    const at = $("div", { class: "at" }, octocat(), $("a", { href: repoLink(sc), title: `${home(sc).repo} at ${home(sc).commit}, ${file}` }, home(sc).repo), $("span", {}, [sc.language, sc.kind || KIND[sc.key]].filter(Boolean).join(" \u00b7 ")));
+    return $("div", { class: "sc" }, at, b);
+  }));
+  const scene = document.getElementById("scene");
+  scene.replaceChildren(...data.scenarios.map((sc) => $("option", { value: sc.key }, CARD[sc.key] || sc.title)));
+  scene.onchange = () => { pick(scene.value); history.replaceState(null, "", link()); summary(); };
+  pick(key || (scenario && scenario.key) || "fills", at);
+  summary();
+}
+
+function tick(now) {
+  if (playing) {
+    hovering = now - stirred < 2500;
+    if (hovering) { if (hold > now) hold += now - last; if (rest) rest += now - last; }
+    else if (t < 0.02 && !led) { led = true; hold = now + 1900; t = 0.02; }  // the opening beat: the request, then "Working on it"
+    else if (now >= hold) {
+      if (directed.length) { for (const arm of directed) screenTo[arm](""); directed = []; }
+      if (t >= span) {
+        // rest on the finished state, then start again from the opening beat
+        if (!rest) rest = now + 4000;
+        else if (now >= rest) { t = 0; led = false; rest = 0; prevT = -0.001; for (const [arm] of ARMS) { screenTo[arm](""); delete document.getElementById(`${arm}-term`).dataset.away; } }
+      } else {
+        const before = t;
+        t = Math.min(span, t + ((now - last) / 1000) * speed);
+        const reached = moments.find((m) => m.t > before && m.t <= t);
+        if (reached) {
+          t = reached.t + 0.01; hold = now + (reached.focus.length ? 4000 : 3000);
+          for (const [arm, who] of reached.focus) { screenTo[arm](who); directed.push(arm); }
+        }
+      }
+    }
+    spot = hold > now;  // a key moment is in the spotlight: the hold, the countdown, the marked row and the caption share it
+    document.getElementById("arms").classList.toggle("lead", led && now < hold && t < 0.05);
+    document.getElementById("caption").classList.toggle("on", spot);
+    draw();
+  }
+  const held = playing && hovering;  // the replay is waiting for the pointer: show a pause cursor
+  for (const id of ["arms", "caption"]) document.getElementById(id).classList.toggle("holding", held);
+  const left = hold - now, count = document.getElementById("count");
+  const say = !playing ? "" : hovering ? "paused while you look" : rest ? `restarts in ${Math.max(1, Math.ceil((rest - now) / 1000))}` : left > 0 && t > 0.05 ? `resumes in ${Math.ceil(left / 1000)}` : "";
+  if (count.textContent !== say) count.textContent = say;
+  last = now;
+  requestAnimationFrame(tick);
+}
+function setPlaying(on) {
+  playing = on;
+  const play = document.getElementById("play");
+  play.setAttribute("aria-label", on ? "Pause" : "Play");
+  play.querySelector("use").setAttribute("href", `icons.svg#${on ? "pause" : "play"}`);
+  if (!on) { history.replaceState(null, "", `${link()}/${t.toFixed(1)}`); document.getElementById("caption").classList.add("on"); draw(); }  // paused: spotlight and whole replies
+}
+
+const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+Promise.all([load("results-real.json"), load("leaderboard.json")]).then(([live, table]) => {
+  board = table;
+  if (live) sets.live = live;
+  const faster = document.getElementById("speed");
+  speed = 2;
+  faster.onclick = () => { speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[speed]; faster.textContent = `${speed}×`; };
+  document.getElementById("play").onclick = () => setPlaying(!playing);
+  // the replay waits while the reader is pointing at a transcript or at the caption
+  for (const id of ["arms", "caption"]) {
+    const zone = document.getElementById(id);
+    zone.addEventListener("pointermove", () => { stirred = performance.now(); });
+    zone.addEventListener("pointerleave", () => { stirred = -1e9; });
+  }
+  document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); snapAll(); draw(); };
+  // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
+  const parts = location.hash.slice(1).split("/").filter(Boolean);
+  const name = parts[0] === "live" || parts[0] === "scripted" ? parts.shift() : (sets.live ? "live" : "scripted");
+  choose(name, parts[0], parts[1] ? parseFloat(parts[1]) : REDUCED.matches ? Infinity : undefined);  // with motion off the replay rests on its finished state
+  if (parts[1] || REDUCED.matches) setPlaying(false);
+  requestAnimationFrame((now) => { last = now; requestAnimationFrame(tick); });
+});
+</script>
+</body>
+</html>

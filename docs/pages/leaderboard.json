@@ -1,0 +1,79 @@
+{
+ "about": {
+  "repositories": [
+   "encode/httpx"
+  ],
+  "date": "2026-11-28",
+  "agents": 4,
+  "pairs": 6
+ },
+ "tasks": [
+  {
+   "key": "httpx-proxy",
+   "name": "dependent",
+   "title": "httpx: a single proxy argument (method: outline)",
+   "language": "Python",
+   "file": 1,
+   "function": 0,
+   "depend": 1
+  }
+ ],
+ "rows": [
+  {
+   "system": "quilt",
+   "arm": "quilt",
+   "version": "0.1.0",
+   "model": "claude-sonnet-5-5",
+   "short": "Sonnet 5.5",
+   "agent": "Claude Code 2.1.332",
+   "method": "outline",
+   "tasks": 1,
+   "resolved": 0,
+   "interference": 0.0,
+   "slowdown": 1.0052385815689324,
+   "disk": 41.0,
+   "dollars": 0.7293,
+   "score": 0.0,
+   "each": {
+    "httpx-proxy": {
+     "resolved": 0,
+     "passed": 76,
+     "total": 79,
+     "interference": 0.0,
+     "slowdown": 1.01,
+     "disk": 41.0,
+     "dollars": 0.73,
+     "score": 0
+    }
+   }
+  },
+  {
+   "system": "git worktree",
+   "arm": "worktree",
+   "version": "2.43.0",
+   "model": "claude-sonnet-5-5",
+   "short": "Sonnet 5.5",
+   "agent": "Claude Code 2.1.332",
+   "method": "outline",
+   "tasks": 1,
+   "resolved": 0,
+   "interference": 0.0,
+   "slowdown": 1.0198320276660315,
+   "disk": 94.0,
+   "dollars": 0.6433,
+   "score": 0.0,
+   "each": {
+    "httpx-proxy": {
+     "resolved": 0,
+     "passed": 76,
+     "total": 79,
+     "interference": 0.0,
+     "slowdown": 1.02,
+     "disk": 94.0,
+     "dollars": 0.64,
+     "score": 0
+    }
+   }
+  }
+ ]
+}

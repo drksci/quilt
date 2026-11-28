@@ -1,0 +1,48 @@
+# quilt is a Rust program. maturin builds the `git-quilt` binary into a wheel so that `uvx` and
+# `uv tool install` can install it from the repository. Building needs a Rust toolchain.
+[build-system]
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
+
+[project]
+name = "git-quilt"
+version = "0.1.0"
+description = "Several agents on one repository without a worktree each: a private view per branch, on plain Git."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+
+[project.urls]
+Repository = "https://github.com/drksci/quilt"
+
+[dependency-groups]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.6",
+]
+
+[tool.maturin]
+bindings = "bin"
+strip = true
+
+[tool.uv]
+# The tests and scripts need the test tools, not the compiled program in the environment:
+# `uv run` leaves the crate alone, and the tests build it with cargo.
+package = false
+
+[tool.ruff]
+line-length = 100
+src = ["scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# The benchmark and demo scripts hold shell commands and SVG markup as long literal lines.
+"scripts/bench_*.py" = ["E501"]
+"scripts/demo_*.py" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

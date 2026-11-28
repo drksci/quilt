@@ -1,0 +1,45 @@
+# Runs the same checks as scripts/check on every push and pull request.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@v2
+      # passt gives each view a localhost of its own. Without it the private-ports tests skip.
+      - run: sudo apt-get update && sudo apt-get install -y passt
+      # An overlay view is mounted inside a user namespace, which this runner's AppArmor
+      # profile forbids to unprivileged users unless told otherwise.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+      - run: scripts/check
+  # The tests on a GitHub-hosted Mac (APFS). -rs lists each test that was skipped and why,
+  # so the log says which kinds of view ran there.
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@v2
+      - run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+      - run: cargo build
+      - run: uv run pytest -q -rfEs -n auto tests/conformance
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: docs
+          destination: _site

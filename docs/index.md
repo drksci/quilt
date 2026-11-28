@@ -1,0 +1,159 @@
+---
+home: true
+title: Many agents, one repository
+---
+<div class="hero">
+<img src="pages/logo.svg" alt="">
+<h1>Many agents, one repository.</h1>
+<p>Git subcommands for running coding agents side by side, without a worktree each.</p>
+<p class="paste">Paste this to your agent. Nothing to install.</p>
+<pre><code>Use quilt for this repository: https://drksci.github.io/quilt/llms.txt</code></pre>
+<div class="actions">
+<a class="button primary" href="usage">Get started</a>
+<a class="button" href="pages/">Watch a replay</a>
+<a class="button" href="https://github.com/drksci/quilt">GitHub</a>
+</div>
+<picture class="hero-picture"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/hero-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="One request to WordPress, split across four agents, on one console screen. Each agent works in a view of its own over the one repository. The change is laid out as patches, each agent fills its own, and each merges when done. Then the same request run both ways, with no model: 207 of 207 withheld tests pass with both, a git worktree each adds 414 MB and four set-ups, quilt adds 1 MB." src="img/hero-light.svg"></picture>
+</div>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--bad)" aria-hidden="true"><use href="pages/icons.svg#conflict"/></svg>Why</small>
+<h2>A worktree each has a price</h2>
+<p>Give four agents one change and they get in each other's way. A worktree each keeps them apart, and costs something at every step.</p>
+</div>
+<table>
+<thead><tr><th>With a worktree each</th><th>Seen</th></tr></thead>
+<tbody>
+<tr><td>A full copy each, set up again</td><td>341 to 583 MB for four agents on WordPress, against 1 MB (<a href="status#wordpress-seven-real-changes-both-ways">runs</a>)</td></tr>
+<tr><td>A full copy each, dependencies installed again</td><td>94 MB for four agents on httpx (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
+<tr><td>One agent calls code another has not written yet</td><td>the first httpx run, made with no outline (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
+<tr><td>Every agent adds a changelog line, and they collide</td><td>three of four merges refused (<a href="status#real-agents-both-ways">run</a>)</td></tr>
+<tr><td>A signature change merges cleanly and breaks its callers</td><td><a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a></td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--quilt)" aria-hidden="true"><use href="pages/icons.svg#branch"/></svg>1 · A view</small>
+<h2>One repository, a view each</h2>
+<p>An agent works in a thin layer over the one repository. It holds only what that agent changed, and the installed dependencies are already there.</p>
+<a href="design#a-view-the-repository-privately">How views work</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py">tests</a>
+</div>
+<table>
+<thead><tr><th>Four agents on httpx</th><th>A worktree each</th><th>A view each</th></tr></thead>
+<tbody>
+<tr><td>Copies of the repository</td><td>4</td><td>1</td></tr>
+<tr><td>Dependencies installed</td><td>4 times, about 1 s each</td><td>never</td></tr>
+<tr><td>Disk added</td><td>94 MB</td><td>3 MB, and 41 MB in a second run</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--stitch)" aria-hidden="true"><use href="pages/icons.svg#hole"/></svg>2 · A patch</small>
+<h2>The change is laid out first</h2>
+<p>As you mock a service in a test: agree the shape, fake the body, build against it. The shared piece goes in with its final signature and a stand-in, marked by a comment. A patch can be a function, a class, a whole file or a config block.</p>
+<a href="design#a-patch-a-marked-working-stand-in">How patches work</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_patches.py">tests</a>
+</div>
+<div markdown="1">
+
+```python
+# httpx/_client.py, in the outline
+def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
+    # quilt:patch proxy.map
+    ...  # a stand-in, so everything that calls this already runs
+```
+
+</div>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--merge)" aria-hidden="true"><use href="pages/icons.svg#join"/></svg>3 · The merge rule</small>
+<h2>Work merges as it finishes</h2>
+<p>Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first and the callers are told to update. The main line never carries a stand-in.</p>
+<a href="design#the-merge-rule-a-body-at-once-a-signature-checked">How merging works</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py">tests</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/breaks-dark.svg"><img alt="One agent changes a signature. With a git worktree each, both branches merge cleanly and the main line's tests fail. With quilt, the checks run first, the calling branch is marked out of date and updates, and the main line passes." src="img/breaks-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--thread)" aria-hidden="true"><use href="pages/icons.svg#check"/></svg>4 · Alone</small>
+<h2>Tests that do not collide</h2>
+<p><code>git quilt alone -- pytest</code> runs a command with a localhost of its own, and every check quilt runs is run that way.</p>
+<a href="usage">Usage</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py">tests</a>
+</div>
+<table>
+<thead><tr><th>Two httpx test runs started together</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td>Each run alone</td><td>3.7 s and 4.2 s</td></tr>
+<tr><td>Plainly, sharing one port</td><td>one finished with 30 failures, the other had not returned after 60 s</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--quilt)" aria-hidden="true"><use href="pages/icons.svg#quilt"/></svg>You will not notice it</small>
+<h2>Nothing added, nothing left behind</h2>
+<p>quilt is meant to stay out of the way, for the agent and for you.</p>
+</div>
+<ul class="plain">
+<li><b>Nothing is added to the repository.</b> No config file, no hooks, no service in the background.</li>
+<li><b>Agents use Git as they always do.</b> Ordinary branches, ordinary merge commits.</li>
+<li><b>Your checkout is left alone</b> while agents work.</li>
+<li><b>Work is not lost.</b> What a command wrote is committed when it ends.</li>
+<li><b>It cleans up after itself.</b> A merged branch's view is removed.</li>
+<li><b>It says what to do next.</b> Every refusal names the command that fixes it.</li>
+</ul>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--bad)" aria-hidden="true"><use href="pages/icons.svg#conflict"/></svg>Against a worktree each</small>
+<h2>Twenty-five cases, run both ways</h2>
+<p>quilt handles 13 and flags 9 early. Two behave as in Git and one is not handled. The page shows the real output of each.</p>
+<a href="scenarios">All scenarios</a>
+</div>
+<table>
+<thead><tr><th>When</th><th>git worktree</th><th>quilt</th></tr></thead>
+<tbody>
+<tr><td>An agent needs code another is still writing</td><td>It waits, or guesses the shape</td><td>The stand-in is already there</td></tr>
+<tr><td>Two agents fill the same piece</td><td>Conflict at the second merge</td><td>Shown by <code>status</code> while they work</td></tr>
+<tr><td>Every agent adds a changelog line</td><td>Conflict at merge</td><td>Every line kept</td></tr>
+<tr><td>A signature changes under a caller</td><td>Main line breaks</td><td>Checks run first, caller is told</td></tr>
+<tr><td>An agent leaves the stand-in</td><td>It merges and ships</td><td>Merge refused until it is filled</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--merge)" aria-hidden="true"><use href="pages/icons.svg#check"/></svg>Results</small>
+<h2>One real task, both tools</h2>
+<p>The httpx request above, four Claude Code agents (Sonnet 5.5), both tools from the same outline. quilt matched the result with no install and less disk, and it was slower: one agent's tests stalled on a port another's were holding.</p>
+<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">Every figure and the log</a> · <a href="benchmarks">Method</a>
+</div>
+<table>
+<thead><tr><th></th><th>git worktree</th><th>quilt</th></tr></thead>
+<tbody>
+<tr><td>Withheld tests passing</td><td>76 of 79</td><td>76 of 79</td></tr>
+<tr><td>Merges refused</td><td>0</td><td>0</td></tr>
+<tr><td>Dependencies installed</td><td>4 times</td><td>never</td></tr>
+<tr><td>Disk added</td><td>94 MB</td><td>3 MB, and 41 MB in a second run</td></tr>
+<tr><td>Wall time</td><td>72 s</td><td>229 s, and 791 s in a second run</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small><svg class="ic" style="color:var(--soft)" aria-hidden="true"><use href="pages/icons.svg#info"/></svg>Status</small>
+<h2>Alpha</h2>
+</div>
+<p>The tests pass on Linux and macOS in CI. Nobody has used it on a Mac yet. quilt is written in Rust. <a href="status">Status</a> lists what is built, what is measured and what is not verified.</p>
+</section>
