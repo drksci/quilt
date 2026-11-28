@@ -37,7 +37,7 @@ State says who has to act:
 - **same as Git**: quilt neither helps nor gets in the way.
 - **not handled**: a gap; the problem stays, or the advice quilt gives does not fit.
 
-The quilt output is from commit `b887319` with the changes made for these cases still uncommitted in the working tree, so it is what the next commit will do; hashes and timings differ on every run.
+The quilt output is from commit `d9ad84f`, the build that becomes version 0.1.1; hashes and timings differ on every run.
 
 ## Same code
 
@@ -115,9 +115,9 @@ NotImplementedError
 $ git quilt run agent-a --from plan --merge -- …
 git quilt: 'agent-a' was to fill the patch cache-evict (src/cache.py::evict) and its marker is still there, so it is not filled. Replace the stand-in body and delete the `quilt:patch ...` line, or release it with `git quilt unlock --for agent-a` if it is no longer wanted.
 $ git quilt merge agent-a   # after the agent really fills it
-Merged 'agent-a' into plan as 141dbff8. No tests needed: 'plan' is checked when it merges into the main line.
+Merged 'agent-a' into plan as 92cdba58. No tests needed: 'plan' is checked when it merges into the main line.
 $ git quilt merge plan
-Merged 'plan' into main as 388f4972. Tests passed first (`./check`): it changes evict(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+Merged 'plan' into main as 21184488. Tests passed first (`./check`): it changes evict().
 ```
 
 *What to do:* Replace the stand-in body and delete the marker line, then merge again.
@@ -143,12 +143,12 @@ $ git quilt status
 $ git quilt merge agent-a
 git quilt: 'agent-a' and plan both changed: src/cache.py.
 $ git quilt merge agent-a   # after it updates and fills the patch in store.py
-Merged 'agent-a' into plan as 3b01f60e. No tests needed: 'plan' is checked when it merges into the main line.
+Merged 'agent-a' into plan as 2234b9d2. No tests needed: 'plan' is checked when it merges into the main line.
 $ git quilt merge plan
-Merged 'plan' into main as 534adcac. No tests needed: no signature changed.
+Merged 'plan' into main as c642c1a9. No tests needed: no signature changed.
 # a function assigned by name, in a fresh repository
 $ git quilt merge agent-d   # a pure rename of evict()
-Merged 'agent-d' into main as 83082b26. Tests passed first (`./check`): it changes evict(). A signature is compared as text, so a change of layout alone counts too (no format rule is built). src/cache.py::evict is now src/cache.py::remove; its assignment to 'agent-a' follows it.
+Merged 'agent-d' into main as 9dc37faa. Tests passed first (`./check`): it changes evict(). src/cache.py::evict is now src/cache.py::remove; its assignment to 'agent-a' follows it.
 $ git quilt locks
   src/cache.py::remove  for agent-a, 0 s
 $ git quilt merge agent-e   # a rename that also edits get()
@@ -177,7 +177,7 @@ git quilt: src/cache.py cannot be assigned as a whole: src/cache.py::evict in it
 $ git quilt locks
   src/cache.py::evict  for agent-b, 0 s
 $ git quilt merge agent-a   # the whole file, after it edits put()
-Merged 'agent-a' into main as f75ebd8d. No tests needed: no signature changed.
+Merged 'agent-a' into main as 7587a958. No tests needed: no signature changed.
 ```
 
 *What to do:* Both orders are refused, and the message names the assignment in the way and the `unlock` that frees it. Assign the file, or its functions one by one. A branch assigned a whole file has filled it when it changes anything in the file.
@@ -228,13 +228,13 @@ TypeError: get() takes 1 positional argument but 2 were given
 
 ```console
 $ git quilt merge agent-a
-Merged 'agent-a' into main as 1d62be13. Tests passed first (`./check`): it changes get(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+Merged 'agent-a' into main as 9da4bc40. Tests passed first (`./check`): it changes get().
 $ git quilt merge agent-b
 git quilt: 'agent-b' merges cleanly, and the check `./check` then fails, so nothing was merged.
 TypeError: get() takes 1 positional argument but 2 were given
 Fix it on the branch: bring it up to date with `git quilt run agent-b -- git merge main`, run the check there, and merge again.
 $ git quilt merge agent-b   # after it updates and fixes the call
-Merged 'agent-b' into main as cd9141e1. Tests passed first (`./check`): get() changed on main since it began. A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+Merged 'agent-b' into main as 477cc46f. Tests passed first (`./check`): get() changed on main since it began.
 ```
 
 *What to do:* Agent B runs `git quilt run agent-b -- git merge main`, fixes the call, and merges again.
@@ -256,7 +256,7 @@ TypeError: get() takes 1 positional argument but 2 were given
 
 ```console
 $ git quilt status
-└─ agent-b  1 edit, 2 files, idle 0 s, 1 behind, overlay view
+└─ agent-b  1 edit, 2 files, idle 0 s, 1 behind, view: overlay, private ports
 $ git quilt merge agent-b
 git quilt: 'agent-b' merges cleanly, and the check `./check` then fails, so nothing was merged.
 TypeError: get() takes 1 positional argument but 2 were given
@@ -289,7 +289,7 @@ overlaps
   ~ CHANGES.md::<top>  agent-a, agent-b, agent-c  entries commute
   ~ requirements.txt::<top>  agent-a, agent-b  entries commute
 $ git quilt merge agent-a; git quilt merge agent-b; git quilt merge agent-c
-Merged 'agent-c' into main as d8d08ed6. No tests needed: no signature changed.
+Merged 'agent-c' into main as c928a7db. No tests needed: no signature changed.
 $ cat CHANGES.md requirements.txt
 - cache: keep a ttl with each entry
 - cache: evict returns nothing for a missing key
@@ -344,7 +344,7 @@ overlaps
   ! src/cache.py::<top>  agent-a, agent-b  collide
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: src/cache.py.
-Bring the branch up to date with `git quilt run agent-b -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
+Bring the branch up to date with `git quilt run agent-b -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again. In src/cache.py each branch changed different functions, but on neighbouring lines, which Git reads as one change. A blank line between two stand-ins keeps their lines apart.
 ```
 
 *What to do:* As in Git: update the second branch and keep both functions. `status` asks Git what the merge will do for the loose text of a code file, so it now says `collide`, and the merge conflicts as it said.
@@ -370,7 +370,7 @@ overlaps
   ~ uv.lock  agent-a, agent-b  regenerated, not merged
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: uv.lock.
-uv.lock is a generated file, so a merge cannot settle it. Bring the branch up to date with `git quilt run agent-b -- git merge main`, regenerate uv.lock there with the project's own tool (the one that wrote it), `git add` the result, commit, then merge again.
+uv.lock is a generated file, so a merge cannot settle it. Bring the branch up to date with `git quilt run agent-b -- git merge main`, regenerate uv.lock there with the project's own tool (the one that wrote it), `git add` the result, commit, then merge again. requirements.txt is a list: quilt keeps both sides' lines, but `git merge` stops on it too, so keep every line from both sides there.
 ```
 
 *What to do:* Do what the message says: update the branch, regenerate `uv.lock` there with the package manager's lock command, commit and merge again. quilt does not run the tool.
@@ -429,7 +429,7 @@ $ git quilt status   # the rename
 overlaps
   ~ src/keys.py::<top>  agent-c, agent-d  merge follows the rename
 $ git quilt merge agent-d   # after the rename
-Merged 'agent-d' into main as e96ef988. Tests passed first (`./check`): make_key() changed on main since it began. A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+Merged 'agent-d' into main as f42448dd. Tests passed first (`./check`): make_key() changed on main since it began.
 $ cat src/cache_keys.py
 MAX_PARTS = 8
     return ":".join(parts[:MAX_PARTS])
@@ -458,7 +458,7 @@ overlaps
   ! src/cache.py::evict  agent-a, agent-c  collide
   ! src/cache.py::put  agent-a, agent-b  collide
 $ git quilt merge agent-a
-Merged 'agent-a' into main as 66f965af. Tests passed first (`./check`): it changes evict(), get(), put(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+Merged 'agent-a' into main as 44fd8c4e. Tests passed first (`./check`): it changes evict(), get(), put(). Only the layout of a signature changed, and a signature is compared as text, so that counts as a change (no format rule is built).
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: src/cache.py.
 ```
@@ -505,7 +505,7 @@ $ git status -sb   # in the worktree
  M CHANGES.md
  M src/cache.py
 $ git branch -v
-+ agent-a 478fb6d seed   # no commit: the edits are only files in the worktree
++ agent-a 91aa2c1 seed   # no commit: the edits are only files in the worktree
 ```
 
 **quilt**
@@ -513,15 +513,15 @@ $ git branch -v
 ```console
 # the command is killed
 $ git log --oneline -1 agent-a
-3c245b2 Save work from the view
+83d57fe Save work from the view
 # git quilt itself is killed as well
 $ git log --oneline -1 agent-b
-e8d4c34 seed
-$ git quilt status   # sees the edits still in the view
-└─ agent-b  1 edit, 2 files, idle 0 s, overlay view
+83dfc18 seed
+$ git quilt status   # names the branch whose view holds the edits
+  agent-b  nothing saved yet: a command is running in its view, or was cut off. `git quilt run agent-b -- true` saves what a cut-off command wrote.
 $ git quilt run agent-b -- true
 $ git log --oneline -1 agent-b
-937521c Save work from the view
+afa1bc9 Save work from the view
 ```
 
 *What to do:* Nothing, for a killed command. If `git quilt` itself was killed, run any command on the branch (`git quilt run agent-b -- true`) and the files left in the view are saved.
@@ -534,22 +534,22 @@ Agent A commits some work, leaves a scratch file and never comes back. Something
 
 ```console
 $ git worktree list; git branch -v
-.../wt-agent-a  c6b57ce [agent-a]
-+ agent-a c6b57ce put: ttl (half done)
+.../wt-agent-a  e17e6b9 [agent-a]
++ agent-a e17e6b9 put: ttl (half done)
 # the directory is deleted by hand; the uncommitted notes.tmp goes with it
 $ git worktree prune; git worktree list
-  agent-a c6b57ce put: ttl (half done)
-* main    26fd4a9 seed
+  agent-a e17e6b9 put: ttl (half done)
+* main    4c29349 seed
 ```
 
 **quilt**
 
 ```console
 $ git quilt status; git quilt locks; git branch -v
-└─ agent-a  1 edit, 2 files, idle 0 s, overlay view
+└─ agent-a  1 edit, 2 files, idle 0 s, view: overlay, private ports
        list    notes.tmp::<top>
   src/cache.py::put  for agent-a, 0 s
-+ agent-a d1ff6ad Save work from the view
++ agent-a 1e71b5a Save work from the view
 # 4 s idle, with the assignment limit set to 3 s (it is 8 hours)
 $ git quilt locks
   src/cache.py::put  for agent-a, 4 s, lapsed: idle for over 3 s. `git quilt assign --for BRANCH src/cache.py::put` takes it over
@@ -558,7 +558,7 @@ git quilt: src/cache.py::put is assigned to 'agent-a', so this branch cannot mer
 $ git quilt assign --for agent-b src/cache.py::put
 Assigned src/cache.py::put to agent-b.
 $ git quilt merge agent-b
-Merged 'agent-b' into main as e78c4031. No tests needed: no signature changed.
+Merged 'agent-b' into main as bbff6549. No tests needed: no signature changed.
 $ git quilt clean agent-a; git branch -D agent-a; git quilt locks
 no locks
 ```
@@ -574,8 +574,8 @@ The agent commits with its own message, makes a spare branch, pushes, and tries 
 ```console
 $ git commit; git branch spare; git push; git merge main; git branch -v
 Already up to date.
-* agent-a 6e56efe put: keep the ttl
-  spare   6e56efe put: keep the ttl
+* agent-a c8bc77e put: keep the ttl
+  spare   c8bc77e put: keep the ttl
 $ git switch main
 fatal: 'main' is already used by worktree at '.../git'
 ```
@@ -585,12 +585,12 @@ fatal: 'main' is already used by worktree at '.../git'
 ```console
 $ git quilt run agent-a -- sh -c 'git commit; git branch spare; git push; …'
 Already up to date.
-* agent-a 1055aba put: keep the ttl
-  spare   1055aba put: keep the ttl
+* agent-a 8a99ebe put: keep the ttl
+  spare   8a99ebe put: keep the ttl
 $ git ls-remote origin
-1055aba8082bd2a11b7052199a12801d761db844	refs/heads/agent-a
+8a99ebec29aaedc50660123a230c505ca426f9f4	refs/heads/agent-a
 $ git switch main
-fatal: 'main' is already used by worktree at '/tmp/quilt-git-fyj44g70'
+fatal: 'main' is already used by worktree at '/tmp/quilt-git-A1DV6b'
 $ git quilt status
 no two branches change the same file or function
 ```
@@ -621,7 +621,7 @@ $ git status -sb; git diff HEAD --stat; git log --oneline -2
 ?? NOTES.txt
 # when the person's edit is only to NOTES.txt, the same merge goes through and the edit is kept:
 $ git quilt merge agent-a
-Merged 'agent-a' into main as fa2d3a3d. No tests needed: no signature changed.
+Merged 'agent-a' into main as fc9d4adb. No tests needed: no signature changed.
 $ git status -sb
 ## main
 ?? NOTES.txt
@@ -637,11 +637,11 @@ A plan fills three patches. One fill's command exits non-zero (the model's API r
 
 ```console
 $ git branch -v   # after three agent scripts, one failed
-+ fill-allow 58f13dc fill allow
-+ fill-count 8f5bbb6 fill count
-+ fill-reset 1533a96 plan: limits.py
-  main       56e555b seed
-* plan       1533a96 plan: limits.py
++ fill-allow 585259c fill allow
++ fill-count fd09413 fill count
++ fill-reset 21d1f37 plan: limits.py
+  main       7d7bc14 seed
+* plan       21d1f37 plan: limits.py
 $ git status -sb   # in the failed agent's worktree
  M src/limits.py
 ```
@@ -651,15 +651,21 @@ $ git status -sb   # in the failed agent's worktree
 ```console
 $ git quilt plan plan.toml
   start  took    step      branch
-    0.1s   0.1s  fill      fill-count
-    0.1s   0.1s  fill      fill-allow
-    0.3s   0.2s  merge     fill-count
-                           Merged 'fill-count' into limits as 2a3c1b00. No tests needed: 'limits' is checked when it merges into the main line.
-    0.4s   0.2s  merge     fill-allow
-                           Merged 'fill-allow' into limits as 48c8695d. No tests needed: 'limits' is checked when it merges into the main line.
-x   0.1s   2.1s  fill      fill-reset
+    0.2s   0.0s  assign    fill-allow
+    0.2s   0.0s  assign    fill-reset
+    0.2s   0.0s  assign    fill-count
+    0.2s   0.1s  fill      fill-count
+    0.2s   0.2s  fill      fill-allow
+    0.4s   0.1s  merge     fill-count
+                           Merged 'fill-count' into limits as 1086edf2. No tests needed: 'limits' is checked when it merges into the main line.
+    0.5s   0.1s  merge     fill-allow
+                           Merged 'fill-allow' into limits as c3a2cd20. No tests needed: 'limits' is checked when it merges into the main line.
+x   0.2s   2.1s  fill      fill-reset
                            agent: tool call failed: rate limit from the model API
+x   2.4s   0.0s  unmerged  fill-reset
+                           its command failed (agent: tool call failed: rate limit from the model API). What it saved is on the branch 'fill-reset'
 Stopped at the fill step for 'fill-reset'. To resume, fix what it says, then run `git quilt plan .../plan.toml` again.
+NOT MERGED, so the plan is not done: 1 fill (fill-reset). Its work is still on its own branch, and the rows marked x above say why.
 Fills already merged into 'limits' (fill-count, fill-allow) are not run again. The others run again on the branches they have, with what they saved.
 # the cause is fixed; the same command is run again
 $ git quilt plan plan.toml
@@ -667,12 +673,13 @@ $ git quilt plan plan.toml
     0.0s   0.0s  resume    limits
                            fill-allow, fill-count already merged into 'limits', so they are not run again.
     0.0s   0.0s  outline   limits
-    0.1s   0.1s  check     limits
-    0.2s   0.1s  fill      fill-reset
-    0.3s   0.3s  merge     fill-reset
-                           Merged 'fill-reset' into limits as c42f100c. Tests passed first (`./check`): it changes reset(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
-    0.6s   0.2s  merge     limits
-                           Merged 'limits' into main as ed4c9d78. Tests passed first (`./check`): asked for.
+    0.0s   0.1s  check     limits
+    0.1s   0.0s  assign    fill-reset
+    0.1s   0.2s  fill      fill-reset
+    0.3s   0.1s  merge     fill-reset
+                           Merged 'fill-reset' into limits as 28f87276. No tests needed: no signature changed.
+    0.4s   0.1s  merge     limits
+                           Merged 'limits' into main as 6e283609. Tests passed first (`./check`): asked for.
 Every step succeeded.
 ```
 
@@ -705,11 +712,11 @@ ok 1
 $ git quilt run agent-b -- ls vendor
 orjson
 $ git quilt merge agent-a --always
-git quilt: 'agent-a' merges cleanly, and the check `./check` then fails, so nothing was merged.
+git quilt: 'agent-a' merges cleanly, and the check `./check` then could not run, so nothing was merged.
 ModuleNotFoundError: No module named 'ratelimit_lib'
 The output suggests a package that is not installed. The check runs in a fresh view of the merged result, which has the packages installed in .../quilt and not those the branch installed in its own view. If the branch added a dependency, install it there with the project's own install command, then merge again. Otherwise fix it on the branch: bring it up to date with `git quilt run agent-a -- git merge main`, run the check there, and merge again.
 $ git quilt merge agent-a
-Merged 'agent-a' into main as 535881db. No tests needed: no signature changed.
+Merged 'agent-a' into main as 64a2b2b1. No tests needed: no signature changed.
 $ ls vendor; python3 tests/test_limits.py   # main checkout
 orjson
 ModuleNotFoundError: No module named 'ratelimit_lib'
@@ -751,7 +758,7 @@ Four agents on a repository with 30 MB of ignored, installed packages (300 files
 
 ```console
 # four worktrees, each given a copy of vendor/ (a stand-in for installing)
-set-up for four: 0.11 s
+set-up for four: 0.13 s
 disk added: 120 MB
 ```
 
@@ -759,11 +766,11 @@ disk added: 120 MB
 
 ```console
 # four views, each running one command and saving it
-git quilt: overlay view made in 0.022 s sees 300 files in vendor/
-git quilt: overlay view made in 0.017 s sees 300 files in vendor/
-git quilt: overlay view made in 0.019 s sees 300 files in vendor/
 git quilt: overlay view made in 0.014 s sees 300 files in vendor/
-four views, with a command and a save in each: 0.97 s
+git quilt: overlay view made in 0.012 s sees 300 files in vendor/
+git quilt: overlay view made in 0.010 s sees 300 files in vendor/
+git quilt: overlay view made in 0.012 s sees 300 files in vendor/
+four views, with a command and a save in each: 1.21 s
 disk added by the views' own files: 1 MB
 ```
 

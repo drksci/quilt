@@ -6,7 +6,7 @@ build-backend = "maturin"
 
 [project]
 name = "git-quilt"
-version = "0.1.0"
+version = "0.1.1"
 description = "Several agents on one repository without a worktree each: a private view per branch, on plain Git."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -1,8 +1,10 @@
 """Views: each kind of view, what is shared into it, and what stays out of the main checkout."""
 
+import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -209,6 +211,34 @@ def test_the_main_checkout_is_not_switched_or_written_while_a_branch_works(repo,
         running.communicate()
     assert repo.show("slow", "fresh.txt") == "started"
     assert main_state(repo) == before
+
+
+def test_work_survives_quilt_itself_being_killed_in_a_branch_s_first_command(repo, tmp_path):
+    ready = tmp_path / "ready"
+    script = f"echo kept > fresh.txt; touch {ready}; sleep 300"
+    running = subprocess.Popen(
+        [repo.binary, "run", "cut", "--", "sh", "-c", script],
+        cwd=repo.path,
+        env=repo.env(),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    try:
+        deadline = time.time() + 30
+        while not ready.exists() and time.time() < deadline:
+            time.sleep(0.05)
+        assert ready.exists()
+    finally:
+        os.killpg(running.pid, signal.SIGKILL)  # quilt and its command, with no chance to save
+        running.wait()
+    assert repo.git("rev-list", "--count", "main..cut") == "0"
+    seen = repo.quilt("status")
+    assert "cut  nothing saved yet" in seen.out and "git quilt run cut -- true" in seen.out
+    assert json.loads(repo.quilt("status", "--json").out)["unsaved"] == ["cut"]
+    assert repo.sh("cut", "true").code == 0  # the next command on the branch saves it
+    assert repo.show("cut", "fresh.txt") == "kept"
+    assert json.loads(repo.quilt("status", "--json").out)["unsaved"] == []
 
 
 def test_two_branches_run_at_once_each_in_a_view_of_its_own(repo):

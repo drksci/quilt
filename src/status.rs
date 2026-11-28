@@ -77,6 +77,9 @@ pub struct Status {
     /// Whether a command in a view has a localhost of its own: "private" or "shared". Empty when
     /// no branch has a view, since finding out costs a moment.
     pub ports: String,
+    /// Branches with no commit of their own yet whose view has a command in it: one that is
+    /// running, or one that was cut off before it could save.
+    pub unsaved: Vec<String>,
 }
 
 /// The paths on which Git cannot merge two branches, by the pair, or None where it cannot say.
@@ -108,6 +111,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         locks: vec![],
         holes: BTreeMap::new(),
         ports: String::new(),
+        unsaved: vec![],
     };
     // Work in flight is every local branch with commits the main line does not have.
     let listed = task::unmerged(repo, &head)?;
@@ -410,6 +414,11 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
             verdict,
         });
     }
+    let shown: BTreeSet<&str> = out.tasks.iter().map(|t| t.name.as_str()).collect();
+    out.unsaved = in_use(&view::views_dir(repo)?, "")
+        .into_iter()
+        .filter(|name| !shown.contains(name.as_str()) && only.is_none_or(|o| o == name))
+        .collect();
     Ok(out)
 }
 
@@ -638,10 +647,40 @@ fn plural(n: usize) -> &'static str {
     if n == 1 { "" } else { "s" }
 }
 
+/// The branches whose view has the mark a command leaves while it runs, found under `dir`.
+fn in_use(dir: &Path, prefix: &str) -> Vec<String> {
+    let mut found = vec![];
+    let Ok(entries) = fs::read_dir(dir) else {
+        return found;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+        if path.join("synced.busy").exists() {
+            found.push(name);
+        } else if !path.join("tier").exists() {
+            found.extend(in_use(&path, &format!("{name}/")));
+        }
+    }
+    found.sort();
+    found
+}
+
 pub fn render(s: &Status) -> String {
     let mut lines = vec![format!("{}  {}", s.branch, &s.head[..8.min(s.head.len())])];
-    if s.tasks.is_empty() {
+    for name in &s.unsaved {
+        lines.push(format!(
+            "  {name}  nothing saved yet: a command is running in its view, or was cut off. \
+             `git quilt run {name} -- true` saves what a cut-off command wrote."
+        ));
+    }
+    if s.tasks.is_empty() && s.unsaved.is_empty() {
         lines.push("  no branches in flight. Start one with `git quilt switch BRANCH`.".into());
+    }
+    if s.tasks.is_empty() {
         lines.extend(locks_section(s));
         return lines.join("\n");
     }
