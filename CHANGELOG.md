@@ -41,3 +41,6 @@
 - Flame graphs are coloured by depth, from violet embers at the base to yellow at the tips, with one ramp in `scripts/tokens.py`.
 - Each column of the replay page has a two-line header: its name with the repository on the right, then the screen being shown (who, orchestrator or subagent, and its branch) with the others as small chips on the right.
 - The replay player marks each key moment with a dash on the timeline, says in one sentence what it shows on a row beneath, and pauses there for a few seconds while playing. Selecting a dash jumps to it.
+- What quilt does has its own symbols in the icon set, drawn as Git draws a branch or a merge: plan, assign, join, tested, retry. On the replay page a quilt step is a chip with one short word and the mark's three colours as a stripe on its left edge. An agent going again is a retry, shown as ordinary work and not as an error.
+- The replay page's summary is a Benchmarks section: a plain table of time, conflicts and tests, with a play button on each row. Each scenario card reads as the request a person would make.
+- A reader who scrolls a transcript keeps their place while the replay plays; a bar under the transcript returns to following it.
