@@ -196,14 +196,15 @@ run = "{fill.format("d")} && echo '- add d' >> CHANGES.md"
 """
     )
     log = plan.run(path, str(work / "plan.toml"), str(work / "steps.jsonl"))
-    assert [(s["phase"], s["who"], s["ok"]) for s in log.steps if s["phase"] != "fill"] == [
+    steps = [(s["phase"], s["who"], s["ok"]) for s in log.steps if s["phase"] != "fill"]
+    # The two fills are independent, so the order of their merges is not part of the rule.
+    assert steps[:3] == [
         ("declare", "helpers", True),
         ("reserve", "fill-c", True),
         ("reserve", "fill-d", True),
-        ("merge", "fill-c", True),
-        ("merge", "fill-d", True),
-        ("merge", "helpers", True),
     ]
+    assert sorted(steps[3:5]) == [("merge", "fill-c", True), ("merge", "fill-d", True)]
+    assert steps[5:] == [("merge", "helpers", True)]
     assert len((work / "steps.jsonl").read_text().splitlines()) == len(log.steps) == 8
     merged = git("show", "main:m.py")
     assert merged.count("return n") == 2 and "raise" not in merged

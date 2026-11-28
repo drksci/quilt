@@ -329,7 +329,7 @@ def test_a_fill_sent_back_three_times_stops_the_plan_and_says_to_settle_the_sign
     done = repo.quilt("plan", write_plan(tmp_path, fills, name="calc", declare=writes(stubs)))
     assert done.code == 1, done.both
     found = rows(done)
-    assert (True, "merge", "fill-d") in found and ("merge", "calc") not in phases(found)
+    assert (True, "merge", "fill-d") in found and ("merge", "calc") not in phases(found), done.both
     assert [who for _, phase, who in found if phase == "replan"].count("fill-d") == 3
     assert "was updated 3 times and the plan was still changing under it" in done.out
     assert "Settle the signatures by hand" in done.out

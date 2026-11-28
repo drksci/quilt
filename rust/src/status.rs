@@ -246,13 +246,27 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
     Ok(out)
 }
 
-/// The words in the lines added between two commits: what the change mentions.
+/// The words in the code lines added between two commits: what the change mentions.
+///
+/// Only files that hold functions count. A word such as `get` or `request` in a changelog or a
+/// document is prose, and would send a fill back for nothing.
 pub fn words_added(repo: &str, old: &str, new: &str) -> Result<BTreeSet<String>> {
     let mut blobs = Blobs::new(repo)?;
+    let mut code = Vec::new();
+    for change in changes(repo, old, new)? {
+        let mut versions = Vec::new();
+        for sha in [&change.old, &change.new].into_iter().flatten() {
+            versions.push(blobs.read(sha)?);
+        }
+        let slices: Vec<&[u8]> = versions.iter().map(Vec::as_slice).collect();
+        if survey::file_kind(&change.path, &slices) == survey::CODE {
+            code.push(change);
+        }
+    }
     let found = survey::touched_by(
         &Commit {
             sha: new.to_string(),
-            changes: changes(repo, old, new)?,
+            changes: code,
         },
         &mut blobs,
         &mut Cache::new(),

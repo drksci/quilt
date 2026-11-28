@@ -625,9 +625,10 @@ fn relocate(repo: &str, main: &Path, tree: &Path) -> Result<usize> {
         main.to_string_lossy().to_string(),
         tree.to_string_lossy().to_string(),
     );
-    // -I leaves binary files alone, -F takes the path literally
+    // -I leaves binary files alone and -F takes the path literally. The names come back separated
+    // by NUL: spelt --null, because BSD grep on macOS reads -Z as "decompress".
     let found = Command::new("grep")
-        .args(["-rlIFZ", "-e", &old])
+        .args(["-rlIF", "--null", "-e", &old])
         .args(&roots)
         .output()
         .map(|o| o.stdout)
