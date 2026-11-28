@@ -35,3 +35,4 @@
 - On the replay page one turn of an agent is one line that shows what it is doing and then what it said; selecting it shows the prompt, the tools and the whole reply. Each column header is one line. The `git worktree` column shows only Git commands.
 - The playback row on the replay page follows shadcn/ui: a ghost icon button, its slider and the time, in one bordered row. The explain skill now says to take controls from an established kit and to ask before inventing one.
 - On the replay page each worker is a numbered chip with a shell icon, and every quilt or git call is a chip followed by what it acted on and how it ended.
+- The quilt mark is a small weave, two strips over and under two others, in its own pink, purple and cyan. Chips on the replay page have no fill.

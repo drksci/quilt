@@ -59,7 +59,7 @@ def css() -> str:
 
 # The icons, drawn on a 16 by 16 grid. Each takes the colour of the text around it, so
 # the place that uses one gives it a role's colour. The quilt mark alone has colours of
-# its own: three patches and one hole.
+# its own.
 STROKE = (
     'fill="none" stroke="currentColor" stroke-width="1.5" '
     'stroke-linecap="round" stroke-linejoin="round"'
@@ -113,14 +113,26 @@ ICONS = {
 }
 
 
-def quilt_mark(ink: dict[str, str]) -> str:
-    """Three patches and a hole. The one mark with its own colours."""
+# The mark's own colours. They are used nowhere else, so they carry no meaning in a chart.
+MARK = {"warp": "#ff4fa3", "warp2": "#8b5cf6", "weft": "#19c8e6"}
+
+
+def quilt_mark(ink: dict[str, str] | None = None) -> str:
+    """A weave on a loom: two strips passing over and under two others."""
+
+    def strip(x: float, y: float, w: float, h: float, colour: str) -> str:
+        return f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="1.7" fill="{colour}"/>'
+
+    def over(x: float, y: float) -> str:
+        return f'<rect x="{x}" y="{y}" width="5.4" height="3.4" fill="{MARK["weft"]}"/>'
+
     return (
-        f'<rect x="1" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["edit"]}"/>'
-        f'<rect x="8.6" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["merge"]}"/>'
-        f'<rect x="1" y="8.6" width="6.4" height="6.4" rx="1.6" fill="{ink["run"]}"/>'
-        f'<rect x="9.3" y="9.3" width="5" height="5" rx="1.3" fill="none" stroke="{ink["model"]}" '
-        'stroke-width="1.3" stroke-dasharray="1.8 1.5" stroke-linecap="round"/>'
+        strip(1, 3.3, 14, 3.4, MARK["weft"])
+        + strip(1, 9.3, 14, 3.4, MARK["weft"])
+        + strip(3.3, 1, 3.4, 14, MARK["warp"])
+        + strip(9.3, 1, 3.4, 14, MARK["warp2"])
+        + over(2.3, 3.3)
+        + over(8.3, 9.3)
     )
 
 

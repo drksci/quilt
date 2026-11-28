@@ -77,7 +77,7 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 
 | Icon | Means | Usual colour |
 |---|---|---|
-| `quilt` | quilt itself: three patches and a hole | its own |
+| `quilt` | quilt itself: a weave, two strips over and under two others | its own (pink, purple, cyan; used nowhere else) |
 | `hole` | a signature whose body is still a placeholder | `edit` |
 | `patch` | a hole that has been filled | `merge` |
 | `branch` | a branch, or the main line | `edit` |
