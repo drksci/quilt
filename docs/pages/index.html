@@ -185,22 +185,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .flame { width: 100%; height: auto; display: block; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th { text-align: left; font-size: 12px; font-weight: 500; color: var(--soft); padding: 6px 12px 6px 0; white-space: nowrap; vertical-align: bottom; }
-tr:nth-child(2) th, th[rowspan] { border-bottom: 1px solid var(--grid); }
-th.test { color: var(--text); padding-left: 2px; }
-th.test .ghost { height: 22px; min-width: 22px; padding: 0 3px; margin-right: 3px; vertical-align: -5px; }
-th.test .ghost .ic { width: 11px; height: 11px; }
-td { padding: 8px 12px 8px 0; vertical-align: middle; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+table { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 13px; border-top: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); }
+th { text-align: left; font-size: 12.5px; font-weight: 600; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--text); white-space: nowrap; }
+td { padding: 7px 14px 7px 0; white-space: nowrap; }
 td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
-td.score { font-weight: 600; }
-td { border-bottom: none; } tr.first td { border-top: 1px solid var(--grid); } td.tool { vertical-align: top; padding-top: 9px; }
-table { border-bottom: 1px solid var(--grid); }
-td.score .badge { margin-left: 6px; font-weight: 500; }
-td.soft { color: var(--soft); }
-th.on, td.on { background: var(--panel); }
-th.on:not(.test), td.on { padding-right: 10px; }
-.legend { font-size: 12px; color: var(--soft); margin: -4px 0 10px; max-width: 880px; }
+td.best { font-weight: 700; }
+.legend { font-size: 12px; color: var(--soft); margin: 8px 0 10px; max-width: 760px; }
 .pair { display: grid; gap: 3px; min-width: 110px; }
 .pair div { display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pair i { display: block; height: 9px; border-radius: var(--r); min-width: 2px; }
@@ -240,8 +230,8 @@ th.on:not(.test), td.on { padding-right: 10px; }
   <p class="soft" style="font-size:12px;margin-top:6px">Each chart reads from the bottom: all agent time, then the phase, the agent, what it was doing, and the tool. Both are on one scale.</p>
 
   <h2 id="sum-title">Benchmarks</h2>
-  <p class="legend">One row for each run: the tool, the agent and model, and any harness layered on top. Each test is one request given to four agents at once. Score out of 100: 50 if the tests pass on main at the end; 20 for a clean run, less 5 for each merge that conflicted and each piece of work an agent had to redo; 15 for speed and 15 for cost, where the better of the two takes all 15 and the other its share.</p>
-  <div style="overflow-x:auto"><table id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table></div>
+  <div style="overflow-x:auto"><table id="sum" aria-label="Benchmark results for each system and model"></table></div>
+  <p class="legend" id="sum-note"></p>
 
   <p class="soft" id="note" style="font-size:12.5px;margin-top:18px"></p>
 </main>
@@ -680,53 +670,31 @@ function draw() {
   }
 }
 
-// One score out of 100 for a run, so runs can be compared at a glance. The rubric is on the page.
-//   50  the tests pass on main at the end
-//   20  no merge conflicted and no agent had to redo work (5 off for each)
-//   15  speed: the faster of the two takes 15, the other its share
-//   15  cost, the same way (agent cost where there is one, otherwise agent time)
-function rework(result) { return result.steps.filter((s) => s.phase === "settle" || s.phase === "replan").length; }
-function spent(result) { return result.cost_usd || result.steps.reduce((a, s) => a + (s.seconds || 0), 0); }
-function score(sc, arm) {
-  const r = sc[arm], other = sc[arm === "quilt" ? "worktree" : "quilt"];
-  const share = (mine, theirs) => 15 * Math.min(1, Math.min(mine, theirs) / (mine || 1));
-  return Math.round((r.main_passes ? 50 : 0) + Math.max(0, 20 - 5 * (r.merges_refused + rework(r))) + share(r.wall_seconds, other.wall_seconds) + share(spent(r), spent(other)));
-}
-const TEST = { disjoint: "Four files", fills: "New module", collision: "Same function", signature: "Signature change" };
+// The results table is computed by scripts/bench_table.py and read from leaderboard.json.
+let board = null;
 function summary() {
-  const tests = data.scenarios;
-  const top = $("tr", {}, $("th", { rowspan: 2 }, "Tool"), $("th", { rowspan: 2 }, "Model"), $("th", { rowspan: 2 }, "Harness"), $("th", { rowspan: 2 }, "Run"),
-    ...tests.map((sc) => {
-      const play = $("button", { class: "ghost", "aria-label": `Play: ${CARD[sc.key] || sc.title}` }, icon("play"));
-      play.onclick = () => { pick(sc.key); setPlaying(true); history.replaceState(null, "", link()); summary(); scrollTo({ top: 0, behavior: "smooth" }); };
-      return $("th", { colspan: 2, class: "test" + (sc.key === scenario.key ? " on" : ""), title: CARD[sc.key] || sc.title }, play, TEST[sc.key] || sc.title);
-    }), $("th", { rowspan: 2, class: "num" }, "Average"));
-  const sub = $("tr", {}, ...tests.flatMap((sc) => [$("th", { class: "num" + (sc.key === scenario.key ? " on" : "") }, "Score"), $("th", { class: "num" + (sc.key === scenario.key ? " on" : "") }, "Time")]));
-  // one group for each tool, and under it a row for each model it was tested with
-  const rows = [];
-  const runs = Object.entries(sets);
-  for (const [arm] of ARMS) {
-    runs.forEach(([name, run], i) => {
-      const v = run.versions || {}, live = name === "live";
-      const model = (run.scenarios.flatMap((sc) => sc[arm].steps).find((x) => x.model) || {}).model || v.model || "";
-      const scores = run.scenarios.map((sc) => score(sc, arm));
-      const row = $("tr", { class: i ? "" : "first" });
-      if (!i) row.append($("td", { rowspan: runs.length, class: "tool" }, $("span", { class: `chip ${arm === "quilt" ? "q" : ""}` }, icon(arm === "quilt" ? "quilt" : "branch"), arm === "quilt" ? `quilt ${(v.quilt || "").split(" ")[0]}` : `git worktree ${v.git || ""}`)));
-      row.append($("td", {}, live ? model : "no model", $("span", { class: "soft" }, live ? ` · ${(v.agent || "Claude Code").replace(/ \([^)]*\)/, "")}` : " · a script makes fixed edits")),
-        $("td", {}, v.harness || "none"), $("td", { class: "num" }, v.date || ""));
-      tests.forEach((sc) => {
-        const mine = run.scenarios.find((x) => x.key === sc.key), on = sc.key === scenario.key ? " on" : "";
-        if (!mine) return row.append($("td", { class: "num" + on }), $("td", { class: "num" + on }));
-        const r = mine[arm];
-        const detail = `${r.merges_refused} conflicts, ${rework(r)} redone, tests ${r.main_passes ? "pass" : "fail"}${live ? `, $${(r.cost_usd || 0).toFixed(2)}` : ""}`;
-        row.append($("td", { class: "num score" + on, title: detail }, String(score(mine, arm)), r.main_passes ? null : $("span", { class: "badge", style: "--c: var(--bad)" }, "tests fail")),
-          $("td", { class: "num soft" + on, title: detail }, `${r.wall_seconds.toFixed(live ? 0 : 1)} s`));
-      });
-      row.append($("td", { class: "num score" }, String(Math.round(scores.reduce((x, y) => x + y, 0) / scores.length))));
-      rows.push(row);
-    });
-  }
-  document.getElementById("sum").replaceChildren(top, sub, ...rows);
+  if (!board) return;
+  const cols = [
+    ["Resolved", "up", (r) => r.resolved / r.tasks, (r) => `${r.resolved}/${r.tasks}`],
+    ["Clean merges", "up", (r) => r.clean / r.merges, (r) => `${r.clean}/${r.merges}`],
+    ["Time", "down", (r) => r.seconds, (r) => `${r.seconds.toFixed(1)} s`],
+    ["Cost", "down", (r) => r.dollars, (r) => (r.dollars === null ? "n/a" : `$${r.dollars.toFixed(2)}`)],
+  ];
+  const head = $("tr", {}, $("th", {}, "System"), $("th", {}, "Model"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
+  const rows = board.rows.map((r) => {
+    const peers = board.rows.filter((x) => x.model === r.model);
+    const row = $("tr", {}, $("td", {}, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), `${r.system} ${r.version}`)),
+      $("td", {}, r.model || "none", r.model ? null : $("span", { class: "soft" }, " (scripted edits)")));
+    for (const [, way, value, show] of cols) {
+      const mine = value(r), all = peers.map(value).filter((v) => v !== null);
+      const best = mine !== null && all.length > 1 && mine === (way === "up" ? Math.max(...all) : Math.min(...all)) && new Set(all).size > 1;
+      row.append($("td", { class: "num" + (best ? " best" : "") }, show(r)));
+    }
+    return row;
+  });
+  document.getElementById("sum").replaceChildren(head, ...rows);
+  const a = board.about;
+  document.getElementById("sum-note").textContent = `${board.rows[0].tasks} tasks on ${a.repository} at ${a.commit}, ${a.agents} agents working at once on each, one run per task (${a.date}). Resolved: tasks whose tests pass on the main line at the end. Clean merges: merges that went in without a conflict or a refusal, of all attempted. Time: from the request to the last merge, mean per task. Cost: what the agents cost, mean per task. ↑ higher is better, ↓ lower is better; the better of two systems on the same model is in bold.`;
 }
 
 function choose(name, key, at) {
@@ -775,7 +743,8 @@ function setPlaying(on) {
 }
 
 const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-Promise.all([load("results-live.json"), load("results.json")]).then(([live, scripted]) => {
+Promise.all([load("results-live.json"), load("results.json"), load("leaderboard.json")]).then(([live, scripted, table]) => {
+  board = table;
   if (live) sets.live = live;
   if (scripted) sets.scripted = scripted;
   const faster = document.getElementById("speed");

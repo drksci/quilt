@@ -60,3 +60,16 @@ Four agents, each given a workspace and running one command, started together. M
 | vite `7d0c054` (`node_modules`, 797 MB) | `pnpm install`, then `eslint --version` | 4.5 s, 1,072 MB | 0.9 s, 1 MB |
 
 These are overlay views. A copied view, which a filesystem without copy-on-write gets, took 3.0 s and 223 MB to make for flask, and its commands then ran as fast as in the main checkout. A cloned view, on APFS, Btrfs or XFS, has not been measured.
+
+## Results table
+
+`scripts/bench` ends by running `scripts/bench_table.py`, which reduces the logged runs to one row for each system and model and writes `docs/pages/leaderboard.json` for the replay page.
+
+| System | Model | Resolved ↑ | Clean merges ↑ | Time ↓ | Cost ↓ |
+|---|---|---|---|---|---|
+| quilt 0.1.0 | claude-sonnet-5-5 | 4/4 | 17/18 | 26.9 s | $0.35 |
+| git worktree 2.43.0 | claude-sonnet-5-5 | 3/4 | 11/17 | 37.7 s | $0.41 |
+| quilt 0.1.0 | none (scripted edits) | 4/4 | 17/19 | 7.0 s | n/a |
+| git worktree 2.43.0 | none (scripted edits) | 3/4 | 11/17 | 4.4 s | n/a |
+
+Four tasks on flask, four agents working at once on each, one run per task. Resolved counts tasks whose tests pass on the main line at the end. Clean merges counts merges that went in without a conflict or a refusal, of all attempted. Time is from the request to the last merge and cost is what the agents cost, each as a mean per task. One run per task is too few to put an interval on any figure.

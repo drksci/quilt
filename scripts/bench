@@ -28,6 +28,7 @@ out=docs/pages/results.json
 case " $* " in *" --agent "*) out=docs/pages/results-live.json ;; esac
 .venv/bin/python scripts/bench_scenarios.py "$repo" "$out" "$@"
 .venv/bin/python scripts/bench_report.py docs/pages docs/img
+.venv/bin/python scripts/bench_table.py docs/pages
 (cd scripts && ../.venv/bin/python tokens.py ../docs/pages/tokens.css && ../.venv/bin/python demo_topology.py ../docs/img)
 [ -f docs/pages/results-live.json ] && .venv/bin/python scripts/demo_split.py docs/pages/results-live.json docs/img/demo.svg
 echo "wrote $out"
