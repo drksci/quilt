@@ -47,7 +47,17 @@ details summary { cursor: pointer; font-size: 13px; }
 .asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
 .asks div { border: 1px solid var(--grid); border-radius: var(--r); padding: 8px 10px; font-size: 12.5px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
-.playback { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; padding: 5px 10px 5px 6px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
+.player { margin: 8px 0 12px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
+.playback { display: flex; align-items: center; gap: 10px; padding: 5px 10px 2px 6px; }
+.track { position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 7px; }
+#marks { position: absolute; left: 7px; right: 7px; bottom: 0; height: 7px; }
+#marks button { position: absolute; bottom: 0; width: 9px; height: 9px; margin-left: -4.5px; padding: 0; border: none; background: transparent; cursor: pointer; }
+#marks button::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 2px; height: 7px; border-radius: 1px; background: var(--soft); }
+#marks button.quilt::after { background: var(--edit); } #marks button.worktree::after { background: var(--run); }
+#marks button.on::after { height: 9px; top: -1px; }
+#caption { min-height: 21px; padding: 0 12px 7px 40px; font-size: 13px; }
+#caption b { font-weight: 600; margin-right: 6px; }
+#caption b.quilt { color: var(--edit); } #caption b.worktree { color: var(--run); }
 .ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 6px; background: transparent; border: none; border-radius: var(--r); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ghost:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .ghost .ic { width: 14px; height: 14px; }
@@ -182,11 +192,14 @@ td:first-child { font-weight: 600; padding-left: 8px; }
     <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a></nav>
   </header>
   <div class="cards" id="tabs" role="group" aria-label="Scenario"></div>
+  <div class="player">
   <div class="playback">
     <button id="play" class="ghost" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="icons.svg#pause"/></svg></button>
-    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
+    <div class="track"><input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay"><div id="marks"></div></div>
     <span id="clock"><b>0.0</b> / 0.0 s</span>
     <button id="speed" class="ghost" aria-label="Playback speed">2×</button>
+  </div>
+  <div id="caption" aria-live="polite"></div>
   </div>
   <div class="two" id="arms"></div>
 
@@ -406,10 +419,41 @@ function flame(arm) {
   return { frames, total };
 }
 
+// The few moments worth stopping at, each with one sentence on what it shows.
+function keyMoments() {
+  const out = [], seen = new Set();
+  const add = (kind, at, side, text) => { if (!seen.has(kind)) { seen.add(kind); out.push({ t: at, side, text }); } };
+  const holes = scenario.holes || [];
+  for (const s of steps("quilt")) {
+    const why = s.said || "";
+    if (s.phase === "declare") add("declare", end(s), "quilt", `The change is laid out as ${holes.length} holes: each function's signature, with a placeholder body.`);
+    else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`);
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", `${called(s.who)} changed the same function as an agent already merged. quilt leaves main alone and sends the work back.`);
+    else if (s.phase === "replan") add("replan", s.start, "quilt", `${called(s.who)} wrote against a signature that has since changed. quilt sends it back with a note.`);
+    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run on the merged result first.");
+    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in bodies. No other code can depend on a body, so it merges at once.");
+  }
+  for (const s of steps("worktree")) {
+    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "Both agents added a line to the same file, so this merge conflicts. An agent has to stop and settle it.");
+  }
+  for (const [arm, title] of ARMS) {
+    const r = scenario[arm];
+    add(`done-${arm}`, r.wall_seconds, arm, `Done in ${r.wall_seconds.toFixed(0)} s. Tests on main ${r.main_passes ? "pass" : "fail: the new signature broke a test that merged without being run"}.`);
+  }
+  return out.sort((a, b) => a.t - b.t);
+}
+
+let moments = [], hold = 0;
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
   t = Math.min(at ?? 0, span);
+  moments = keyMoments(); hold = 0;
+  document.getElementById("marks").replaceChildren(...moments.map((m) => {
+    const b = $("button", { class: m.side, style: `left:${(m.t / span) * 100}%`, title: m.text, "aria-label": `Go to ${m.t.toFixed(0)} seconds: ${m.text}` });
+    b.onclick = () => { t = m.t + 0.01; setPlaying(false); draw(); };
+    return b;
+  }));
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
   build();
   draw();
@@ -534,6 +578,14 @@ function draw() {
   const scrub = document.getElementById("scrub");
   scrub.value = Math.round((at / span) * 1000);
   scrub.style.setProperty("--p", `${(at / span) * 100}%`);
+  const here = [...moments].reverse().find((m) => m.t <= t);
+  const caption = document.getElementById("caption");
+  const said = here ? here.text : "";
+  if (caption.dataset.said !== said) {
+    caption.dataset.said = said;
+    caption.replaceChildren(...(here ? [here.side ? $("b", { class: here.side }, here.side === "quilt" ? "quilt" : "git worktree") : null, here.text] : []).filter(Boolean));
+  }
+  document.querySelectorAll("#marks button").forEach((b, i) => b.classList.toggle("on", moments[i] === here));
   for (const [arm] of ARMS) {
     const result = scenario[arm], all = steps(arm), over = t >= result.wall_seconds;
     const done = all.filter((s) => end(s) <= t);
@@ -624,7 +676,12 @@ function choose(name, key, at) {
 
 function tick(now) {
   if (playing) {
-    t += ((now - last) / 1000) * speed;
+    if (now >= hold) {
+      const before = t;
+      t += ((now - last) / 1000) * speed;
+      const reached = moments.find((m) => m.t > before && m.t <= t);
+      if (reached) { t = reached.t + 0.01; hold = now + 2800; }
+    }
     if (t > span + 2) t = 0;
     draw();
   }
