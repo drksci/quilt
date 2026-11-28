@@ -52,15 +52,16 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 | Token | Means | Light | Dark |
 |---|---|---|---|
-| `model` | a turn of the model | `#6a4ce2` | `#9887ef` |
-| `read` | reading and searching | `#f2a600` | `#d28e05` |
-| `edit` | editing; and quilt itself in a comparison | `#257de0` | `#338ced` |
-| `run` | running a command; setting up; a worktree per agent in a comparison | `#f47230` | `#e76624` |
-| `merge` | merged, filled, done | `#00b894` | `#00a888` |
-| `bad` | a conflict, a refusal, a failing test | `#ec4647` | `#eb6263` |
-| `good` | a passing test | `#008a17` | `#0aac23` |
+| `model` | a turn of the model | `#0097a7` | `#19a9b8` |
+| `read` | reading and searching | `#e0a800` | `#bf8f14` |
+| `edit` | editing; and quilt itself in a comparison | `#2f62e6` | `#4f80f5` |
+| `run` | running a command; setting up; a worktree per agent in a comparison | `#c019b2` | `#d348c8` |
+| `merge` | merged, filled, done | `#00b383` | `#19b98a` |
+| `bad` | a conflict, a refusal, a failing test | `#c81e3a` | `#e2485c` |
+| `good` | a passing test | `#0a8a3c` | `#3ecf6a` |
 | `text`, `soft`, `grid`, `panel`, `surface` | the page | | |
 
+- **The hues are an early adventure game's.** Cyan, yellow, blue, magenta, green and red over a deep violet night, each bright enough to read and far enough apart to tell from its neighbours.
 - **A colour keeps its meaning.** Blue is always editing or quilt. Red is always something that went wrong. A reader learns the code once.
 - **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
 - **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.

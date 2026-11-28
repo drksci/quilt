@@ -13,27 +13,25 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# role: (light, dark)
+# role: (light, dark). The hues are those of an early adventure game's screen: cyan,
+# yellow, blue, magenta, green and red over a deep violet night.
 ROLES = {
     # what an agent is doing
-    "model": ("#6a4ce2", "#9887ef"),  # a turn of the model
-    "read": ("#f2a600", "#d28e05"),  # reading and searching
-    "edit": ("#257de0", "#338ced"),  # editing; also quilt itself, where two approaches are compared
-    "run": (
-        "#f47230",
-        "#e76624",
-    ),  # running a command; setting up; a worktree per agent in comparisons
+    "model": ("#0097a7", "#19a9b8"),  # a turn of the model
+    "read": ("#e0a800", "#bf8f14"),  # reading and searching
+    "edit": ("#2f62e6", "#4f80f5"),  # editing; also quilt itself, where two approaches are compared
+    "run": ("#c019b2", "#d348c8"),  # running a command; setting up; a worktree per agent
     # how it ended
-    "merge": ("#00b894", "#00a888"),  # merged; filled
-    "bad": ("#ec4647", "#eb6263"),  # a conflict, a refusal, a failing test
-    "good": ("#008a17", "#0aac23"),  # a passing test; only ever beside the word
+    "merge": ("#00b383", "#19b98a"),  # merged; filled
+    "bad": ("#c81e3a", "#e2485c"),  # a conflict, a refusal, a failing test
+    "good": ("#0a8a3c", "#3ecf6a"),  # a passing test; only ever beside the word
     # the page
-    "text": ("#1f2328", "#e6edf3"),
-    "soft": ("#59636e", "#9198a1"),
-    "grid": ("#d8dee4", "#30363d"),
-    "panel": ("#f6f8fa", "#161b22"),
-    "surface": ("#ffffff", "#0d1117"),
-    "mark": ("#fff8c5", "#3a3000"),
+    "text": ("#17143a", "#ecebff"),
+    "soft": ("#595680", "#a09dcf"),
+    "grid": ("#d9d6f0", "#2d2960"),
+    "panel": ("#f4f3fc", "#16133a"),
+    "surface": ("#ffffff", "#0c0a24"),
+    "mark": ("#fff3b0", "#2b2466"),
 }
 # older names still used by some drawings
 ALIAS = {"work": "edit", "setup": "run", "rest": "run"}

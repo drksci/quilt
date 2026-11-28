@@ -217,7 +217,7 @@ def summary(
 def views(scenario: dict, mode: str) -> str:
     """What each agent sees: the main line, the plan and each agent's view, as blocks that fill in."""
     ink = INK[mode]
-    surface = "#ffffff" if mode == "light" else "#0d1117"
+    surface = ink["surface"]
     agents = [a["branch"] for a in scenario["agents"]]
     units = [u["name"] for u in scenario["units"]]
     holes = scenario.get("holes", [])

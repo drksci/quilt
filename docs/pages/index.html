@@ -448,7 +448,7 @@ function build() {
       const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; r.append(tip); root.append(r);
       if (w > name.length * 6 + 8) {
         const text = document.createElementNS(NS, "text");
-        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: "#fff" })) text.setAttribute(k, v);
+        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: "#fff", "font-weight": 600 })) text.setAttribute(k, v);
         text.textContent = name; root.append(text);
       }
     }
@@ -563,7 +563,7 @@ function summary() {
     return row;
   });
   document.getElementById("sum").replaceChildren(head, ...rows);
-  document.getElementById("sum-title").textContent = "All four scenarios · blue is quilt, orange is a worktree per agent";
+  document.getElementById("sum-title").textContent = "All four scenarios · blue is quilt, magenta is git worktree";
 }
 
 function choose(name, key, at) {

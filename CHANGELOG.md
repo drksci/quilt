@@ -36,3 +36,4 @@
 - The playback row on the replay page follows shadcn/ui: a ghost icon button, its slider and the time, in one bordered row. The explain skill now says to take controls from an established kit and to ask before inventing one.
 - On the replay page each worker is a numbered chip with a shell icon, and every quilt or git call is a chip followed by what it acted on and how it ended.
 - The quilt mark is three branches drawn as threads that twist together and part again, in its own pink, purple and cyan. Chips on the replay page have no fill.
+- The palette takes its hues from an early adventure game: cyan, yellow, blue, magenta, green and red over a deep violet night. Checked for colour-vision separation in both modes in the order the charts place them. Every picture and the page are redrawn from it.
