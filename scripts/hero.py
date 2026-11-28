@@ -98,20 +98,19 @@ class Reel:
         self.out.append(body)
 
     def style(self) -> str:
-        rules = []
+        """The motion. Without it the picture is its last frame, with what passes left out."""
+        frames, moving = [], []
         for (start, until), name in self.frames.items():
             a = 100 * start / LOOP
             b = 100 * (FADE if until is None else until) / LOOP
-            rules.append(
+            frames.append(
                 f"@keyframes {name}{{0%,{a:.2f}%{{opacity:0}}{a + 1.6:.2f}%,{b:.2f}%{{opacity:1}}"
                 f"{min(b + 1.6, 100):.2f}%,100%{{opacity:0}}}}"
-                f".{name}{{opacity:0;animation:{name} {LOOP}s linear infinite}}"
             )
-        # With motion switched off the picture is its last frame: what stays is shown, what
-        # passes is not.
-        off = "!important;animation:none!important}"
-        still = ".fin{opacity:1" + off + ".tr{opacity:0" + off
-        return f"<style>{''.join(rules)}@media (prefers-reduced-motion:reduce){{{still}}}</style>"
+            moving.append(f".{name}{{opacity:0;animation:{name} {LOOP}s linear infinite}}")
+        still = ".fin{opacity:1}.tr{opacity:0}"
+        wanted = "@media (prefers-reduced-motion:no-preference)"
+        return f"<style>{still}{''.join(frames)}{wanted}{{{''.join(moving)}}}</style>"
 
     def svg(self, w: int, h: int, label: str) -> str:
         return (

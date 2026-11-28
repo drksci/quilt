@@ -13,7 +13,7 @@ title: Many agents, one repository
 <a class="button" href="pages/">Watch a replay</a>
 <a class="button" href="https://github.com/drksci/quilt">GitHub</a>
 </div>
-<picture class="hero-picture"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/hero-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="The same four-agent request run with a git worktree each, which makes four full copies with dependencies installed in each (94 MB), and with quilt, which makes one repository and four thin views with nothing to install (41 MB); both merged every part and passed 76 of 79 withheld tests." src="img/hero-light.svg"></picture>
+<picture class="hero-picture"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/hero-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="One request to httpx, given to four agents. quilt lays the change out piece by piece in the one repository, each agent fills its own pieces at the same time, and each merges when done, with nothing installed. With a git worktree each, the repository exists four times and is installed four times." src="img/hero-light.svg"></picture>
 </div>
 
 <section class="idea">
