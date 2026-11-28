@@ -11,6 +11,8 @@ There are no worktrees to set up and nothing to configure.
 [![python 3.11+](https://img.shields.io/badge/python-3.11%2B-257de0)](pyproject.toml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-00b894)](LICENSE)
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of the code and the dependencies, and three of the four conflict when they merge back. With quilt there is one copy of each, every agent sees it through a thin layer holding only its own changes, and all four land." src="docs/img/topology-light.svg" width="860"></picture>
+
 <img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="860">
 
 [Replays](https://drksci.github.io/quilt/pages/) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/design.md) · [For agents](docs/agents.md) · [Status](docs/status.md)
