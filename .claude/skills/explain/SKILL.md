@@ -35,7 +35,7 @@ A picture earns its place when it shows something a sentence cannot: a shape, a 
 - **Take it from data.** Every figure, console line and bar comes from the logged run in `docs/pages/results*.json`, drawn by a script. Nothing is typed in by hand, so nothing can drift from what happened. If a picture needs a fact the log lacks, add it to the log.
 - **Label directly.** Put the name on the thing. A legend is for when that is impossible, and it sits next to what it explains.
 - **Leave things out.** For each element ask what the reader loses without it. Axes, borders, a second metric, a fourth level of detail: if the answer is "nothing", remove it. Make secondary things smaller and quieter before adding a third weight of text.
-- **A familiar frame helps.** A console looks like a console. A transcript looks like the agent's own interface: the prompt, `●` for a turn, `● Read(path)` for a tool, `⎿` for its result, a status line beneath for the running totals.
+- **A familiar frame helps.** A console looks like a console. A transcript looks like the agent's own app: the prompt in a bubble, the reply as plain text, tool use folded into one quiet line. A step quilt takes is one line with its own icon (dashed square: a hole; solid square: merged; red: sent back) and the few lines of the file it changed.
 
 ## Motion
 
