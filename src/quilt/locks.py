@@ -142,11 +142,11 @@ def _refusal(surface: str, lock: Lock) -> str:
     where = surface if lock.surface == surface else f"{surface} (inside {lock.surface})"
     if lock.by == PERSON:
         return (
-            f"{where} is locked by {lock.holder} and is not to be changed by a task. "
+            f"{where} is locked by {lock.holder} and is not to be changed by any branch. "
             f"Leave it as it is and say what change you wanted, or ask {lock.holder} to run "
             f"`git quilt unlock {lock.surface}`."
         )
     return (
-        f"{where} is reserved for task '{lock.holder}'. Choose another part, or see that "
+        f"{where} is reserved for '{lock.holder}'. Choose another part, or see that "
         f"branch's version with `git show {lock.holder}:{surface.partition('::')[0]}`."
     )

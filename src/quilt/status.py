@@ -185,19 +185,17 @@ def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
         if hit:
             where = ", ".join(s.removesuffix("::<top>") for s in hit[:3])
             held = (
-                f"locked by {lock.holder}"
-                if lock.by == PERSON
-                else f"reserved for task '{lock.holder}'"
+                f"locked by {lock.holder}" if lock.by == PERSON else f"reserved for '{lock.holder}'"
             )
             out.append(
-                f"{where} is {held}, so this task cannot merge with that change. "
+                f"{where} is {held}, so this branch cannot merge with that change. "
                 f"Undo it, or ask for `git quilt unlock {lock.surface}`."
             )
     for o in found.overlaps:
         if o.collides and task in o.tasks:
             others = ", ".join(f"'{n}'" for n in o.tasks if n != task)
             out.append(
-                f"{o.surface} is also changed by task {others}. The first to merge wins, and "
+                f"{o.surface} is also changed by {others}. The first to merge wins, and "
                 "the other brings itself up to date with `git merge` inside its task."
             )
     return out
@@ -236,7 +234,7 @@ def render(s: Status) -> str:
                 f"  {'!' if o.collides else '~'} {o.surface}  {', '.join(o.tasks)}  {verdict}"
             )
     else:
-        lines += ["", "no two tasks touch the same surface"]
+        lines += ["", "no two branches touch the same surface"]
     written = {surface for t in s.tasks for surface in t.surfaces}
     return "\n".join(lines + _locks_section(s, written))
 
@@ -271,7 +269,7 @@ def _exists(repo: str, at: str, surface: str) -> bool:
 
 def _stands(kind: str) -> str:
     if kind == DERIVED:
-        return "regenerated at land"
+        return "regenerated, not merged"
     return "entries commute" if kind == LIST else "compatible"
 
 

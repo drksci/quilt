@@ -80,7 +80,7 @@ def test_a_true_conflict_is_settled_inside_the_task_with_plain_git(repo):
     assert "`git quilt run two -- git merge main`" in str(refused.value)
     assert view.run(path, "two", ["git", "merge", "-q", "main"]) != 0  # Git reports the conflict
     sh(path, "two", "sed -i -e '/^[<=>]/d' -e '/return 10/d' m.py; git commit -qam 'Settle a'")
-    assert "Merged task 'two' into main" in merge.merge(path, "two", checked=False)
+    assert "Merged 'two' into main" in merge.merge(path, "two", checked=False)
     with open(f"{path}/m.py") as merged:
         assert merged.read() == M.format(a=11, b=2)
 
@@ -103,7 +103,7 @@ def test_one_command_does_the_work_and_merges_it(repo, capsys):
     path, git = repo
     edit = "sed -i 's/return 1/return 10/' m.py"
     assert main(["-C", path, "run", "one", "--merge", "--", "sh", "-c", edit]) == 0
-    assert "Merged task 'one' into main" in capsys.readouterr().err
+    assert "Merged 'one' into main" in capsys.readouterr().err
     with open(f"{path}/m.py") as merged:
         assert "return 10" in merged.read()
     assert git("branch", "--list", "one") == ""
@@ -134,10 +134,14 @@ def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_lat
     with pytest.raises(GitError, match="the check `python3 use.py` then fails"):
         merge.merge(path, "caller", check="python3 use.py")
     assert check and git("ls-tree", "--name-only", "main").count("use.py") == 0
-    sh(path, "caller", "git merge -q main && sed -i 's/m.a()/m.a(1)/' use.py")
+    # Merging the main line in does not make the branch right, and does not hide the change.
+    sh(path, "caller", "git merge -q main")
+    with pytest.raises(GitError, match="the check `python3 use.py` then fails"):
+        merge.merge(path, "caller", check="python3 use.py")
+    sh(path, "caller", "sed -i 's/m.a()/m.a(1)/' use.py")
     said = merge.merge(path, "caller", check="python3 use.py")
-    assert "because m.py::a changed on main since it began" not in said  # it is up to date now
-    assert "Merged task 'caller' into main" in said
+    assert "because m.py::a changed on main since it began" in said
+    assert "Merged 'caller' into main" in said
 
 
 def test_fills_merge_into_the_plan_and_the_plan_merges_once_complete(repo):
@@ -156,11 +160,11 @@ def test_fills_merge_into_the_plan_and_the_plan_merges_once_complete(repo):
 
     with pytest.raises(GitError, match="'plan' still has holes that are not filled: m.py::c"):
         merge.merge(path, "plan")
-    assert "Merged task 'fill-c' into plan" in merge.merge(path, "fill-c")
-    assert "Merged task 'fill-d' into plan" in merge.merge(path, "fill-d")
+    assert "Merged 'fill-c' into plan" in merge.merge(path, "fill-c")
+    assert "Merged 'fill-d' into plan" in merge.merge(path, "fill-d")
     assert "raise" not in git("show", "plan:m.py")
     assert "def c" not in git("show", "main:m.py")  # the main line never saw a stand-in
-    assert "Merged task 'plan' into main" in merge.merge(path, "plan")
+    assert "Merged 'plan' into main" in merge.merge(path, "plan")
     assert "return n" in git("show", "main:m.py")
     assert status.status(path).tasks == [] and locks.held(path) == {}
 
@@ -277,3 +281,20 @@ def test_a_hole_left_unfilled_stops_the_plan_before_the_main_line(repo, tmp_path
         merge.merge(path, "fill-scale")
     with pytest.raises(GitError, match="'maths' still has holes that are not filled"):
         merge.merge(path, "maths")
+
+
+def test_an_idle_view_can_take_in_a_main_line_that_gained_files_since(repo):
+    path, git = repo
+    sh(path, "waits", "echo mine > mine.txt")
+    sh(path, "lands", "echo new > added.txt")
+    merge.merge(path, "lands", checked=False)  # the main checkout now has added.txt
+    # It is not an untracked file in the other view, so Git can merge it in there.
+    sh(path, "waits", "test ! -e added.txt && git merge -q --no-edit main && test -e added.txt")
+    assert git("ls-tree", "--name-only", "waits").split() == [
+        ".gitignore",
+        "CHANGES.md",
+        "added.txt",
+        "m.py",
+        "mine.txt",
+    ]
+    sh(path, "waits", "test -e deps/lib.txt")  # ignored files are still there

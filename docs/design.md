@@ -122,7 +122,7 @@ A lock is a ref under `refs/quilt/locks/` pointing at a small blob that names a 
 Locks do not stand in the way of an edit. They are checked when a command in a view ends, as a warning, and when a branch merges, as a refusal.
 
 - **A person's lock is a constraint.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
-- **A task's lock is a reservation.** `git quilt lock --task BRANCH SURFACE…` reserves several surfaces at once, all or none, and they need not exist yet. It is how a hole is given to the branch that will fill it. It lapses after eight idle hours.
+- **A task's lock is a reservation.** `git quilt lock --for BRANCH SURFACE…` reserves several surfaces at once, all or none, and they need not exist yet. It is how a hole is given to the branch that will fill it. It lapses after eight idle hours.
 
 Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
@@ -157,7 +157,7 @@ Not built: resuming a plan part-way, adding or dropping holes while a plan runs,
 A hole is a unit that the main line already has, with a stand-in body, reserved for the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the reservation.
 
 1. **Declare.** A plan branch adds the units with their signatures and stand-in bodies. It is not merged yet.
-2. **Reserve.** `git quilt lock --task BRANCH PATH::UNIT…` reserves each hole for a branch, all or none.
+2. **Reserve.** `git quilt lock --for BRANCH PATH::UNIT…` reserves each hole for a branch, all or none.
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes an interior only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its reservation. When none is left, the plan branch merges into the main line, as one change.
 

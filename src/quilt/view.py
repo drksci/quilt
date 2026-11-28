@@ -51,16 +51,17 @@ TIERS = (OVERLAY, CLONE, COPY, CHECKOUT)
 QUIET_STAT = ("-c", "core.checkStat=minimal", "-c", "core.trustctime=false")
 # What happens around every command in a view. The view has its task's branch
 # checked out, so Git commands in it act on that branch. On the way in, the
-# tracked files are made to match the branch: it may have moved while nobody
-# was in the view, and in an overlay the files beneath may have changed when
-# something was merged. On the way out, everything the command wrote that Git
+# files are made to match the branch: it may have moved while nobody was in
+# the view, and in an overlay the files beneath may have changed, or new ones
+# appeared, when something was merged. Ignored files are left alone. On the
+# way out, everything the command wrote that Git
 # does not ignore is committed to the branch. Commits the command made itself
 # are simply there. `busy` exists while a command runs, so a view that was cut
 # off mid-command, or left in the middle of a merge, is recognised and kept.
 SESSION = """
 G="git -c core.checkStat=minimal -c core.trustctime=false"
 synced=$1; busy=$1.busy; shift
-if [ ! -e "$busy" ]; then $G reset -q --hard || exit 125
+if [ ! -e "$busy" ]; then $G reset -q --hard && $G clean -fdq || exit 125
 elif [ "$(cat "$synced" 2>/dev/null)" != "$($G rev-parse HEAD)" ]; then exit 124
 fi
 : > "$busy"

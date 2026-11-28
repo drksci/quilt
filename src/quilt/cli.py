@@ -1,4 +1,7 @@
-"""`git quilt`: Git finds this as a subcommand once `git-quilt` is on PATH."""
+"""Several agents on one repository at once, each on its own branch in a private view.
+
+Git finds this as `git quilt` once `git-quilt` is on PATH.
+"""
 
 from __future__ import annotations
 
@@ -45,14 +48,14 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--merge", action="store_true", help="merge the branch if the command succeeds")
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
     command("clean", "delete a branch's view on disk; the branch stays", "task")
-    x = command("lock", "lock units, files or directories so that no other task may change them")
+    x = command("lock", "lock units, files or directories: for yourself, or reserved for a branch")
     x.add_argument("surface", nargs="+", help="a path, or a unit as PATH::NAME; all or none")
-    x.add_argument("--task", help="hold it for a task, not for yourself; it need not exist yet")
+    x.add_argument("--for", dest="task", metavar="BRANCH", help="reserve it for a branch to fill")
     command("locks", "list the locks", json_too=True)
-    x = command("unlock", "release a lock, or with --task all of a task's")
+    x = command("unlock", "release a lock, or with --for everything reserved for a branch")
     x.add_argument("surface", nargs="?")
-    x.add_argument("--task", help="release every lock this task holds")
-    x = command("merge", "merge a branch into the main line, after checking the result", "task")
+    x.add_argument("--for", dest="task", metavar="BRANCH", help="release all reserved for it")
+    x = command("merge", "merge a branch into the branch it started from, or the main line", "task")
     x.add_argument("--check", metavar="COMMAND", help="the check to use (default: the one found)")
     x.add_argument("--always", action="store_true", help="check even if no signature changed")
     x.add_argument("--no-check", action="store_true", help="merge without running a check")
@@ -126,7 +129,7 @@ def _dispatch(args: argparse.Namespace) -> int:
             print(statuses.render_locks(found) or "no locks")
     elif name == "unlock":
         if not args.surface and not args.task:
-            raise GitError("name what to unlock: `git quilt unlock SURFACE` or `--task TASK`.")
+            raise GitError("name what to unlock: `git quilt unlock SURFACE` or `--for BRANCH`.")
         dropped = locks.release(repo, args.task, args.surface and args.surface.rstrip("/"))
         if not dropped:
             raise GitError("nothing matching is locked. List the locks with `git quilt locks`.")

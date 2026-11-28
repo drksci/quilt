@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>quilt replay</title>
+<title>quilt · benchmarks and replays</title>
 <style>
 :root {
   color-scheme: light;
@@ -35,7 +35,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--work); outl
 input[type=range] { width: 100%; accent-color: var(--work); margin: 4px 0 10px; }
 .arms { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
 .arm { background: var(--panel); border-radius: 10px; padding: 14px 16px 16px; min-width: 0; }
-.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(86px, 1fr)); gap: 8px; margin-top: 10px; }
 .tile { background: var(--surface); border-radius: 8px; padding: 8px 10px; }
 .tile b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
 .tile span { color: var(--soft); font-size: 11px; }
@@ -68,12 +68,39 @@ li code { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: 
 li.no b { color: var(--bad); }
 li.now { background: color-mix(in srgb, var(--work) 9%, transparent); }
 .note { font-size: 12px; margin-top: 22px; }
+.sum { width: 100%; border-collapse: collapse; margin: 6px 0 18px; }
+.sum th { text-align: left; font-size: 11px; font-weight: 400; color: var(--soft); padding: 4px 10px 6px 0; }
+.sum td { padding: 7px 10px 7px 0; border-top: 1px solid var(--grid); vertical-align: middle; }
+.sum tr.row { cursor: pointer; }
+.sum tr.row:hover td, .sum tr.on td { background: var(--panel); }
+.sum td:first-child { font-weight: 600; padding-left: 8px; border-radius: 6px 0 0 6px; }
+.pair { display: grid; gap: 3px; min-width: 120px; }
+.pair div { display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pair i { display: block; height: 10px; border-radius: 3px; min-width: 2px; }
+.pair .w i { background: var(--rest); }
+.pair .q i { background: var(--work); }
+.ok { color: var(--good); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
+.key { display: flex; gap: 14px; font-size: 11px; color: var(--soft); margin-top: 10px; }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+header.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+header.top nav a { margin-left: 14px; font-size: 13px; }
+h2.sect { margin-top: 26px; font-size: 13px; color: var(--soft); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.method { columns: 2 340px; column-gap: 28px; font-size: 13px; color: var(--soft); }
+.method p { margin: 0 0 8px; break-inside: avoid; }
+.method b { color: var(--text); font-weight: 600; }
 </style>
 </head>
 <body>
 <main>
-  <h1>quilt replay</h1>
-  <p>Four agents on one repository at once, two ways, replayed from the logged steps. <a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method and figures</a></p>
+  <header class="top">
+    <h1>quilt · benchmarks and replays</h1>
+    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/design.md">Design</a><a href="https://github.com/drksci/quilt/blob/main/docs/status.md">Status</a></nav>
+  </header>
+  <p>Four agents work on one repository at once, two ways: a Git worktree for each agent, and quilt. Every figure and every replay on this page is drawn from the logged steps of a real run.</p>
+  <div class="bar" id="sets" role="group" aria-label="Who the agents are"></div>
+  <div class="key"><span><i style="background:var(--rest)"></i>a worktree per agent</span><span><i style="background:var(--work)"></i>quilt</span></div>
+  <table class="sum" id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table>
+  <h2 class="sect">Replay</h2>
   <div class="bar" id="tabs" role="group" aria-label="Scenario"></div>
   <h2 id="title"></h2>
   <p id="about"></p>
@@ -85,13 +112,15 @@ li.now { background: color-mix(in srgb, var(--work) 9%, transparent); }
   </div>
   <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
   <div class="arms" id="arms"></div>
-  <p class="note">The agents are scripts that make a fixed edit and run the tests, so the command and output shown for each step are a script's. This shows the mechanics around an agent, and nothing about a model. A step "settled by hand" is also scripted here; for a person or an agent it is a turn of work.</p>
+  <p class="note" id="note"></p>
+  <h2 class="sect">Method</h2>
+  <div class="method" id="method"></div>
 </main>
 <script>
 const ARMS = [["worktree", "A worktree per agent"], ["quilt", "quilt"]];
-const KIND = { workspace: "setup", declare: "work", fill: "work", merge: "merge", reserve: "rest", settle: "bad" };
+const KIND = { workspace: "setup", declare: "work", fill: "work", replan: "work", merge: "merge", reserve: "rest", settle: "bad" };
 const NAME = { workspace: "set up workspace", declare: "declare holes", fill: "edit and test", merge: "merge",
-  reserve: "reserve hole", settle: "settle by hand", "final check": "final check" };
+  reserve: "reserve hole", settle: "settle the conflict", replan: "sent back, run again", "final check": "final check" };
 const $ = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k === "class" ? (el.className = v) : el.setAttribute(k, v);
@@ -103,7 +132,8 @@ const svg = (tag, attrs = {}) => {
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
   return el;
 };
-let data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
+let sets = {}, set = "scripted", data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
+const link = () => `#${set === "live" ? "live/" : ""}${scenario.key}`;
 
 const steps = (arm) => scenario[arm].steps.filter((s) => s.phase !== "final check");
 const end = (s) => s.start + s.seconds;
@@ -127,7 +157,7 @@ function build() {
     const agents = scenario.agents.map((a) => a.branch);
     const box = $("section", { class: "arm", id: arm, "aria-label": label }, $("h2", {}, label));
     box.append($("div", { class: "tiles" },
-      ...["Elapsed", "Disk for workspaces", "Conflicting or refused", "Main line"].map((name, i) =>
+      ...["Elapsed", "Disk for workspaces", "Conflicting or refused", "Main line", ...(set === "live" ? ["Agent turns", "Agent cost"] : [])].map((name, i) =>
         $("div", { class: "tile", id: `${arm}-tile-${i}` }, $("b", {}, ""), $("span", {}, name)))));
     box.append($("h3", {}, "What each agent sees"));
     const sees = $("div", { class: "sees", style: `grid-template-columns: repeat(${agents.length + (scenario.plan ? 2 : 1)}, minmax(0, 1fr))` });
@@ -178,7 +208,7 @@ function timeline(arm, agents) {
       root.append(bar);
     }
   });
-  for (let tick = 0; tick <= span; tick++) {
+  for (let tick = 0; tick <= span; tick += span > 40 ? 10 : span > 14 ? 5 : 1) {
     const label = svg("text", { x: x(tick), y: height - 4, "text-anchor": "middle", "font-size": 9, fill: "var(--soft)" });
     label.textContent = `${tick} s`;
     root.append(label);
@@ -204,6 +234,11 @@ function draw() {
       [String(refused), refused > 0],
       [over ? (result.main_passes ? "tests pass" : "tests fail") : "…", over && !result.main_passes],
     ];
+    if (set === "live") {
+      const done = scenario[arm].steps.filter((s) => s.turns && state(s) === "done");
+      tiles.push([String(done.reduce((a, s) => a + s.turns, 0)), false]);
+      tiles.push([`$${done.reduce((a, s) => a + (s.cost_usd || 0), 0).toFixed(2)}`, false]);
+    }
     tiles.forEach(([value, bad], i) => {
       const tile = document.getElementById(`${arm}-tile-${i}`);
       tile.firstChild.textContent = value;
@@ -264,11 +299,13 @@ function draw() {
     if (log.dataset.count !== String(seen.length) + scenario.key) {
       log.dataset.count = String(seen.length) + scenario.key;
       log.replaceChildren(...seen.map((s) => {
-        const told = scenario.agents.find((a) => a.branch === s.who && s.phase === "fill");
+        const first = scenario.agents.find((a) => a.branch === s.who && s.phase === "fill");
+        const told = s.told || (first && first.told) || "";
+        const spent = s.turns ? ` · ${s.turns} turns · $${(s.cost_usd || 0).toFixed(2)}` : "";
         return $("li", { class: s.ok ? "" : "no" },
           $("time", {}, `${s.start.toFixed(2)} s`),
           $("b", {}, `${s.ok ? "" : "× "}${NAME[s.phase]}`),
-          $("div", {}, `${s.who}${told ? ": " + told.told : ""}`, $("code", {}, s.said || "(no output)")));
+          $("div", {}, `${s.who}${told ? ": " + told : ""}${spent}`, $("code", {}, s.said || "(no output)")));
       }));
     }
     [...log.children].forEach((li, i) => li.classList.toggle("now", state(seen[i]) === "running"));
@@ -292,19 +329,80 @@ function tick(now) {
 function setPlaying(on) {
   playing = on;
   document.getElementById("play").textContent = on ? "Pause" : "Play";
-  if (!on) history.replaceState(null, "", `#${scenario.key}/${t.toFixed(1)}`);
+  if (!on) history.replaceState(null, "", `${link()}/${t.toFixed(1)}`);
 }
 
-fetch("results.json").then((r) => r.json()).then((loaded) => {
-  data = loaded;
+function summary() {
+  const live = set === "live";
+  const cols = [["wall_seconds", "Time to all merged", (v) => `${v.toFixed(live ? 0 : 1)} s`],
+    live ? ["cost_usd", "Agent cost", (v) => `$${v.toFixed(2)}`] : ["disk_mb", "Disk for workspaces", (v) => `${v} MB`],
+    ...(live ? [["turns", "Agent turns", (v) => String(v)]] : []),
+    ["merges_refused", "Conflicting or refused merges", (v) => String(v)]];
+  const table = document.getElementById("sum");
+  const head = $("tr", {}, $("th", {}, "Scenario"), ...cols.map(([, label]) => $("th", {}, label)), $("th", {}, "Main line at the end"));
+  const rows = data.scenarios.map((sc) => {
+    const row = $("tr", { class: "row" + (sc.key === scenario.key ? " on" : ""), tabindex: 0, "data-key": sc.key }, $("td", {}, sc.title));
+    for (const [field, , show] of cols) {
+      const top = Math.max(...data.scenarios.flatMap((x) => ARMS.map(([arm]) => x[arm][field] || 0))) || 1;
+      row.append($("td", {}, $("div", { class: "pair" }, ...ARMS.map(([arm]) => {
+        const value = sc[arm][field] || 0;
+        return $("div", { class: arm === "quilt" ? "q" : "w" }, $("i", { style: `width:${Math.max(2, 90 * value / top)}px` }), show(value));
+      }))));
+    }
+    row.append($("td", {}, $("div", { class: "pair" }, ...ARMS.map(([arm]) =>
+      $("div", {}, $("span", { class: sc[arm].main_passes ? "ok" : "no" }, sc[arm].main_passes ? "✓" : "×"),
+        sc[arm].main_passes ? "tests pass" : "tests fail")))));
+    const go = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
+    row.onclick = go;
+    row.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+    return row;
+  });
+  table.replaceChildren(head, ...rows);
+  const facts = [
+    ["Repository", `${data.repository} at ${data.commit}`], ["System", data.system], ["Agents", data.agents],
+    ["A worktree per agent", "git worktree add, install the dependencies there, work, commit, then git merge each branch into the main checkout."],
+    ["quilt", "One git quilt plan file: each agent works on its own branch in a view of the repository, and the branches are merged by git quilt merge."],
+    ["When a merge conflicts or is refused", live
+      ? "An agent is asked to settle it: in the main checkout for the worktree arm, and in its own branch for quilt, handed quilt's own message. Those runs are counted in the turns and the cost."
+      : "A script settles it in a fraction of a second. For a person or an agent it is a turn of work, so count those steps and do not read their time."],
+    ["What this does not show", live
+      ? "One run per scenario on small tasks, so the figures vary between runs. One harness and one model."
+      : "Anything about a model. The agents are scripts that make a fixed edit and run the tests."],
+    ["Reproduce", live ? "scripts/bench PATH sonnet" : "scripts/bench"],
+  ];
+  document.getElementById("method").replaceChildren(...facts.map(([k, v]) => $("p", {}, $("b", {}, k + ". "), v)));
+}
+
+function choose(name, key, at) {
+  set = sets[name] ? name : Object.keys(sets)[0];
+  data = sets[set];
+  document.querySelectorAll("#sets button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.set === set));
   const tabs = document.getElementById("tabs");
-  for (const s of data.scenarios) {
+  tabs.replaceChildren(...data.scenarios.map((s) => {
     const b = $("button", { "data-key": s.key }, s.title);
-    b.onclick = () => { pick(s.key); history.replaceState(null, "", `#${s.key}`); };
-    tabs.append(b);
+    b.onclick = () => { pick(s.key); history.replaceState(null, "", link()); summary(); };
+    return b;
+  }));
+  document.getElementById("note").textContent = set === "live"
+    ? `The agents are real: ${data.agents}. Each was given its instruction in plain words and told nothing about how the repository is shared. One run per scenario, so the figures vary between runs.`
+    : "The agents are scripts that make a fixed edit and run the tests, so the command and output shown for each step are a script's. This shows the mechanics around an agent, and nothing about a model.";
+  pick(key || (scenario && scenario.key) || "fills", at);
+  summary();
+}
+
+const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+Promise.all([load("results-live.json"), load("results.json")]).then(([live, scripted]) => {
+  if (live) sets.live = live;
+  if (scripted) sets.scripted = scripted;
+  const names = { live: "Real agents", scripted: "Scripted agents" };
+  const bar = document.getElementById("sets");
+  for (const name of Object.keys(sets)) {
+    const b = $("button", { "data-set": name }, names[name]);
+    b.onclick = () => { choose(name); history.replaceState(null, "", link()); };
+    bar.append(b);
   }
   const speeds = document.getElementById("speeds");
-  for (const value of [0.5, 1, 2]) {
+  for (const value of [0.5, 1, 2, 4]) {
     const b = $("button", { "aria-pressed": value === 1 }, `${value}×`);
     b.onclick = () => { speed = value; speeds.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
     speeds.append(b, " ");
@@ -312,16 +410,17 @@ fetch("results.json").then((r) => r.json()).then((loaded) => {
   document.getElementById("play").onclick = () => setPlaying(!playing);
   document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
   document.getElementById("link").onclick = (e) => {
-    const url = `${location.origin}${location.pathname}#${scenario.key}/${t.toFixed(1)}`;
+    const url = `${location.origin}${location.pathname}${link()}/${t.toFixed(1)}`;
     history.replaceState(null, "", url);
-    navigator.clipboard?.writeText(url);
+    if (navigator.clipboard) navigator.clipboard.writeText(url);
     e.target.textContent = "Link copied";
     setTimeout(() => (e.target.textContent = "Copy link to this moment"), 1500);
   };
-  // A link names a scenario, and optionally a moment: #fills or #fills/3.2
-  const [key, at] = location.hash.slice(1).split("/");
-  pick(key || "fills", at ? parseFloat(at) : undefined);
-  if (at || matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
+  // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
+  const parts = location.hash.slice(1).split("/").filter(Boolean);
+  const name = parts[0] === "live" || parts[0] === "scripted" ? parts.shift() : (sets.live ? "live" : "scripted");
+  choose(name, parts[0], parts[1] ? parseFloat(parts[1]) : undefined);
+  if (parts[1] || matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
   requestAnimationFrame((now) => { last = now; requestAnimationFrame(tick); });
 });
 </script>

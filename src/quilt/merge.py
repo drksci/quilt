@@ -66,11 +66,11 @@ def merge(
         raise GitError(
             f"'{task}' was to fill {', '.join(unfilled)} and has not changed "
             f"{'it' if len(unfilled) == 1 else 'them'}. Fill what was reserved, or release it "
-            f"with `git quilt unlock --task {task}` if it is no longer wanted."
+            f"with `git quilt unlock --for {task}` if it is no longer wanted."
         )
     if attempt(repo, "merge-base", "--is-ancestor", tip, head)[0] == 0:
         _finish(repo, task)
-        return f"Task '{task}' was already in {_short(branch)}. Nothing to do."
+        return f"'{task}' was already in {_short(branch)}. Nothing to do."
 
     open_ = sorted(
         f"{lock.surface} (for {lock.holder})"
@@ -91,13 +91,13 @@ def merge(
     tree, unsettled = _merged_tree(repo, head, tip)
     if unsettled:
         raise GitError(
-            f"Task '{task}' and {_short(branch)} both changed: {', '.join(unsettled)}.\n"
-            f"Bring the task up to date with `git quilt run {task} -- git merge "
+            f"'{task}' and {_short(branch)} both changed: {', '.join(unsettled)}.\n"
+            f"Bring the branch up to date with `git quilt run {task} -- git merge "
             f"{_short(branch)}`, settle the conflicts there as in any Git merge and commit, "
             "then merge again."
         )
     identity = {} if tasks._has_identity(repo) else view.IDENTITY
-    message = f"Merge task '{task}'"
+    message = f"Merge branch '{task}'"
     commit = git(
         repo, "commit-tree", tree, "-p", head, "-p", tip, "-m", message, env=identity
     ).strip()
@@ -107,7 +107,7 @@ def merge(
     # side: when this branch changes one, or when the main line changed one after this
     # branch began, so that the branch was written against the old one.
     edges = next((t.edges for t in mine.tasks if t.name == task), [])
-    moved = statuses.edges_between(repo, git(repo, "merge-base", head, tip).strip(), head)
+    moved = statuses.edges_between(repo, _began(repo, head, tip), head)
     reason = (
         f"it changes {', '.join(edges)}"
         if edges
@@ -137,17 +137,31 @@ def merge(
         git(repo, "update-ref", "-m", f"quilt: merge {task}", branch, commit, head)
     except GitError:
         raise GitError(
-            f"{_short(branch)} moved while task '{task}' was being checked. Nothing was merged. "
+            f"{_short(branch)} moved while '{task}' was being checked. Nothing was merged. "
             "Run the merge again."
         ) from None
     behind = ""
+    attempt(main, "update-index", "-q", "--refresh")  # or unchanged files look changed
     if branch == line.strip() and attempt(main, "read-tree", "-m", "-u", head, commit)[0] != 0:
         behind = (
             f"\nThe files in {main} could not be updated because some have local changes. "
             "See them with `git status` there."
         )
     _finish(repo, task)
-    return f"Merged task '{task}' into {_short(branch)} as {commit[:8]} ({note}).{behind}"
+    return f"Merged '{task}' into {_short(branch)} as {commit[:8]} ({note}).{behind}"
+
+
+def _began(repo: str, head: str, tip: str) -> str:
+    """The commit a branch was started from.
+
+    Not the merge base: a branch that has merged its target into itself has a recent merge
+    base, and would then look as if nothing had changed under it.
+    """
+    own = git(repo, "rev-list", "--first-parent", f"{head}..{tip}").split()
+    code, parent = (
+        attempt(repo, "rev-parse", "--verify", "--quiet", f"{own[-1]}^") if own else (1, "")
+    )
+    return parent.strip() if code == 0 else git(repo, "merge-base", head, tip).strip()
 
 
 def _finish(repo: str, task: str) -> None:
@@ -169,8 +183,8 @@ def _check(repo: str, task: str, commit: str, check: str, branch: str) -> None:
     if code != 0:
         tail = "\n".join(output.rstrip().splitlines()[-30:])
         raise GitError(
-            f"Task '{task}' merges cleanly, and the check `{check}` then fails, so nothing was "
-            f"merged.\n{tail}\nFix it in the task: bring it up to date with "
+            f"'{task}' merges cleanly, and the check `{check}` then fails, so nothing was "
+            f"merged.\n{tail}\nFix it on the branch: bring it up to date with "
             f"`git quilt run {task} -- git merge {branch}`, run the check there, and merge again."
         )
 
