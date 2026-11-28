@@ -11,7 +11,7 @@ Git subcommands for running coding agents side by side.
 [![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](https://drksci.github.io/quilt/status)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
 
-[Install](#install) · [Concepts](#concepts) · [Together](#together) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
+[Install](#install) · [Why](#what-goes-wrong-with-a-worktree-each) · [Concepts](#concepts) · [Together](#together) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
 </div>
 
@@ -32,6 +32,18 @@ Or hand your agent one line:
 ```text
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
+
+## What goes wrong with a worktree each
+
+Four agents, one request. Each friction point below was seen in the benchmark runs.
+
+| When | git worktree | quilt |
+|---|---|---|
+| Agents start | Each gets a full copy and installs the dependencies again | Each gets a thin layer over the one repository |
+| Four agents add to one new file | Each writes its own version of the file. Three of four merges conflict | The file is laid out first as four patches. Each agent fills its own. No conflict |
+| Every agent adds a changelog line | The lines collide at merge | Every line is kept |
+| One agent changes a function others call | It merges cleanly and the main line breaks | The checks run before it merges. The callers are told and update |
+| Two agents edit the same function | Found at merge, after the work is done | Shown by `git quilt status` while they work |
 
 ## Concepts
 

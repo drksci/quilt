@@ -89,3 +89,4 @@
 - The pictures draw what quilt does in the colours of its mark (purple for a view or a patch, cyan for a patch being filled, pink for the patch comment). Panels, tables and badges keep GitHub's colours.
 - The README and the site describe a patch as any piece of a change in any file (a function, a config section, a page of docs, a whole file), with examples in Rust and YAML, and the merge rule as what others can and cannot depend on.
 - The Usage, Status and Benchmarks pages are rewritten as short sections and tables. Usage shows real output for each command. No figure changed.
+- The README opens with a table of what goes wrong with a worktree per agent and what quilt does in each case, taken from the recorded runs.
