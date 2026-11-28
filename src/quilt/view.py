@@ -208,7 +208,12 @@ def run(
 
 
 def run_captured(
-    repo: str, task: str, argv: list[str], tier: str | None = None, start: str | None = None
+    repo: str,
+    task: str,
+    argv: list[str],
+    tier: str | None = None,
+    start: str | None = None,
+    env: dict[str, str] | None = None,
 ) -> tuple[int, str]:
     """Run a command in the task's view and return its exit status and its output."""
     done = _spawn(
@@ -217,6 +222,7 @@ def run_captured(
         argv,
         tier,
         start=start,
+        extra=env,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -224,7 +230,9 @@ def run_captured(
     return done.returncode, done.stdout.decode("utf-8", "replace")
 
 
-def _spawn(repo: str, task: str, argv: list[str], tier: str | None, start=None, **pipes):
+def _spawn(
+    repo: str, task: str, argv: list[str], tier: str | None, start=None, extra=None, **pipes
+):
     view = materialise(repo, task, tier, start)
     synced = view.root / "synced"
     if os.environ.get(INSIDE):
@@ -233,6 +241,7 @@ def _spawn(repo: str, task: str, argv: list[str], tier: str | None, start=None, 
             "another. Leave it first, or ask whoever started this session."
         )
     env = {**os.environ, **({} if tasks._has_identity(repo) else IDENTITY), INSIDE: task}
+    env.update(extra or {})
     try:
         if view.tier != OVERLAY:
             session = ["sh", "-c", SESSION, "quilt", str(synced), *argv]

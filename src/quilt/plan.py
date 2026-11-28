@@ -8,8 +8,14 @@ left in it, from declaring the holes to the last merge:
 2. reserve: lock each hole for the branch that will fill it, all or none;
 3. fill: run every fill's command at once, each on its own branch started
    from the plan's branch, in its own view;
-4. merge the fills into the plan's branch, in the order the file lists them;
+4. merge the fills into the plan's branch, in the order the file lists them.
+   A fill that changed a signature has changed the plan: it merges first, and
+   every other fill that uses what it changed is brought up to date and run
+   again, with a note saying what changed, before it merges;
 5. merge the plan's branch into the main line, if every fill merged.
+
+A fill's command may contain `{note}`, which is empty the first time and holds
+that note when the fill is sent back. The note is also in `QUILT_NOTE`.
 
 Each step is appended to a log as one line of JSON, with when it started,
 how long it took, how it ended, what it said, and where every branch stood
@@ -36,6 +42,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import locks, merge, view
+from . import status as statuses
 from . import task as tasks
 from .git import GitError, git
 
@@ -108,14 +115,20 @@ def load(path: str) -> dict:
     return plan
 
 
+ROUNDS = 3  # how many times a fill may be sent back before the plan stops
+
+
 def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = True) -> Log:
     plan, log = load(path), Log(log_path, repo)
     name, check = plan.get("name"), plan.get("check")
     fills = plan["fill"]
 
-    def command(branch: str, line: str, start: str | None):
+    def command(branch: str, line: str, start: str | None, note: str = ""):
         fresh = start if tasks.tip(repo, branch) is None else None
-        return view.run_captured(repo, branch, ["sh", "-c", line], start=fresh)
+        line = line.replace("{note}", note.replace("'", "’"))
+        return view.run_captured(
+            repo, branch, ["sh", "-c", line], start=fresh, env={"QUILT_NOTE": note}
+        )
 
     declared = plan.get("declare")
     if declared and not log.step("declare", name, lambda: command(name, declared, None)):
@@ -127,22 +140,81 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
         ):
             return log
 
-    with ThreadPoolExecutor(len(fills)) as pool:
-        list(
-            pool.map(
-                lambda f: log.step(
-                    "fill", f["branch"], lambda: command(f["branch"], f["run"], name)
-                ),
-                fills,
+    def together(phase: str, batch: list[dict], notes: dict[str, str]) -> None:
+        with ThreadPoolExecutor(len(batch)) as pool:
+            list(
+                pool.map(
+                    lambda f: log.step(
+                        phase,
+                        f["branch"],
+                        lambda: command(f["branch"], f["run"], name, notes.get(f["branch"], "")),
+                    ),
+                    batch,
+                )
             )
-        )
-    merged = [
-        log.step("merge", f["branch"], lambda f=f: merge.merge(repo, f["branch"], check))
-        for f in fills
-    ]
-    if name and merge_plan and all(merged):
+
+    together("fill", fills, {})
+    if not all(step["ok"] for step in log.steps):
+        return log  # a fill whose command failed has filled nothing, so nothing is merged
+    waiting, refused = list(fills), False
+    for _ in range(ROUNDS):
+        # A fill that changed a signature has changed the plan. It merges first, and
+        # every fill still waiting that uses what it changed is sent back with a note.
+        target = tasks.tip(repo, name) if name else tasks.base(repo)
+        changed: dict[str, list[str]] = {}
+        for fill in waiting:
+            start = git(repo, "merge-base", target, fill["branch"]).strip()
+            edges = statuses.edges_between(repo, start, tasks.tip(repo, fill["branch"]))
+            if edges:
+                changed[fill["branch"]] = edges
+        first = [f for f in waiting if f["branch"] in changed]
+        rest = [f for f in waiting if f["branch"] not in changed]
+        for fill in first:
+            ok = log.step(
+                "merge", fill["branch"], lambda f=fill: merge.merge(repo, f["branch"], check)
+            )
+            refused = refused or not ok
+        names = {e.rpartition("::")[2].rpartition(".")[2]: e for es in changed.values() for e in es}
+        back: dict[str, str] = {}
+        for fill in rest:
+            start = git(repo, "merge-base", target, fill["branch"]).strip()
+            uses = statuses.words_added(repo, start, tasks.tip(repo, fill["branch"])) & names.keys()
+            if uses:
+                units = ", ".join(sorted(names[u] for u in uses))
+                back[fill["branch"]] = (
+                    f"The plan changed while you worked: the signature of {units} is different "
+                    "now. Your branch has been brought up to date. Read the new signature and "
+                    "adjust your work to it."
+                )
+        for fill in rest:
+            if fill["branch"] not in back:
+                ok = log.step(
+                    "merge", fill["branch"], lambda f=fill: merge.merge(repo, f["branch"], check)
+                )
+                refused = refused or not ok
+        waiting = [f for f in rest if f["branch"] in back]
+        if not waiting:
+            break
+        onto = name or statuses._branch(repo)
+        for fill in waiting:  # bring each up to date, then let its command settle and adjust
+            command(fill["branch"], f"git merge -q --no-edit {onto} || true", name)
+        together("replan", waiting, back)
+        if not all(step["ok"] for step in log.steps):
+            return log
+    else:
+        for fill in waiting:
+            log.step("merge", fill["branch"], lambda f=fill: _stuck(f["branch"]))
+        refused = True
+    if name and merge_plan and not refused:
         log.step("merge", name, lambda: merge.merge(repo, name, check))
     return log
+
+
+def _stuck(branch: str) -> str:
+    raise GitError(
+        f"'{branch}' was sent back {ROUNDS} times and the plan was still changing under it. "
+        "Settle the signatures by hand, then run the plan again."
+    )
 
 
 def render(log: Log) -> str:

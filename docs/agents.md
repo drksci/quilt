@@ -117,7 +117,9 @@ run = "AGENT 'Fill in query in src/search.py. Leave its signature alone.'"
 git quilt plan search.toml
 ```
 
-It declares the holes on the plan's branch, reserves each for its fill, runs the fills at once, merges them into the plan's branch in the order listed, and merges the plan's branch into the main line once no hole is open. A stand-in body is whatever the language accepts, such as raising "not implemented". If a signature turns out to be wrong, change it on its own branch: that merge runs the check, because it is the one kind of change that can break other branches.
+It declares the holes on the plan's branch, reserves each for its fill, runs the fills at once, merges them into the plan's branch in the order listed, and merges the plan's branch into the main line once no hole is open. A stand-in body is whatever the language accepts, such as raising "not implemented".
+
+If a fill finds its signature is wrong, it changes it. That fill is merged first, and every other fill that uses the changed function is brought up to date and run again with a note saying what changed. Put `{note}` in a fill's `run` command where the note should appear; it is empty the first time. A fill that fails, or leaves its hole as a stand-in, stops the plan before the main line.
 
 The same by hand: `git quilt run PLAN -- …` to declare, `git quilt lock --task FILL PATH::NAME` to reserve, `git quilt run FILL --from PLAN -- …` to fill, then `git quilt merge FILL` and `git quilt merge PLAN`.
 
