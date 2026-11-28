@@ -88,7 +88,7 @@ git quilt: overlay view reused
 git quilt: commands get private ports (pasta) and the outside network
 ```
 
-This is done with `pasta`, from the `passt` package (`apt install passt`, `dnf install passt`). It needs no privilege. It adds about 0.15 s to each command (see [status](status.md#private-ports-in-a-view-measured)). What the command sees:
+This is done with `pasta`, from the `passt` package (`apt install passt`, `dnf install passt`). It needs no privilege. quilt checks, once per process, that `pasta` really gives the command a network of its own and leaves Git working on the repository, and that it prints nothing; if not, ports are shared and the note below appears. It adds about 0.15 s to each command (see [status](status.md#private-ports-in-a-view-measured)). What the command sees:
 
 - Its own `127.0.0.1`. Nothing it binds can be reached from the machine or from another view, and a port the machine holds does not stop it binding that port.
 - The machine's addresses, routes and name servers, so the outside network and DNS work. A name server on loopback, such as systemd-resolved's `127.0.0.53`, is passed through to the machine's own.
