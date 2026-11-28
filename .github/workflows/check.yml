@@ -34,7 +34,7 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@localhost
       - run: cargo build
-      - run: uv run pytest -q -rs -n auto tests/conformance
+      - run: uv run pytest -q -rfEs -n auto tests/conformance
   site:
     runs-on: ubuntu-latest
     steps:

@@ -522,7 +522,9 @@ fn run_check(
     if code != 0 {
         let tail = tail_of(&output);
         let unrun = did_not_start(code, &output);
-        if unrun && !alone::missing_dependency(&output) {
+        // A shell that cannot find the command says so in its own words, which differ by system
+        // (dash: `not found`; bash on macOS: `command not found`). Its exit status does not.
+        if unrun && (code == 126 || code == 127 || !alone::missing_dependency(&output)) {
             let main = view::main_checkout(repo)?.to_string_lossy().to_string();
             return Err(Error::check_failed(format!(
                 "'{name}' merges cleanly, but the check `{check}` could not run (it exited with {code}), so nothing was merged.\n{tail}\n{}",
