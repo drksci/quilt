@@ -13,7 +13,6 @@ Git subcommands for running coding agents side by side.
 
 [Start](#start) · [The problem](#the-problem) · [The idea](#the-idea) · [No trace](#you-will-not-notice-it) · [Side by side](#side-by-side) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg"><img alt="The same request, add a proxy= argument everywhere proxies= is accepted, given to four agents. With a git worktree each, four full copies appear with their dependencies installed again, 81 MB in all, and Agent 2 cannot build. With quilt the outline is written once, four thin views of 3 MB in all fan out from it, and each agent merges as it finishes." src="docs/img/hero-light.svg" width="100%"></picture>
 
 </div>
 
@@ -31,7 +30,7 @@ The agent reads that page and runs quilt itself, through `uvx`. It needs `git` a
 
 Those four agents, given one change, get in each other's way. The usual fix is a `git worktree` each, and that has its own costs:
 
-- **A copy each.** Every worktree needs its dependencies installed again. On httpx that was 81 MB for four agents ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+- **A copy each.** Every worktree needs its dependencies installed again. On httpx that was 94 MB for four agents ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
 - **Nobody can build.** One agent calls code another has not written yet ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
 - **It ends in conflicts.** Four agents each add a changelog line, and in one recorded run three of the four merges collided ([evidence](https://drksci.github.io/quilt/status#real-agents-both-ways)).
 - **Nothing guards the main line.** A signature change merges cleanly and breaks its callers ([evidence](https://drksci.github.io/quilt/scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls)).
@@ -137,6 +136,6 @@ The same comparison over whole tasks: four on [flask](https://github.com/pallets
 
 ## Status
 
-These results are early. Alpha, tested on Linux only. Each task has been run once, and the flask tasks are small. On the one larger task run so far, the httpx request above, quilt used 3 MB of disk against 81 MB, and passed 76 of 79 withheld tests against 36, but took 229 s against 73 s; the worktree agents started from a repository that was not as described, so those times do not compare. [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
+These results are early. Alpha, tested on Linux only. Each task has been run once, and the flask tasks are small. On the one larger task so far, the httpx request above with both tools starting from the same outline, each passed 76 of 79 withheld tests and neither had a merge refused. quilt used 3 MB of disk against 94 MB, but took 229 s against 72 s: two of its agents each lost 120 s when their test runs clashed on one fixed port ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)). [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

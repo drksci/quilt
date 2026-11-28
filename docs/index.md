@@ -14,7 +14,6 @@ title: Many agents, one repository
 <a class="button" href="https://github.com/drksci/quilt">GitHub</a>
 </div>
 </div>
-<picture class="hero-picture"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="The same request, add a proxy= argument everywhere proxies= is accepted, given to four agents. With a git worktree each, four full copies appear with their dependencies installed again, 81 MB in all, and Agent 2 cannot build. With quilt the outline is written once, four thin views of 3 MB in all fan out from it, and each agent merges as it finishes." src="img/hero-light.svg"></picture>
 
 <section class="idea">
 <div>
@@ -26,7 +25,7 @@ title: Many agents, one repository
 <table>
 <thead><tr><th>With a worktree each</th><th>Seen in</th></tr></thead>
 <tbody>
-<tr><td>A copy each: 81 MB for four agents</td><td>httpx</td></tr>
+<tr><td>A copy each: 94 MB for four agents</td><td>httpx</td></tr>
 <tr><td>Three of four merges collided</td><td>flask</td></tr>
 <tr><td>A signature change broke its callers</td><td><a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a></td></tr>
 </tbody>
