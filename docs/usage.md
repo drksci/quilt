@@ -4,15 +4,15 @@ quilt is a set of Git subcommands. Each agent works on its own branch in a view:
 
 ## Install
 
-quilt is written in Rust. It needs Git, [uv](https://docs.astral.sh/uv/) and, until a release with ready-made binaries exists, a Rust toolchain ([rustup](https://rustup.rs)), because installing from the repository compiles it. The first install takes a few minutes.
+quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.0 has ready-built binaries for Linux x86-64 and for macOS on Apple silicon and Intel.
 
 ```bash
-uv tool install git+https://github.com/drksci/quilt
+curl -fsSL https://drksci.github.io/quilt/install.sh | sh
 ```
 
-To run it without installing, use `uvx --from git+https://github.com/drksci/quilt git-quilt` in place of `git quilt`. That compiles it on first use and keeps the result for later runs.
+That puts `git-quilt` in `~/.local/bin`, and Git finds it as `git quilt`. To run it without installing, use `npx -y github:drksci/quilt` (or `bunx`) in place of `git quilt`: it fetches the same binary on first use and keeps it in `~/.cache/quilt`.
 
-`cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
+On any other machine, including Linux on ARM, build it from source. `cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
 
 ## A first run
 
