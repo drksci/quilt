@@ -248,13 +248,13 @@ def test_the_tasks_cover_python_javascript_go_rust_and_c():
         task.key: {Path(path).suffix for part in task.parts for path in part.paths}
         for task in real.TASKS.values()
     }
-    assert len(real.TASKS) == 12
+    assert len(real.TASKS) == 13
     for key, suffix in (
         ("httpx-proxy", ".py"),
         ("commander-help-groups", ".js"),
         ("cobra-completion-desc", ".go"),
         ("ripgrep-max-bytes", ".rs"),
-        ("fd-print0-exec", ".rs"),
+        ("git-branch-forked", ".c"),
         ("bat-fallback-syntax", ".rs"),
         ("ytdlp-exec-safe", ".py"),
         ("black-comparison-parens", ".py"),

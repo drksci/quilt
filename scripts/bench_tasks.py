@@ -35,6 +35,8 @@ WORDS = {
     "skip": "skipped",
     "ignored": "skipped",
     "malformed": "failed",
+    "ok": "passed",
+    "not ok": "failed",
 }
 
 
@@ -99,6 +101,11 @@ PYTHON = {
     "suffixes": (".py",),
 }
 PYTEST = ".venv/bin/python -m pytest -q"
+
+# What the Git task builds with: no translations, Tcl, curl, expat, OpenSSL, Perl or Python.
+GIT_BUILD = (
+    "make -j4 NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 all"
+)
 
 TASKS = {
     task.key: task
@@ -484,56 +491,6 @@ TASKS = {
             ),
         ),
         Task(
-            key="fd-print0-exec",
-            title="fd: --print0 together with --exec",
-            repository="sharkdp/fd",
-            commit="ee5332d0d365a16b3d58a1120127ed1df12bc2fe",
-            parent="ba2dde80f37214e050a684ee3093db8b7f595ff4",
-            request="`fd --print0` is ignored when it is combined with `--exec`. make it print a "
-            "null character after the output of the commands for each result, so another program "
-            "can tell where one result's output ends and the next begins, and say so in the "
-            "man page and the changelog",
-            withheld=("tests/tests.rs",),
-            install="cargo test --test tests --no-run",
-            test="cargo test --test tests",
-            check="cargo build",
-            existing="cargo test --test tests <a test name>",
-            deps=("target",),
-            syntax="rustfmt --edition 2021 --emit stdout {files} >/dev/null",
-            suffixes=(".rs",),
-            summary=r"^test result:",
-            focus=("src/exec/command.rs", "src/exec/mod.rs"),
-            parts=(
-                Part(
-                    "output-buffer",
-                    "In src/exec/command.rs make `OutputBuffer` public and give it a "
-                    "`null_separator` flag in place of the output lock: when the flag is set it "
-                    "writes a `\\0` after the output of one result, even if that output was empty. "
-                    "`execute_commands` takes the buffer it is to use.",
-                    {"src/exec/command.rs": [0, 1, 2, 3]},
-                ),
-                Part(
-                    "exec-plumbing",
-                    "Pass the `null_separator` setting from the config down through `job` and "
-                    "`CommandSet::execute` to a new `OutputBuffer`, and drop the output lock "
-                    "parameter from both.",
-                    {"src/exec/mod.rs": [0, 1], "src/exec/job.rs": [0, 1, 2]},
-                ),
-                Part(
-                    "walk-lock",
-                    "In src/walk.rs stop creating the output lock and stop passing it to the "
-                    "job threads.",
-                    {"src/walk.rs": [0, 1]},
-                ),
-                Part(
-                    "print0-docs",
-                    "Say in the man page and the changelog that `--print0` with `--exec` prints a "
-                    "null character between the output for each found entry, with an example.",
-                    {"doc/fd.1": None, "CHANGELOG.md": None},
-                ),
-            ),
-        ),
-        Task(
             key="bat-fallback-syntax",
             title="bat: a fallback language for files it cannot identify",
             repository="sharkdp/bat",
@@ -752,6 +709,107 @@ TASKS = {
                     "disallowed operand of a comparison and handle a walrus in one, and tidy the "
                     "line that wraps an over-long condition in src/black/trans.py.",
                     {"src/black/linegen.py": [3, 4], "src/black/trans.py": None},
+                ),
+            ),
+        ),
+        Task(
+            key="git-branch-forked",
+            title="git: branch --forked",
+            repository="git/git",
+            commit="876029beca8495a44e3b6c335b7fac5208e8da86",
+            parent="13c7afec212fc97ce257d15601659314c6673d6c",
+            request="add a `--forked <branch>` filter to `git branch --list` that shows only the "
+            "branches whose upstream is the given branch. it takes a ref like `origin/main`, a "
+            "remote name like `origin` for the branch its HEAD points at, or a shell-style glob "
+            "like `'origin/*'`, can be given more than once to widen the filter, implies `--list`, "
+            "and refuses an argument that is not a valid branch or pattern. document it",
+            withheld=("t/t3200-branch.sh",),
+            install=GIT_BUILD,
+            test=f"{GIT_BUILD} >/dev/null && cd t && sh ./t3200-branch.sh",
+            check=f"{GIT_BUILD} >/dev/null",
+            existing="cd t && sh ./<a test script> -v",
+            deps=(),
+            summary=r"^(not )?ok ",
+            tally=r"^(?P<word>not ok|ok) ",
+            syntax="",
+            focus=("ref-filter.c", "builtin/branch.c"),
+            parts=(
+                Part(
+                    "filter-state",
+                    "In ref-filter.h give `struct ref_filter` a `forked` list of patterns, start "
+                    "and clear it, and declare `ref_filter_forked_add(filter, arg)`, which "
+                    "registers one `--forked` argument and returns -1 if it is not valid.",
+                    {"ref-filter.h": None, "ref-filter.c": [2]},
+                ),
+                Part(
+                    "forked-match",
+                    "In ref-filter.c write `ref_filter_forked_add` and the matching: a branch is "
+                    "kept when its upstream matches a registered ref, or a glob against the "
+                    "short upstream name, and apply it in `apply_ref_filter`.",
+                    {"ref-filter.c": [0, 1]},
+                ),
+                Part(
+                    "branch-option",
+                    "Add the repeatable `--forked <branch>` option to `git branch`, with its "
+                    "usage line, an error for an invalid argument, and make it imply `--list`.",
+                    {"builtin/branch.c": None},
+                ),
+                Part(
+                    "branch-docs",
+                    "Describe `--forked` in Documentation/git-branch.adoc, in the synopsis, the "
+                    "description of the listing form and the options.",
+                    {"Documentation/git-branch.adoc": None},
+                ),
+            ),
+        ),
+        Task(
+            key="git-add-resolved",
+            title="git: add --resolved",
+            repository="git/git",
+            commit="94cf62176ec5e416b7748d60b59bf8f6aa6dd7b3",
+            parent="341ce9229e9b5619b686ed9d169b54e33b29f594",
+            request="add `git add --resolved`, which stages only the unmerged paths (limited by "
+            "an optional pathspec) that have no conflict markers left in the working tree, so "
+            "that after fixing conflicts the finished files can be added without picking up "
+            "other modified files the way `-u` does. it must refuse to stage anything if any "
+            "path still has conflict markers, work for deleted and binary files, and not be "
+            "usable together with `-u` or `-A`. document it",
+            withheld=("t/t2207-add-resolved.sh", "t/meson.build"),
+            install=GIT_BUILD,
+            test=f"{GIT_BUILD} >/dev/null && cd t && sh ./t2207-add-resolved.sh",
+            check=f"{GIT_BUILD} >/dev/null",
+            existing="cd t && sh ./<a test script> -v",
+            deps=(),
+            summary=r"^(not )?ok ",
+            tally=r"^(?P<word>not ok|ok) ",
+            focus=("builtin/add.c", "merge-ll.c"),
+            parts=(
+                Part(
+                    "marker-check",
+                    "In merge-ll.c add a function, declared in merge-ll.h, that says whether a "
+                    "file in the working tree still has conflict marker lines.",
+                    {"merge-ll.c": None, "merge-ll.h": None},
+                ),
+                Part(
+                    "resolved-files",
+                    "In builtin/add.c add the `add_resolved` setting and `add_resolved_files`, "
+                    "which collects the unmerged paths that match the pathspec, refuses to stage "
+                    "any if one still has conflict markers, and otherwise stages them, handling "
+                    "files that were deleted.",
+                    {"builtin/add.c": [0, 1, 3]},
+                ),
+                Part(
+                    "resolved-option",
+                    "Add the `--resolved` option to `cmd_add`: refuse it with `-u` and `-A`, "
+                    "do not require a pathspec or add new files with it, and call "
+                    "`add_resolved_files` in place of the usual add.",
+                    {"builtin/add.c": [2, 4, 5, 6, 7]},
+                ),
+                Part(
+                    "resolved-docs",
+                    "Describe `--resolved` in the synopsis and the options of "
+                    "Documentation/git-add.adoc.",
+                    {"Documentation/git-add.adoc": None},
                 ),
             ),
         ),
