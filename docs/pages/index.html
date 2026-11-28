@@ -65,7 +65,7 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 .src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
 .src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .src .empty { color: var(--soft); padding: 10px; display: block; white-space: normal; font-family: inherit; }
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
 .head h3 { margin: 0; white-space: nowrap; }
 .screens { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 1px; }
 .screens button { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 4px; background: transparent; border-color: transparent; color: var(--soft); }
@@ -105,6 +105,16 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 .term { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .term .e:not(.later) { animation: none; } .term { scroll-behavior: auto; } }
+.term .agent { margin: 0 0 6px; }
+.term .agent summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.term .agent summary::-webkit-details-marker { display: none; }
+.term .agent summary svg { align-self: center; color: var(--soft); }
+.term .agent.now summary svg { color: var(--run); }
+.term .agent summary i { font-style: normal; color: var(--bad); font-size: 12px; }
+.term .agent .act { color: var(--soft); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.term .agent .bubble { background: var(--panel); border-radius: 12px; padding: 7px 12px; margin: 6px 0 6px 19px; }
+.term .agent pre { margin: 6px 0 6px 19px; padding: 6px 8px; background: var(--panel); border-radius: var(--r); white-space: pre-wrap; overflow-wrap: anywhere; }
+.term .agent p { margin: 6px 0 10px 19px; white-space: pre-wrap; }
 .term .tag { display: block; font-size: 10.5px; color: var(--soft); opacity: .8; }
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
@@ -248,16 +258,17 @@ function events(arm) {
   const quilt = arm === "quilt";
   const prev = Object.fromEntries(Object.entries(scenario.start_files || {}).map(([k, v]) => [k, v.text]));
   const seen = (s) => { for (const [k, v] of Object.entries(s.files || {})) prev[k] = v.text; };
-  const reserved = [];
+  const reserved = [], made = [];
   for (const s of steps(arm)) {
-    if (s.phase === "workspace") out.push({ t: s.start, who: s.who, kind: "cmd", text: `git worktree add wt/${s.who} -b ${s.who} && uv sync`, sub: `${s.seconds.toFixed(1)} s`, end: end(s) });
+    if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
       if (quilt) out.push({ t: end(s), kind: "quilt", text: `git quilt plan ${plan}.toml`, icon: ["hole", "edit"], flow: [`${holes.length} holes declared on ${s.who}`], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: s.who });
-      else out.push({ t: end(s), kind: "note", text: `The same placeholder functions are committed to main before the worktrees are made.` });
+      else out.push({ t: end(s), kind: "cmd", text: `git commit -m "Add ${base((scenario.focus || [""])[0])} with placeholder functions"`, sub: "the starting point, on main" });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
+      if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
       if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: `git merge ${s.who}`, sub: s.ok ? "merged" : clash, bad: !s.ok, good: s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
@@ -271,17 +282,16 @@ function events(arm) {
       seen(s);
     } else {
       if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "git quilt plan", icon: ["back", "bad"], flow: [`${s.who} sent back`, "it calls a function whose signature changed"] });
-      const again = s.phase === "replan" ? "sent back: " : s.phase === "settle" ? "asked to settle the conflict: " : "";
+      const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
-      out.push({ t: s.start + 0.01, who: s.who, kind: "user", text: again + (s.told || (first && first.told) || "") });
       const turns = s.trace || [];
       const offset = s.start + Math.max(0, s.seconds - (turns.length ? turns[turns.length - 1].end : 0)) / 2;
-      const tools = turns.flatMap((turn) => turn.tools);
-      if (tools.length) out.push({ t: s.start + 0.02, end: end(s), who: s.who, kind: "work", tools, seconds: s.seconds });
-      if (s.said) out.push({ t: end(s), who: s.who, kind: "say", text: s.said, sub: "" });
+      const tools = turns.flatMap((turn) => turn.tools).map((tool) => ({ at: offset + tool.start, text: `${VERB[tool.name] || tool.name} ${tool.name === "Bash" ? tool.detail.replace(CD, "") : base(tool.detail)}` }));
+      out.push({ t: s.start + 0.01, end: end(s), who: s.who, kind: "agent", lead, told: s.told || (first && first.told) || "", tools, said: s.said || "", seconds: s.seconds });
       seen(s);
     }
   }
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add wt/AGENT -b AGENT && uv sync", sub: `once for each of ${made.length} agents · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s` });
   if (reserved.length) out.push({ t: Math.max(...reserved.map(end)), kind: "quilt", text: "git quilt lock --for", pairs: reserved.map((s) => [holes.find((h) => s.who.endsWith(h)) || "a hole", s.who]) });
   return out.sort((x, y) => x.t - y.t);
 }
@@ -311,14 +321,15 @@ function turn(e) {
   const put = (...kids) => row.append(...kids.filter(Boolean));
   const tag = () => $("span", { class: "tag" }, e.who);
   const plain = (text) => String(text).replace(/\*\*|`/g, "");
-  if (e.kind === "user") put($("span", { class: "who" }, `to ${e.who}`), $("div", { class: "bubble", "data-who": e.who }, $("span", { class: "clip", title: e.text }, plain(e.text))));
-  else if (e.kind === "work") {
-    const count = {};
-    const name = (tool) => VERB[tool.name] || tool.name;
-    for (const tool of e.tools) count[name(tool)] = (count[name(tool)] || 0) + 1;
-    const said = Object.entries(count).map(([verb, n]) => `${verb.toLowerCase()} ${n}`).join(", ");
-    const each = e.tools.map((tool) => `${name(tool)} ${tool.name === "Bash" ? tool.detail.replace(CD, "") : base(tool.detail)}`);
-    return $("details", { class: "e tool later" }, $("summary", {}, $("span", { class: "busy" }, `${e.who} is working…`), $("span", { class: "done" }, `${e.who}: ${said} · ${e.seconds.toFixed(0)} s`)), $("pre", {}, each.join("\n")));
+  if (e.kind === "agent") {
+    const act = $("span", { class: "act" });
+    const fold = $("details", { class: "e agent later" },
+      $("summary", {}, icon("agent"), $("b", {}, e.who), e.lead ? $("i", {}, e.lead) : null, act),
+      $("div", { class: "bubble" }, plain(e.told)),
+      e.tools.length ? $("pre", {}, e.tools.map((tool) => tool.text).join("\n")) : null,
+      e.said ? $("p", {}, plain(e.said)) : null);
+    fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act;
+    return fold;
   } else if (e.kind === "cmd") {
     put($("span", { class: "mono" }, `$ ${e.text}`), e.sub ? $("span", { class: "sub mono" + (e.bad ? " bad" : e.good ? " good" : "") }, e.sub) : null);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
@@ -328,7 +339,7 @@ function turn(e) {
     if (e.flow) line(e.icon, e.flow[0], e.flow[1]);
     for (const [hole, who] of e.pairs || []) line(["hole", "edit"], `${hole}() reserved for ${who}`);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
-  } else put(tag(), $("span", { class: "clip", title: e.text }, plain(e.text)), e.sub ? $("span", { class: "sub" }, e.sub) : null);
+  }
   if (e.hunk) { row.classList.add("folds"); row.onclick = () => row.classList.toggle("open"); row.title = "Show or hide the file"; }
   return row;
 }
@@ -393,26 +404,13 @@ function build() {
       : [`git ${v.git || ""}`.trim(), "git worktree add, uv sync, git merge"];
     const asks = scenario.agents;
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
-    const prompts = $("a", { href: "#" }, `the ${asks.length} prompts`);
-    prompts.onclick = (e) => {
-      e.preventDefault();
-      const first = Math.min(...steps(arm).filter((x) => x.phase === "fill").map((x) => x.start));
-      only[arm] = ""; t = first + 0.05; setPlaying(false); build(); draw();
-      const row = [...document.querySelectorAll(`#${arm}-term .user:not(.later)`)].pop();
-      if (row) document.getElementById(`${arm}-term`).scrollTop = row.offsetTop - 8;
-    };
     const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name) => {
       const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${name}` : "Show everything" }, icon(name ? "agent" : "branch"), name || "main");
-      b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
+      b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); draw(); };
       return b;
     }));
     const head = $("div", { class: "head" }, $("h3", {}, title), screens);
-    const start = $("div", { class: "cond" },
-      $("span", {}, tool[0]),
-      $("span", {}, `${asks.length} × ${agent.replace(/ \([^)]*\)/, "")}`),
-      v.harness && v.harness !== "none" ? $("span", {}, `harness ${v.harness}`) : null,
-      $("span", {}, prompts));
-    arms.append($("section", { class: "card", id: arm, "aria-label": title }, head, start, term, $("div", { class: "status", id: `${arm}-out` })));
+    arms.append($("section", { class: "card", id: arm, "aria-label": title }, head, term, $("div", { class: "status", id: `${arm}-out` })));
 
     // the files
     const files = scenario.focus || [];
@@ -514,10 +512,13 @@ function draw() {
       row.classList.toggle("later", !!hidden);
       row.classList.toggle("now", !hidden && t < +row.dataset.end);
       if (!hidden) lastShown = row;
-      if (!hidden && row.classList.contains("say")) {
-        const clip = row.querySelector(".clip"), full = clip.title, part = (t - +row.dataset.t) / (0.5 * speed);
-        if (part < 1 && playing) { clip.textContent = full.slice(0, Math.ceil(full.length * part)); row.dataset.typing = "1"; }
-        else if (row.dataset.typing) { clip.textContent = full; delete row.dataset.typing; }
+      if (!hidden && row.act) {
+        const busy = t < +row.dataset.end;
+        const step = busy ? [...row.steps].reverse().find((x) => x.at <= t) : null;
+        const typed = (t - +row.dataset.end) / (0.5 * speed);
+        const text = busy ? (step ? step.text : "reading the prompt") : (typed < 1 && playing ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
+        if (row.act.textContent !== text) row.act.textContent = text;
+        row.act.classList.toggle("mono", busy && !!step);
       }
     });
     if (playing && lastShown) term.scrollTop = term.scrollHeight;
@@ -565,9 +566,10 @@ function choose(name, key, at) {
     const at = $("div", { class: "at" }, icon, $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, `${sc.agents.length} agents`));
     return $("div", { class: "sc" }, at, b);
   }));
-  document.getElementById("note").textContent = set === "live"
-    ? "Real agents: each was given only the prompt shown above, and nothing about how the repository is shared. Where a merge conflicted or was refused, an agent was asked to settle it, and that work is counted. One run per scenario, so figures vary between runs."
-    : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.";
+  const v = data.versions || {};
+  document.getElementById("note").textContent = `${data.repository} at ${data.commit} · quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")}. ` + (set === "live"
+    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. Where a merge conflicted or was refused, an agent was asked to settle it, and that work is counted. One run per scenario, so figures vary between runs."
+    : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.");
   pick(key || (scenario && scenario.key) || "fills", at);
   summary();
 }
