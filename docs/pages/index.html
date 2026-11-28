@@ -31,7 +31,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .sc:has(button[aria-pressed="true"]) { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
 .sc button { all: unset; cursor: pointer; padding: 2px 12px 10px; display: flex; flex-direction: column; flex: 1; }
 .sc button:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; border-radius: var(--r); }
-.sc .what { display: block; font-size: 13px; flex: 1; }
+.sc .what { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.sc ol { margin: 0; padding-left: 18px; font-size: 12px; color: var(--soft); flex: 1; }
+.sc ol li::marker { color: var(--soft); font-variant-numeric: tabular-nums; }
 .sc .at { display: flex; align-items: center; gap: 6px; padding: 9px 12px 4px; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .sc .at a { color: var(--text); font-weight: 600; text-decoration: none; }
 .sc .at a:hover { text-decoration: underline; }
@@ -230,11 +232,19 @@ tr.on td { background: var(--panel); }
 </main>
 <script>
 const ARMS = [["quilt", "quilt"], ["worktree", "git worktree"]];
+// What each scenario is, in one line, and exactly what each agent was asked, by branch.
 const CARD = {
-  disjoint: "“Add a small helper to each of these four modules.”",
-  fills: "“Add a helpers module with slugify, initials, clamp and chunks, and note each in the changelog.”",
-  collision: "“Sort out what clamp does when low is above high, and tidy slugify and chunks while you’re there.”",
-  signature: "“Make clamp’s bounds keyword-only. And add tests for clamp.”",
+  disjoint: "Four files, one agent on each",
+  fills: "One new file, four functions, one agent on each",
+  collision: "Two agents change the same function",
+  signature: "One agent changes clamp()’s signature while another tests it",
+};
+const TASK = {
+  "add-1": "Add _demo_1() to helpers.py", "add-2": "Add _demo_2() to config.py", "add-3": "Add _demo_3() to signals.py", "add-4": "Add _demo_4() to logging.py",
+  "fill-slugify": "Write slugify(text)", "fill-initials": "Write initials(name)", "fill-clamp": "Write clamp(value, low, high)", "fill-chunks": "Write chunks(items, size)",
+  "clamp-swap": "clamp(): swap low and high if reversed", "clamp-raise": "clamp(): raise ValueError if reversed",
+  "clamp-kwonly": "clamp(): make low and high keyword-only", "clamp-test": "Add tests for clamp()",
+  "slug-strip": "slugify(): strip the text first", "chunk-guard": "chunks(): return [] for an empty list",
 };
 const OCTOCAT = "M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z";
 const TOOL = { Read: "read", Grep: "read", Glob: "read", Edit: "edit", Write: "edit", NotebookEdit: "edit" };
@@ -264,12 +274,7 @@ function called(who) {
   return n >= 0 ? `Agent ${n + 1}` : who === scenario.plan ? "the plan" : who;
 }
 function asked(who) {
-  const agent = scenario.agents.find((a) => a.branch === who);
-  if (!agent) return "";
-  const hole = (scenario.holes || []).find((h) => who.endsWith(h));
-  if (hole) return `write ${hole}()`;
-  const first = agent.told.replace(/^In \S+,\s*/, "").replace(/`/g, "").split(/\. |, so | so that /)[0];
-  return first.charAt(0).toLowerCase() + first.slice(1);
+  return TASK[who] || "";
 }
 
 // The lines a step changed in the first file it touched, for the little viewer in the transcript.
@@ -674,7 +679,7 @@ function choose(name, key, at) {
   data = sets[set];
   document.getElementById("tabs").replaceChildren(...data.scenarios.map((sc) => {
     const what = CARD[sc.key] || sc.title;
-    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what));
+    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what), $("ol", {}, ...sc.agents.map((a) => $("li", {}, TASK[a.branch] || a.branch))));
     b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
     const file = (sc.focus || [])[0] || "";
     const at = $("div", { class: "at" }, octocat(), $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, `${sc.agents.length} agents`));
