@@ -16,7 +16,7 @@
 
 ## What it does
 
-Each agent works in a view, a private layer over the one repository, and quilt splits a change into stubs (functions with a signature and no body yet), one task for each agent. In the logged run, four Claude Code agents each filled one function in [flask](https://github.com/pallets/flask): quilt merged all four with 0 conflicts in 23.5 s, and `git worktree` had 3 conflicts in `CHANGES.rst` and took 55.3 s. A branch that only fills a body merges at once, and a branch that changes a signature has the checks run first.
+Each agent works in a view, a copy-on-write layer over the one repository, and quilt splits a change into stubs (functions with a signature and no body yet), one task for each agent. In the logged run, four Claude Code agents each filled one function in [flask](https://github.com/pallets/flask): quilt merged all four with 0 conflicts in 23.5 s, and `git worktree` had 3 conflicts in `CHANGES.rst` and took 55.3 s. A branch that only fills a body merges at once, and a branch that changes a signature has the checks run first.
 
 ## Install
 
@@ -42,7 +42,7 @@ It needs nothing installed or configured beforehand.
 
 ## One repository, and a thin layer for each agent
 
-> **A view holds only what its agent changed.**
+> **A view is copy-on-write: it shares every file until its agent changes one.**
 > The four views in the run took 1 MB of disk. Four worktrees took 264 MB, each with its own `.venv/`.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer holding one function and one changelog line. git worktree gives each agent a full copy of the repository, including a 66 MB .venv directory." src="docs/img/topology-light.svg" width="100%"></picture>
@@ -77,10 +77,10 @@ It needs nothing installed or configured beforehand.
 
 ## Results
 
-| Tool | Resolved | Interference | Slowdown | Cost | Score |
-|---|---|---|---|---|---|
-| quilt | 4/4 | 0.19 | 1.75× | $0.35 | 65 |
-| git worktree | 3/4 | 0.75 | 2.73× | $0.41 | 33 |
+| Tool | Resolved | Interference | Slowdown | Disk | Cost | Score |
+|---|---|---|---|---|---|---|
+| quilt | 4/4 | 0.19 | 1.75× | 1 MB | $0.35 | 65 |
+| git worktree | 3/4 | 0.75 | 2.73× | 256 MB | $0.41 | 33 |
 
 [pallets/flask](https://github.com/pallets/flask) at `49943b5a`, four tasks, one run each, Claude Code 2.1.332 with Sonnet 5.5, 28 November 2026. [How it was measured](https://drksci.github.io/quilt/benchmarks).
 

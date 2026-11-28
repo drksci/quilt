@@ -85,17 +85,18 @@ For each task four things are measured:
 - **Resolved**: 1 if the tests pass on the main line at the end, otherwise 0.
 - **Interference**: how often agents got in each other's way. Merges that conflicted or were refused, plus pieces of work an agent had to redo, per agent.
 - **Slowdown**: wall-clock time over the ideal, where the ideal is the time the slowest agent took for its own task. It is what the run would take if working side by side cost nothing.
+- **Disk**: what the agents' workspaces add on disk. A worktree is a full copy of the files with its own install of the dependencies. A quilt view is a copy-on-write layer: it shares every file with the main checkout until the agent changes one.
 - **Cost**: what the agents cost in US dollars.
 
 The score is success weighted by time, modelled on "success weighted by path length" (SPL; Anderson et al., 2018, *On Evaluation of Embodied Navigation Agents*). For each task it is resolved × ideal time ÷ actual time; the score is the mean over the tasks, out of 100. A tool scores 100 only if every task ends with passing tests in the time the agents' own work takes. A task that ends with failing tests scores nothing, however fast it was.
 
 `scripts/bench` ends by running `scripts/bench_table.py`, which computes all of this from the logged runs and writes `docs/pages/leaderboard.json` for the replay page.
 
-| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |
-|---|---|---|---|---|---|---|---|---|
-| quilt | Claude Code | Sonnet 5.5 | default | 4/4 | 0.19 | 1.75× | $0.35 | 65 |
-| git worktree | Claude Code | Sonnet 5.5 | default | 3/4 | 0.75 | 2.73× | $0.41 | 33 |
-| quilt | script | none | default | 4/4 | 0.31 | 3.52× | n/a | 38 |
-| git worktree | script | none | default | 3/4 | 0.75 | 1.53× | n/a | 49 |
+| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |
+|---|---|---|---|---|---|---|---|---|---|
+| quilt | Claude Code | Sonnet 5.5 | default | 4/4 | 0.19 | 1.75× | 1 MB | $0.35 | 65 |
+| git worktree | Claude Code | Sonnet 5.5 | default | 3/4 | 0.75 | 2.73× | 256 MB | $0.41 | 33 |
+| quilt | script | none | default | 4/4 | 0.31 | 3.52× | 1 MB | n/a | 38 |
+| git worktree | script | none | default | 3/4 | 0.75 | 1.53× | 268 MB | n/a | 49 |
 
 Each task was run once, which is too few to put an interval on any figure. In the rows with a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost: quilt runs the repository's tests before a merge that changes a signature, and that dominates.

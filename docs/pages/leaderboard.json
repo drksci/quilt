@@ -49,6 +49,7 @@
    "resolved": 4,
    "interference": 0.1875,
    "slowdown": 1.745793826265728,
+   "disk": 1.0,
    "dollars": 0.34695,
    "score": 64.83133312601451,
    "each": {
@@ -56,6 +57,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 1.12,
+     "disk": 1.0,
      "dollars": 0.25,
      "score": 89.17
     },
@@ -63,6 +65,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 1.18,
+     "disk": 1.0,
      "dollars": 0.37,
      "score": 84.66
     },
@@ -70,6 +73,7 @@
      "resolved": 1,
      "interference": 0.5,
      "slowdown": 2.39,
+     "disk": 1.0,
      "dollars": 0.4,
      "score": 41.87
     },
@@ -77,6 +81,7 @@
      "resolved": 1,
      "interference": 0.25,
      "slowdown": 2.29,
+     "disk": 1.0,
      "dollars": 0.36,
      "score": 43.62
     }
@@ -94,6 +99,7 @@
    "resolved": 3,
    "interference": 0.75,
    "slowdown": 2.7284849693814857,
+   "disk": 256.5,
    "dollars": 0.4122,
    "score": 32.68187733007657,
    "each": {
@@ -101,6 +107,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 1.19,
+     "disk": 243.0,
      "dollars": 0.23,
      "score": 84.36
     },
@@ -108,6 +115,7 @@
      "resolved": 1,
      "interference": 1.5,
      "slowdown": 4.1,
+     "disk": 264.0,
      "dollars": 0.53,
      "score": 24.39
     },
@@ -115,6 +123,7 @@
      "resolved": 1,
      "interference": 1.5,
      "slowdown": 4.55,
+     "disk": 262.0,
      "dollars": 0.6,
      "score": 21.98
     },
@@ -122,6 +131,7 @@
      "resolved": 0,
      "interference": 0.0,
      "slowdown": 1.08,
+     "disk": 257.0,
      "dollars": 0.29,
      "score": 0
     }
@@ -139,6 +149,7 @@
    "resolved": 4,
    "interference": 0.3125,
    "slowdown": 3.516382053636746,
+   "disk": 1.0,
    "dollars": null,
    "score": 37.687229412273595,
    "each": {
@@ -146,6 +157,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 1.55,
+     "disk": 1.0,
      "dollars": 0.0,
      "score": 64.37
     },
@@ -153,6 +165,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 2.86,
+     "disk": 1.0,
      "dollars": 0.0,
      "score": 34.95
     },
@@ -160,6 +173,7 @@
      "resolved": 1,
      "interference": 0.5,
      "slowdown": 2.7,
+     "disk": 1.0,
      "dollars": 0.0,
      "score": 37.04
     },
@@ -167,6 +181,7 @@
      "resolved": 1,
      "interference": 0.75,
      "slowdown": 6.95,
+     "disk": 1.0,
      "dollars": 0.0,
      "score": 14.39
     }
@@ -184,6 +199,7 @@
    "resolved": 3,
    "interference": 0.75,
    "slowdown": 1.5276040966024036,
+   "disk": 267.75,
    "dollars": null,
    "score": 49.040704631960665,
    "each": {
@@ -191,6 +207,7 @@
      "resolved": 1,
      "interference": 0.0,
      "slowdown": 1.38,
+     "disk": 267.0,
      "dollars": 0.0,
      "score": 72.35
     },
@@ -198,6 +215,7 @@
      "resolved": 1,
      "interference": 1.5,
      "slowdown": 1.66,
+     "disk": 270.0,
      "dollars": 0.0,
      "score": 60.25
     },
@@ -205,6 +223,7 @@
      "resolved": 1,
      "interference": 1.5,
      "slowdown": 1.57,
+     "disk": 267.0,
      "dollars": 0.0,
      "score": 63.55
     },
@@ -212,6 +231,7 @@
      "resolved": 0,
      "interference": 0.0,
      "slowdown": 1.5,
+     "disk": 267.0,
      "dollars": 0.0,
      "score": 0
     }

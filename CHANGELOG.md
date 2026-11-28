@@ -77,3 +77,4 @@
 - The words on the replay page are the ones GitHub shows on a pull request: assign, merge, out of date, update, checks, conflicts. The coined words (split, claim, land, stale) are gone, and the only command alias is `git quilt assign` for `lock`.
 - The benchmark's prompts, and the instructions for agents in `docs/llms.txt`, ask for a report of one or two short lines. The recorded run predates this, so its replies are longer and the page cuts them to a line.
 - The rows of the agent-time strip step from deepest at the whole to lightest at the finest detail.
+- The benchmark reports disk: what the agents' workspaces add, as a mean per task (about 1 MB for quilt's copy-on-write views against about 257 MB for four worktrees on flask).
