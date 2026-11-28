@@ -726,12 +726,20 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             lines.append(f"holes = {json.dumps(agent['holes'])}")
     plan.write_text("\n".join(lines) + "\n")
     log = scratch / f"{scenario['key']}.jsonl"
-    subprocess.run(
-        [QUILT, "-C", repo, "plan", str(plan), "--log", str(log)], capture_output=True, check=False
-    )
+    # A merge removes the branch's view, so the disk is read while the plan runs and the most seen
+    # is kept. The worktrees are read once, when all four are there.
+    disk = 0
+    with subprocess.Popen(
+        [QUILT, "-C", repo, "plan", str(plan), "--log", str(log)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    ) as running:
+        while running.poll() is None:
+            disk = max(disk, megabytes(f"{repo}/.git/quilt"))
+            time.sleep(0.2)
     arm.absorb(str(log))
     arm.zero = time.perf_counter() - (arm.steps[-1]["start"] + arm.steps[-1]["seconds"])
-    disk = megabytes(f"{repo}/.git/quilt")
+    disk = max(disk, megabytes(f"{repo}/.git/quilt"))
     for step in [s for s in arm.steps if s["phase"] == "merge" and not s["ok"]]:
         if LIVE:  # the agent is handed quilt's own refusal, and nothing else
             tag = f"{scenario['key']}-quilt-settle-{step['who']}"

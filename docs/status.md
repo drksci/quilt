@@ -152,6 +152,10 @@ The tools that install dependencies mostly replace files, and the tools that kee
 
 Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures. Two things were seen and not acted on: on Go, a local variable declaration is listed as a unit of its own, and a branch that changed only documentation had the check run because the main line's signatures had changed since it began.
 
+### A view's size, two ways of reading it
+
+The view table above reads the filesystem's used space before and after, which gives about 6.4 MB for an overlay view on flask. `du` on the same kind of view, after flask's 494 tests ran in it, gives 76 KB: one `.pytest_cache` and the view's records. The benchmark reports `du`, rounded up to 1 MB, for both tools. What the other 6 MB is has not been traced.
+
 ## Limits
 
 What is not built, what has not been verified, and where the survey is unreliable.

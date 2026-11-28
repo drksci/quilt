@@ -21,7 +21,7 @@ quilt aims to remove those costs on any existing repository, in any language, an
 
 An agent works on an ordinary Git branch, in a view: the repository as it stands, at its own branch, with the installed dependencies already there. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
 
-On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make and adds about 6 MB. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
 
 ### A patch: a marked, working stand-in
 
@@ -132,7 +132,7 @@ A worktree per agent gives each agent a full checkout. quilt gives each a view o
 
 | | A worktree per agent | quilt |
 |---|---|---|
-| Dependencies and build output | installed again in each | shared; the overlay view is made in about 0.04 s and adds about 6 MB on flask |
+| Dependencies and build output | installed again in each | shared; the overlay view is made in about 0.04 s and holds under 1 MB on flask |
 | Set-up for four workspaces on ripgrep | 33.2 s and 1,616 MB | 0.3 s and 1 MB |
 | Conflicts in a shared changelog | found at merge, settled by an agent | list files merge as the union of both sides |
 | A signature changed under another agent's code | merges cleanly, and the main line was left failing | the check command runs, and the other agent is told |
