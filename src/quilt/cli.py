@@ -6,62 +6,66 @@ import argparse
 import json
 import os
 import sys
+from dataclasses import asdict
 
-from . import __version__, mcp, task, view
+from . import __version__, locks, mcp, task, view
+from . import merge as merges
 from . import status as statuses
 from .git import GitError
-from .survey import KINDS, Report, survey
+from .survey import KINDS, SHAPES, Report, survey
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="git quilt", description=__doc__)
     parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("-C", dest="repo", default=".", help="repository to read (default: here)")
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("-C", dest="repo", default=".", help="repository to use (default: here)")
+    commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
-    s = commands.add_parser(
-        "survey", help="measure collisions by file, by unit and by kind of shared surface"
+    def command(name: str, text: str, *arguments: str, json_too: bool = False):
+        made = commands.add_parser(name, help=text, description=text)
+        for argument in arguments:
+            made.add_argument(argument)
+        if json_too:
+            made.add_argument("--json", action="store_true", help="print it as JSON")
+        return made
+
+    command("status", "show branches in flight, locks, and where branches overlap", json_too=True)
+    x = command("switch", "open a shell on a branch, made if new; no checkout is switched", "task")
+    x.add_argument(
+        "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
     )
-    s.add_argument("rev", nargs="?", default="HEAD", help="where to read history from")
-    s.add_argument("-n", "--commits", type=int, default=200, help="commits to read (default 200)")
-    s.add_argument(
-        "-w",
-        "--window",
-        type=int,
-        default=8,
-        help="commits treated as in flight together (default 8)",
-    )
-    s.add_argument("--json", action="store_true", help="print the raw counts as JSON")
-
-    w = commands.add_parser("write", help="prototype: commit a file's content to a task's ref")
-    w.add_argument("task")
-    w.add_argument("path", help="path from the repository root; content is read from stdin")
-    w.add_argument("--remove", action="store_true", help="remove the file and read nothing")
-
-    r = commands.add_parser("read", help="prototype: print a file as a task sees it")
-    r.add_argument("task")
-    r.add_argument("path")
-
-    x = commands.add_parser(
-        "run", help="prototype: run a command, or with none a shell, in a view of a task"
-    )
-    x.add_argument("task")
+    x = command("run", "run a command on a branch: git quilt run BRANCH -- COMMAND", "task")
     x.add_argument(
         "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
     )
     x.add_argument("--timing", action="store_true", help="report how long the view took to make")
+    x.add_argument("--merge", action="store_true", help="merge the branch if the command succeeds")
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
-
-    d = commands.add_parser("drop-view", help="prototype: delete a task's view; the ref stays")
-    d.add_argument("task")
-
-    t = commands.add_parser("status", help="show tasks in flight and where they overlap")
-    t.add_argument("--json", action="store_true", help="print it as JSON")
-    i = commands.add_parser(
-        "init", help="report what quilt found in this repository; writes nothing"
+    command("clean", "delete a branch's view on disk; the branch stays", "task")
+    x = command("lock", "lock units, files or directories so that no other task may change them")
+    x.add_argument("surface", nargs="+", help="a path, or a unit as PATH::NAME; all or none")
+    x.add_argument("--task", help="hold it for a task, not for yourself; it need not exist yet")
+    command("locks", "list the locks", json_too=True)
+    x = command("unlock", "release a lock, or with --task all of a task's")
+    x.add_argument("surface", nargs="?")
+    x.add_argument("--task", help="release every lock this task holds")
+    x = command("merge", "merge a branch into the main line, after checking the result", "task")
+    x.add_argument(
+        "--check",
+        metavar="COMMAND",
+        help="run this check whatever changed (default: the one found, if a signature changed)",
     )
-    i.add_argument("--json", action="store_true", help="print it as JSON")
-    commands.add_parser("mcp", help="serve quilt as tools for an agent, over MCP on stdio")
+    x.add_argument("--no-check", action="store_true", help="merge without running a check")
+    command("init", "report what quilt found in this repository; writes nothing", json_too=True)
+    command("brief", "print a briefing for an agent about quilt in this repository")
+    command("mcp", "serve quilt as tools for an agent, over MCP on stdio")
+    s = command("survey", "measure how history collides by file, by unit and by kind of surface")
+    s.add_argument("rev", nargs="?", default="HEAD", help="where to read history from")
+    s.add_argument("-n", "--commits", type=int, default=200, help="commits to read (default 200)")
+    s.add_argument(
+        "-w", "--window", type=int, default=8, help="commits treated as in flight together"
+    )
+    s.add_argument("--json", action="store_true", help="print the raw counts as JSON")
 
     args = parser.parse_args(argv)
     try:
@@ -72,43 +76,71 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
-    if args.command == "write":
-        data = None if args.remove else sys.stdin.buffer.read()
-        print(task.write(args.repo, args.task, args.path, data))
-        return 0
-    if args.command == "read":
-        sys.stdout.buffer.write(task.read(args.repo, args.task, args.path))
-        return 0
-    if args.command == "status":
-        found = statuses.status(args.repo)
+    repo, name = args.repo, args.command
+    if name == "status":
+        found = statuses.status(repo)
         print(json.dumps(found.as_dict(), indent=2) if args.json else statuses.render(found))
-        return 0
-    if args.command == "init":
-        look = statuses.first_look(args.repo)
-        print(json.dumps(look, indent=2) if args.json else statuses.render_first_look(look))
-        return 0
-    if args.command == "mcp":
-        return mcp.serve(args.repo)
-    if args.command == "drop-view":
-        view.remove(args.repo, args.task)
-        return 0
-    if args.command == "run":
-        # With no command it is a subshell: the task's view until the shell exits.
-        argv = args.argv or [os.environ.get("SHELL", "sh")]
+    elif name == "switch":
+        code = view.run(repo, args.task, [os.environ.get("SHELL", "sh")], args.tier)
+        _warn(repo, args.task)
+        return code
+    elif name == "merge":
+        print(merges.merge(repo, args.task, args.check, not args.no_check))
+    elif name == "run":
+        if not args.argv:
+            raise GitError(
+                "no command given. Put it after `--`, as in `git quilt run BRANCH -- make test`, "
+                "or open a shell with `git quilt switch BRANCH`."
+            )
         if args.timing:
-            made = view.materialise(args.repo, args.task, args.tier)
+            made = view.materialise(repo, args.task, args.tier)
             took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"
             print(f"git quilt: {made.tier} view {took}", file=sys.stderr)
-        return view.run(args.repo, args.task, argv, args.tier)
-    report = survey(args.repo, args.rev, args.commits, args.window)
-    if report.commits < 2:
-        print(
-            "git quilt: fewer than two commits to compare. Make some history first, or raise -n.",
-            file=sys.stderr,
-        )
-        return 1
-    print(json.dumps(report.as_dict(), indent=2) if args.json else render(report))
+        code = view.run(repo, args.task, args.argv, args.tier)
+        if args.merge and code == 0:
+            print(merges.merge(repo, args.task), file=sys.stderr)
+        else:
+            _warn(repo, args.task)
+        return code
+    elif name == "clean":
+        view.remove(repo, args.task)
+    elif name == "lock":
+        holder, by = (args.task, locks.TASK) if args.task else (locks.person(repo), locks.PERSON)
+        if args.task:
+            task.ref(args.task)
+        locks.take(repo, holder, [surface.rstrip("/") for surface in args.surface], by)
+        print("\n".join(f"Locked {surface} for {holder}." for surface in args.surface))
+    elif name == "locks":
+        found = [lock for lock, _ in locks.held(repo).values()]
+        if args.json:
+            print(json.dumps([asdict(lock) for lock in found], indent=2))
+        else:
+            print(statuses.render_locks(found) or "no locks")
+    elif name == "unlock":
+        if not args.surface and not args.task:
+            raise GitError("name what to unlock: `git quilt unlock SURFACE` or `--task TASK`.")
+        dropped = locks.release(repo, args.task, args.surface and args.surface.rstrip("/"))
+        if not dropped:
+            raise GitError("nothing matching is locked. List the locks with `git quilt locks`.")
+        print("\n".join(f"Unlocked {lock.surface}, held by {lock.holder}." for lock in dropped))
+    elif name == "init":
+        look = statuses.first_look(repo)
+        print(json.dumps(look, indent=2) if args.json else statuses.render_first_look(look))
+    elif name == "brief":
+        print(statuses.brief(statuses.first_look(repo)))
+    elif name == "mcp":
+        return mcp.serve(repo)
+    else:
+        report = survey(repo, args.rev, args.commits, args.window)
+        if report.commits < 2:
+            raise GitError("fewer than two commits to compare. Make some history, or raise -n.")
+        print(json.dumps(report.as_dict(), indent=2) if args.json else render(report))
     return 0
+
+
+def _warn(repo: str, name: str) -> None:
+    for concern in statuses.concerns(repo, name):
+        print(f"git quilt: {concern}", file=sys.stderr)
 
 
 def render(r: Report) -> str:
@@ -127,7 +159,7 @@ def render(r: Report) -> str:
         f"  commits blocked         {pct(r.blocked_by_file, r.commits)}    "
         f"{pct(r.blocked_by_unit, r.commits)}    {pct(r.blocked_by_rule, r.commits)}",
         "",
-        f"  file collisions removed by unit claims   {removed(r.unit_pairs, r.file_pairs)}",
+        f"  file collisions removed by unit locks   {removed(r.unit_pairs, r.file_pairs)}",
         f"  file collisions removed by kind rules    {removed(r.rule_pairs, r.file_pairs)}",
         f"  commits that change an existing edge     {pct(r.edge_change_commits, r.commits)}",
         f"  changed files split into units           {pct(r.files_resolved, r.files_changed)}",
@@ -142,10 +174,17 @@ def render(r: Report) -> str:
     lines += [
         "",
         f"  among the {r.code_file_pairs} pairs that share a file split into units",
-        f"    removed by unit claims                 "
+        f"    removed by unit locks                 "
         f"{removed(r.code_file_unit_pairs, r.code_file_pairs)}",
         f"    removed by kind rules                  "
         f"{removed(r.code_file_rule_pairs, r.code_file_pairs)}",
+    ]
+    lines += ["", "  shape of commits"]
+    lines += [f"    {shape:<36}   {pct(r.shapes[shape], r.commits)}" for shape in SHAPES]
+    lines += [
+        "",
+        f"  pairs where the later commit uses a unit the earlier one added   {r.uses_pairs}",
+        f"    of which no rule sees a collision                              {r.unseen_uses_pairs}",
     ]
     if r.contested:
         lines += ["", "  most contested surfaces (pairs)"]

@@ -13,10 +13,12 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from . import locks, view
 from . import task as tasks
-from . import view
-from .git import Blobs, Commit, GitError, changes, git
+from .git import Blobs, Commit, GitError, changes, git, raw
+from .locks import PERSON, Lock
 from .survey import DERIVED, LIST, Report, Touched, _collides, _touched
+from .units import units
 
 
 @dataclass
@@ -29,6 +31,7 @@ class TaskState:
     view: str | None
     files: list[str] = field(default_factory=list)
     surfaces: dict[str, str] = field(default_factory=dict)  # surface to kind
+    edges: list[str] = field(default_factory=list)  # units whose signature it changes or removes
 
 
 @dataclass
@@ -45,20 +48,34 @@ class Status:
     branch: str
     tasks: list[TaskState] = field(default_factory=list)
     overlaps: list[Overlap] = field(default_factory=list)
+    locks: list[Lock] = field(default_factory=list)
+    # A unit reserved for a branch is a hole: not declared yet, open, or being filled.
+    holes: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
         return asdict(self)
 
 
-def status(repo: str) -> Status:
-    head = tasks.base(repo)
+def _branch(repo: str) -> str:
+    """The branch the main checkout is on: the main line."""
     try:
-        branch = git(repo, "symbolic-ref", "--short", "-q", "HEAD").strip()
+        main = str(view.main_checkout(repo))
+        return git(main, "symbolic-ref", "--short", "-q", "HEAD").strip()
     except GitError:
-        branch = "detached"
-    out = Status(head, branch)
+        return "detached"
+
+
+def status(repo: str) -> Status:
+    head = git(str(view.main_checkout(repo)), "rev-parse", "HEAD").strip()
+    out = Status(head, _branch(repo))
+    # Work in flight is every local branch with commits the main line does not have.
     listed = git(
-        repo, "for-each-ref", "--format=%(refname) %(objectname) %(committerdate:unix)", tasks.REFS
+        repo,
+        "for-each-ref",
+        "--no-merged",
+        head,
+        "--format=%(refname) %(objectname) %(committerdate:unix)",
+        tasks.REFS,
     )
     touched: dict[str, Touched] = {}
     blobs, cache = Blobs(repo), {}
@@ -79,11 +96,23 @@ def status(repo: str) -> Status:
                     view.tier_of(repo, name),
                     sorted(c.path for c in changed),
                     dict(sorted(touched[name].units.items())),
+                    sorted(touched[name].edge_changed),
                 )
             )
     finally:
         blobs.close()
 
+    out.locks = sorted((lock for lock, _ in locks.held(repo).values()), key=lambda k: k.surface)
+    for lock in out.locks:
+        if lock.by != PERSON:
+            mine = next((t for t in out.tasks if t.name == lock.holder), None)
+            out.holes[lock.surface] = (
+                "being filled"
+                if mine and lock.surface in mine.surfaces
+                else "open"
+                if _exists(repo, head, lock.surface)
+                else "not declared yet"
+            )
     holders: dict[str, list[str]] = {}
     for name, t in touched.items():
         for surface in t.units:
@@ -100,10 +129,41 @@ def status(repo: str) -> Status:
     return out
 
 
+def concerns(repo: str, task: str) -> list[str]:
+    """What stands between a task and a clean merge, each with what to do about it."""
+    found = status(repo)
+    mine = next((t for t in found.tasks if t.name == task), None)
+    if mine is None:
+        return []
+    out = []
+    for lock in found.locks:
+        hit = sorted(s for s in mine.surfaces if lock.covers(s) and lock.holder != task)
+        if hit:
+            where = ", ".join(s.removesuffix("::<top>") for s in hit[:3])
+            held = (
+                f"locked by {lock.holder}"
+                if lock.by == PERSON
+                else f"reserved for task '{lock.holder}'"
+            )
+            out.append(
+                f"{where} is {held}, so this task cannot merge with that change. "
+                f"Undo it, or ask for `git quilt unlock {lock.surface}`."
+            )
+    for o in found.overlaps:
+        if o.collides and task in o.tasks:
+            others = ", ".join(f"'{n}'" for n in o.tasks if n != task)
+            out.append(
+                f"{o.surface} is also changed by task {others}. The first to merge wins, and "
+                "the other brings itself up to date with `git merge` inside its task."
+            )
+    return out
+
+
 def render(s: Status) -> str:
     lines = [f"{s.branch}  {s.head[:8]}"]
     if not s.tasks:
-        return lines[0] + "\n  no tasks. Start one with `git quilt write TASK PATH`."
+        lines.append("  no branches in flight. Start one with `git quilt switch BRANCH`.")
+        return "\n".join(lines + _locks_section(s, set()))
     for i, t in enumerate(s.tasks):
         last = i == len(s.tasks) - 1
         fork, rail = ("└─", "  ") if last else ("├─", "│ ")
@@ -132,7 +192,36 @@ def render(s: Status) -> str:
             )
     else:
         lines += ["", "no two tasks touch the same surface"]
+    written = {surface for t in s.tasks for surface in t.surfaces}
+    return "\n".join(lines + _locks_section(s, written))
+
+
+def _locks_section(s: Status, written: set[str]) -> list[str]:
+    out = []
+    holes = [k for k in s.locks if k.by != PERSON]
+    if holes:
+        out += ["", "holes"]
+        out += [f"  {k.surface}  {s.holes.get(k.surface, 'open')}, for {k.holder}" for k in holes]
+    text = render_locks([k for k in s.locks if k.by == PERSON])
+    return out + (["", "locked by a person", text] if text else [])
+
+
+def render_locks(found: list[Lock]) -> str:
+    lines = []
+    for lock in found:
+        who = lock.holder if lock.by == PERSON else f"for {lock.holder}"
+        lines.append(f"  {lock.surface}  {who}, {_age(max(0, int(time.time()) - lock.since))}")
     return "\n".join(lines)
+
+
+def _exists(repo: str, at: str, surface: str) -> bool:
+    """Whether a surface is on the main line already."""
+    path, _, name = surface.partition("::")
+    try:
+        data = raw(repo, "cat-file", "blob", f"{at}:{path}")
+    except GitError:
+        return False
+    return not name or name in (units(path, data) or {})
 
 
 def _stands(kind: str) -> str:
@@ -166,11 +255,16 @@ def first_look(repo: str) -> dict:
     return {
         "repository": str(root),
         "tracked_files": len(tracked),
+        "branch": _branch(repo),
         "view": tier,
         "untracked_at_top": sorted(
             p.name for p in root.iterdir() if p.name != ".git" and not _tracked(p.name, tracked)
         ),
         "rule_files": [name for name in RULE_FILES if (root / name).is_file()],
+        "tool_directories": sorted(
+            {path.split("/")[0] for path in tracked if path.startswith(".") and "/" in path}
+        ),
+        "workflows": sorted(p for p in tracked if p.startswith(".github/workflows/")),
         "check_commands": _checks(root),
         "tasks": len(status(repo).tasks),
     }
@@ -188,19 +282,21 @@ def render_first_look(found: dict) -> str:
         f"  view                 {found['view']}  ({VIEW_NOTE[found['view']]})",
         "  shared with views    " + listed(found["untracked_at_top"], "nothing untracked"),
         "  rule files found     " + listed(found["rule_files"], "none"),
+        "  tool directories     " + listed(found["tool_directories"], "none"),
         "  check command        " + (checks[0] if checks else "none found; name one when landing"),
     ]
     lines += [f"                       {other}" for other in checks[1:]]
     lines += [
-        f"  tasks in flight      {found['tasks']}",
+        f"  branches in flight   {found['tasks']}",
         "",
         "Nothing was written. quilt keeps its state in refs/quilt/ and .git/quilt/.",
         "",
-        "  git quilt run TASK              a shell in a view of TASK",
-        "  git quilt run TASK -- COMMAND   one command in that view",
-        "  git quilt status                tasks and where they overlap",
-        "  git quilt survey                how this repository's history collides",
-        "  git quilt mcp                   the same as tools for an agent",
+        "  git quilt switch BRANCH           a shell on BRANCH; no checkout is switched",
+        "  git quilt run BRANCH -- COMMAND   a command, or an agent, on BRANCH",
+        "  git quilt status                  branches in flight, locks and overlaps",
+        "  git quilt merge BRANCH            merge it, after checking the result",
+        "  git quilt lock PATH               keep every branch out of a file or directory",
+        "  git quilt brief                   a briefing to hand to an agent",
     ]
     return "\n".join(lines)
 
@@ -234,3 +330,71 @@ def _checks(root: Path) -> list[str]:
                 if re.search(r"\b(test|check|pytest)\b", command) and " " in command.strip():
                     found.append(command.strip())
     return list(dict.fromkeys(found))[:5]
+
+
+def brief(found: dict) -> str:
+    """A briefing for an agent: what quilt found here and how to fit in with it."""
+
+    def listed(items: list[str]) -> str:
+        return ", ".join(f"`{item}`" for item in items)
+
+    inside = os.environ.get(view.INSIDE)
+    lines = [
+        "Several agents are working on this repository at once, each on its own branch.",
+        "",
+    ]
+    if inside:
+        lines += [
+            f"You are on branch `{inside}`, in a private view of the repository. No other agent "
+            "sees your files and you do not see theirs, although everyone is at this same path.",
+            "",
+            "Work exactly as you normally would.",
+            "- Edit files, run the tests and builds, and use `git` as usual: commit, diff, log, "
+            "push. The installed dependencies are already here.",
+            "- Stay on this branch. Do not switch branches or check out another one.",
+            "- When you stop, anything you have not committed is committed to the branch for "
+            "you. Nothing is lost.",
+            "- To see what the other branches are changing, run `git quilt status`.",
+            f"- If the main line has moved and you need it, run `git merge {found['branch']}` "
+            "and settle any conflict here, as in any Git merge.",
+            "- You do not merge your own branch. Whoever started you does that.",
+        ]
+    else:
+        lines += [
+            "Each branch gets a private view of the repository at this same path, with the "
+            "installed dependencies, so nobody switches the checkout and nobody waits.",
+            "",
+            "- Start an agent or a shell on a branch (made if new): "
+            "`git quilt run BRANCH -- COMMAND`, or `git quilt switch BRANCH`.",
+            "- Inside, work as usual with ordinary tools and ordinary `git`. On the way out, "
+            "uncommitted work is committed to the branch.",
+            "- You cannot move a running process into a view. If you are already running and "
+            "must change a file on a branch, do it through a command, for example "
+            "`git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE`. Do not edit the checkout "
+            "itself.",
+            "- See every branch in flight, and where two of them touch the same thing, with "
+            "`git quilt status`.",
+            "- Merge a finished branch with `git quilt merge BRANCH`. It merges onto the "
+            "current main line, runs the check on the result, and only then moves the branch "
+            "pointer. A refusal says what to do.",
+        ]
+    lines += [
+        "",
+        "quilt changes only where work happens. Keep following the process, roles, "
+        "specifications and conventions this repository already has:",
+    ]
+    facts = [
+        ("rule files", found["rule_files"]),
+        ("tool and process directories", found["tool_directories"]),
+        ("pipelines", found["workflows"]),
+        ("check commands", found["check_commands"]),
+    ]
+    lines += [f"- {label}: {listed(items)}" for label, items in facts if items]
+    if not any(items for _, items in facts):
+        lines.append("- none were found. Ask before assuming a process.")
+    lines += [
+        "",
+        "A file or directory that a person has locked (see `git quilt locks`) is not yours to "
+        "change, such as a specification or a test. A branch that changes one will not merge.",
+    ]
+    return "\n".join(lines)

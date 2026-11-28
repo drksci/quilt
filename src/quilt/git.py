@@ -56,6 +56,17 @@ def git(
     return raw(repo, *args, stdin=stdin, env=env).decode("utf-8", "replace")
 
 
+def attempt(repo: str, *args: str, env: dict[str, str] | None = None) -> tuple[int, str]:
+    """Run git where a non-zero exit is an answer and not a failure."""
+    done = subprocess.run(
+        ["git", "-C", repo, "-c", "core.quotePath=false", *args],
+        capture_output=True,
+        check=False,
+        env={**os.environ, **env} if env else None,
+    )
+    return done.returncode, done.stdout.decode("utf-8", "replace")
+
+
 def history(repo: str, rev: str, count: int) -> list[Commit]:
     """The last `count` non-merge commits reachable from rev, oldest first."""
     raw = git(

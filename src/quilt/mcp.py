@@ -14,7 +14,8 @@ import json
 import sys
 from collections.abc import Callable
 
-from . import __version__, task, view
+from . import __version__, locks, task, view
+from . import merge as merges
 from . import status as statuses
 from .git import GitError
 from .survey import survey
@@ -30,30 +31,36 @@ def _text(properties: dict[str, str], required: list[str] | None = None) -> dict
     }
 
 
-TASK = "Name of the task: letters, digits, dots, dashes, underscores."
+TASK = "The branch to work on, made if new: letters, digits, dots, dashes, underscores."
 PATH = "Path from the repository root."
 TOOLS = [
     {
         "name": "quilt_status",
-        "description": "Show every task in flight, the surfaces each touches, and where two "
-        "tasks overlap. Call this before starting work and before landing.",
+        "description": "Show every task in flight, the surfaces each touches, the locks, and "
+        "where two tasks overlap. Call this before starting work and before finishing.",
         "inputSchema": _text({}),
     },
     {
-        "name": "quilt_init",
-        "description": "First look at the repository: the kind of view available, the "
-        "dependencies views will share, rule files and check commands found. Writes nothing.",
+        "name": "quilt_brief",
+        "description": "How to work in this repository with quilt, fitted to the rule files, "
+        "tools, pipelines and check commands found in it. Read this first.",
         "inputSchema": _text({}),
     },
     {
-        "name": "quilt_read",
+        "name": "quilt_lock",
+        "description": "Lock a unit (path::Name) for a task before writing it, so that other "
+        "tasks build against it and leave it alone. The unit need not exist yet.",
+        "inputSchema": _text({"task": TASK, "surface": "A unit as path::Name, or a path."}),
+    },
+    {
+        "name": "quilt_show",
         "description": "Read a file as a task sees it: the task's own edits over HEAD.",
         "inputSchema": _text({"task": TASK, "path": PATH}),
     },
     {
-        "name": "quilt_write",
-        "description": "Write a file's whole new content to a task. The edit becomes a commit on "
-        "the task's ref. The checkout on disk does not change.",
+        "name": "quilt_add",
+        "description": "Add a file's whole new content to a task. The edit becomes a commit on "
+        "the task's ref. The answer says if it touches something locked or changed elsewhere.",
         "inputSchema": _text({"task": TASK, "path": PATH, "content": "The file's full content."}),
     },
     {
@@ -61,6 +68,13 @@ TOOLS = [
         "description": "Run a shell command (tests, a build) against a task's files, with the "
         "repository's installed dependencies. Returns the output and the exit status.",
         "inputSchema": _text({"task": TASK, "command": "The command line, run by sh."}),
+    },
+    {
+        "name": "quilt_merge",
+        "description": "Merge a finished task into the main line. It is merged onto the current "
+        "head, the repository's check is run on the result, and only then does the branch move. "
+        "A refusal says exactly what to do.",
+        "inputSchema": _text({"task": TASK}),
     },
     {
         "name": "quilt_survey",
@@ -76,16 +90,24 @@ def call(repo: str, name: str, args: dict) -> str:
 
     if name == "quilt_status":
         return statuses.render(statuses.status(repo))
-    if name == "quilt_init":
-        return statuses.render_first_look(statuses.first_look(repo))
-    if name == "quilt_read":
+    if name == "quilt_brief":
+        return statuses.brief(statuses.first_look(repo))
+    if name == "quilt_lock":
+        task.ref(args["task"])
+        locks.take(repo, args["task"], [args["surface"]])
+        return f"Locked {args['surface']} for task '{args['task']}'."
+    if name == "quilt_show":
         return task.read(repo, args["task"], args["path"]).decode("utf-8", "replace")
-    if name == "quilt_write":
+    if name == "quilt_add":
         commit = task.write(repo, args["task"], args["path"], args["content"].encode())
-        return f"Committed to task '{args['task']}' as {commit[:12]}."
+        said = [f"Committed to task '{args['task']}' as {commit[:12]}."]
+        return "\n".join(said + statuses.concerns(repo, args["task"]))
     if name == "quilt_run":
         code, output = view.run_captured(repo, args["task"], ["sh", "-c", args["command"]])
-        return f"{output.rstrip()}\n[exit status {code}]".lstrip()
+        said = [f"{output.rstrip()}\n[exit status {code}]".lstrip()]
+        return "\n".join(said + statuses.concerns(repo, args["task"]))
+    if name == "quilt_merge":
+        return merges.merge(repo, args["task"])
     if name == "quilt_survey":
         return render(survey(repo, "HEAD", int(args.get("commits") or 200)))
     raise GitError(f"There is no tool named {name}. List the tools with tools/list.")
@@ -123,8 +145,10 @@ def _answer(repo: str, message: dict) -> dict | None:
                 "protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "quilt", "version": __version__},
-                "instructions": "Each agent works in its own task. Write with quilt_write, test "
-                "with quilt_run, and look at quilt_status to see what other tasks touch.",
+                "instructions": "Several agents share this repository, each on its own branch. "
+                "Call quilt_brief first. Change files with quilt_add, run commands with "
+                "quilt_run, see what other branches touch with quilt_status, and finish with "
+                "quilt_merge.",
             },
         )
     if method == "ping":

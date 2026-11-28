@@ -35,21 +35,54 @@ from . import task as tasks
 from .git import GitError, git
 
 OVERLAY, CLONE, CHECKOUT = "overlay", "clone", "checkout"
+INSIDE = "QUILT_BRANCH"  # set for every command in a view, to the branch it is on
 TIERS = (OVERLAY, CLONE, CHECKOUT)
 # The copied index was written for other inodes. Size and time are enough to tell
 # which files the reset has to rewrite.
 QUIET_STAT = ("-c", "core.checkStat=minimal", "-c", "core.trustctime=false")
-# Runs inside a user and mount namespace. The overlay is mounted on the main
-# checkout's own path, so every absolute path recorded in a virtual environment
-# or a build cache leads into the view. The real Git directory is bound to a
-# second path first, because the overlay hides it.
+# What happens around every command in a view. The view has its task's branch
+# checked out, so Git commands in it act on that branch. On the way in, the
+# files are brought up to the branch if it moved while nobody was in the view.
+# On the way out, everything the command wrote that Git does not ignore is
+# committed to the branch. Commits the command made itself are simply there.
+# `synced` records the commit the files were last known to match.
+SESSION = """
+G="git -c core.checkStat=minimal -c core.trustctime=false"
+synced=$1; shift
+was=$(cat "$synced" 2>/dev/null)
+if [ -n "$QUILT_FRESH" ] || [ -z "$was" ]; then $G reset -q --hard || exit 125
+elif [ "$was" != "$($G rev-parse HEAD)" ]; then
+  if $G diff-index --quiet "$was" -- && [ -z "$($G ls-files --others --exclude-standard)" ]
+  then $G reset -q --hard || exit 125
+  else exit 124
+  fi
+fi
+$G rev-parse HEAD > "$synced"
+"$@"; code=$?
+$G add -A || exit 125
+tree=$($G write-tree) || exit 125
+if [ "$tree" != "$($G rev-parse 'HEAD^{tree}')" ]; then
+  made=$($G commit-tree "$tree" -p HEAD -m "Save work from the view") || exit 125
+  $G update-ref -m "quilt: save" HEAD "$made" || exit 125
+fi
+$G rev-parse HEAD > "$synced"
+exit $code
+"""
+# The overlay is mounted on the main checkout's own path, inside a user and
+# mount namespace, so every absolute path recorded in a virtual environment or
+# a build cache leads into the view. The real Git directory is bound to a second
+# path first, because the overlay hides it.
 MOUNT = (
     'mount --bind "$1" "$2" '
     '&& mount -t overlay overlay -o "lowerdir=$3,upperdir=$4,workdir=$5,userxattr" "$3" '
-    '&& cd "$3" '
-    '&& git -c core.checkStat=minimal -c core.trustctime=false reset -q --hard "$6" '
-    '&& shift 6 && exec "$@"'
+    '&& cd "$3" && shift 5 || exit 125\n'
 )
+IDENTITY = {  # used only where the repository has no identity configured
+    "GIT_AUTHOR_NAME": "quilt",
+    "GIT_AUTHOR_EMAIL": "quilt@localhost",
+    "GIT_COMMITTER_NAME": "quilt",
+    "GIT_COMMITTER_EMAIL": "quilt@localhost",
+}
 
 
 @dataclass
@@ -85,15 +118,13 @@ def pick(repo: str) -> str:
 
 def materialise(repo: str, task: str, tier: str | None = None) -> View:
     """Make the task's view, or bring an existing one up to the task's last commit."""
-    commit = tasks.tip(repo, task) or tasks.base(repo)
+    tasks.ref(task)
     root = views_dir(repo) / task
     marker = root / "tier"
     if marker.exists():
         view = _view(repo, task, marker.read_text().strip(), root)
         if tier in (None, view.tier):
-            if view.tier != OVERLAY:  # an overlay is reset inside its mount, at each run
-                _reset(view.tree, commit)
-            return view
+            return view  # brought up to date on the way in to each command
         remove(repo, task)
     tier = tier or pick(repo)
     if tier not in TIERS:
@@ -102,21 +133,25 @@ def materialise(repo: str, task: str, tier: str | None = None) -> View:
     main = main_checkout(repo)
     view = _view(repo, task, tier, root)
     root.mkdir(parents=True, exist_ok=True)
+    # The view checks the task's branch out, and makes the branch on first use.
+    branch = [task] if tasks.tip(repo, task) else ["-b", task, tasks.base(repo)]
     try:
         if tier == CHECKOUT:
-            git(repo, "worktree", "add", "--quiet", "--detach", str(view.tree), commit)
+            git(repo, "worktree", "add", "--quiet", str(view.tree), *branch)
+            _record(root, view.tree)
         else:
             # A worktree with no files: `.git` here is a file, and in an overlay it
             # hides the main checkout's `.git` directory beneath it.
             held = root / "upper" if tier == OVERLAY else view.tree
-            git(repo, "worktree", "add", "--quiet", "--detach", "--no-checkout", str(held), commit)
+            git(repo, "worktree", "add", "--quiet", "--no-checkout", str(held), *branch)
             index = git(str(held), "rev-parse", "--path-format=absolute", "--git-path", "index")
             shutil.copyfile(_index_of(main), index.strip())
             if tier == OVERLAY:
                 (root / "work").mkdir()
             else:
                 _clone_into(main, view.tree)
-                _reset(view.tree, commit)
+                git(str(view.tree), *QUIET_STAT, "reset", "--quiet", "--hard")
+                _record(root, view.tree)
     except (GitError, OSError, subprocess.CalledProcessError) as error:
         remove(repo, task)
         raise GitError(
@@ -148,19 +183,41 @@ def run_captured(repo: str, task: str, argv: list[str], tier: str | None = None)
 
 def _spawn(repo: str, task: str, argv: list[str], tier: str | None, **pipes):
     view = materialise(repo, task, tier)
-    if view.tier != OVERLAY:
-        try:
-            return subprocess.run(argv, cwd=view.tree, check=False, **pipes)
-        except OSError as error:
-            hint = (
-                " A checkout view starts without dependencies: install them in it first."
-                if view.tier == CHECKOUT
-                else ""
-            )
-            raise GitError(
-                f"Could not run {argv[0]} in the view: {error.strerror}.{hint}"
-            ) from None
-    commit = tasks.tip(repo, task) or tasks.base(repo)
+    synced = view.root / "synced"
+    if os.environ.get(INSIDE):
+        raise GitError(
+            f"This is already the view of '{os.environ[INSIDE]}', and a view cannot open "
+            "another. Leave it first, or ask whoever started this session."
+        )
+    env = {**os.environ, **({} if tasks._has_identity(repo) else IDENTITY), INSIDE: task}
+    try:
+        if view.tier != OVERLAY:
+            session = ["sh", "-c", SESSION, "quilt", str(synced), *argv]
+            done = subprocess.run(session, cwd=view.tree, check=False, env=env, **pipes)
+        else:
+            done = _in_overlay(repo, view, synced, argv, env, pipes)
+    except OSError as error:
+        raise GitError(f"Could not start the command: {error.strerror}.") from None
+    if done.returncode == 124:
+        raise GitError(
+            f"The view of '{task}' holds work that was never saved, and the branch has since "
+            f"moved. Look at it under {view.root}, then discard it with "
+            f"`git quilt clean {task}` and run this again."
+        )
+    if done.returncode == 127 and view.tier == CHECKOUT:
+        print(
+            "git quilt: a checkout view starts without dependencies. Install them in it first, "
+            f"for example `git quilt run {task} -- npm install`.",
+            file=sys.stderr,
+        )
+    return done
+
+
+def _record(root: Path, tree: Path) -> None:
+    (root / "synced").write_text(git(str(tree), "rev-parse", "HEAD"))
+
+
+def _in_overlay(repo, view, synced, argv, env, pipes):
     upper = view.root / "upper"
     common = git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip()
     admin = git(str(upper), "rev-parse", "--path-format=absolute", "--git-dir").strip()
@@ -169,10 +226,11 @@ def _spawn(repo: str, task: str, argv: list[str], tier: str | None, **pipes):
     with tempfile.TemporaryDirectory(prefix="quilt-git-") as bound:
         # Inside the mount the Git directory is reached through `bound`.
         pointer.write_text(f"gitdir: {bound}/{os.path.relpath(admin, common)}\n")
-        paths = [common, bound, str(view.tree), str(upper), str(view.root / "work"), commit]
+        inside = f"{bound}/{os.path.relpath(synced, common)}"
+        paths = [common, bound, str(view.tree), str(upper), str(view.root / "work")]
+        session = ["sh", "-c", MOUNT + SESSION, "quilt", *paths, inside, *argv]
         try:
-            mounted = ["unshare", "-Urm", "sh", "-c", MOUNT, "quilt", *paths, *argv]
-            return subprocess.run(mounted, check=False, **pipes)
+            return subprocess.run(["unshare", "-Urm", *session], check=False, env=env, **pipes)
         finally:
             pointer.write_text(outside)
 
@@ -203,10 +261,6 @@ def _view(repo: str, task: str, tier: str, root: Path) -> View:
 
 def _index_of(main: Path) -> str:
     return git(str(main), "rev-parse", "--path-format=absolute", "--git-path", "index").strip()
-
-
-def _reset(tree: Path, commit: str) -> None:
-    git(str(tree), *QUIET_STAT, "reset", "--quiet", "--hard", commit)
 
 
 def _clone_command() -> list[str]:
