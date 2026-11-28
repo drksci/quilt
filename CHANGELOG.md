@@ -86,3 +86,4 @@
 - The benchmark has three more tasks from merged commits, in JavaScript (commander.js), Go (cobra) and Rust (ripgrep), beside the four in Python. Each task carries its own install command, test command and way of counting results, so the runner assumes no language.
 - The benchmark reads quilt's disk use at its peak while the plan runs, since a merge removes the view. The figure did not change: 1 MB. The docs say how the 6 MB in the view measurements differs.
 - The README is rebuilt around headings: install, the three concepts with a picture each (a view, a patch, the merge rule), the concepts together, the benchmark, status. The site has a landing page in place of a redirect, and each docs page has a fixed header and a list of its sections beside it.
+- The pictures draw what quilt does in the colours of its mark (purple for a view or a patch, cyan for a patch being filled, pink for the patch comment). Panels, tables and badges keep GitHub's colours.

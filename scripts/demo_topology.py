@@ -94,7 +94,7 @@ def topology(data: dict, mode: str) -> str:
     for i in range(agents):
         x = i * (col + gap)
         # quilt: the layer holds one function and one changelog line
-        p.box(x, 48, col, 52, "edit", "edit", r=6)
+        p.box(x, 48, col, 52, "quilt", "quilt", r=6)
         p.say(x + 8, 62, f"Agent {i + 1}", "soft", 10)
         p.code(x + 8, 77, f"def {funcs[i]}()", "text", 9)
         p.code(x + 8, 91, "CHANGES.rst +1", "text", 9)
@@ -171,7 +171,7 @@ def patches_picture(data: dict, mode: str) -> str:
         branch = next(a["branch"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
         p.box(0, y, 430, 54, "soft", "none", "4 3", r=5)
         p.code(10, y + 16, f["signature"] + ":", "text", 11, "600")
-        p.code(10, y + 31, "    " + marker(branch, f["name"]), "edit", 10.5)
+        p.code(10, y + 31, "    " + marker(branch, f["name"]), "stitch", 10.5)
         p.code(10, y + 46, "    " + f["standin"], "soft", 10.5)
         p.arrow(438, 472, y + 27)
         p.chip(480, y + 17, f"Agent {i + 1}")
@@ -206,8 +206,8 @@ def views(data: dict, mode: str) -> str:
                 y,
                 cw - 20,
                 22,
-                "edit" if mine else "soft",
-                "edit" if mine else "none",
+                "thread" if mine else "soft",
+                "thread" if mine else "none",
                 "" if mine else "3 3",
                 r=4,
             )
@@ -223,14 +223,14 @@ def views(data: dict, mode: str) -> str:
                 x + cw - 18,
                 y + 15,
                 "filling" if mine else "patch",
-                "edit" if mine else "soft",
+                "thread" if mine else "soft",
                 10,
                 "end",
                 "600" if mine else "400",
             )
-        p.box(x + 10, 40 + 4 * 28, cw - 20, 22, "edit", "edit", r=4)
+        p.box(x + 10, 40 + 4 * 28, cw - 20, 22, "quilt", "quilt", r=4)
         p.code(x + 18, 40 + 4 * 28 + 15, "CHANGES.rst", "text", 10)
-        p.say(x + cw - 18, 40 + 4 * 28 + 15, "+1 line", "edit", 10, "end", "600")
+        p.say(x + cw - 18, 40 + 4 * 28 + 15, "+1 line", "quilt", 10, "end", "600")
         p.say(x + 10, 188, f"finished in {took['seconds']:.1f} s", "text", 10.5, weight="600")
     return p.svg(
         196,
@@ -247,7 +247,7 @@ def bodies(data: dict, mode: str) -> str:
         t["said"] for t in s["quilt"]["steps"] if t["phase"] == "merge" and t["who"] == s["plan"]
     )
     note = re.search(r"\(not checked: (.*?)\)", said)
-    for x, title, tone in ((0, "Agent 1's branch", "edit"), (570, "main line", "merge")):
+    for x, title, tone in ((0, "Agent 1's branch", "quilt"), (570, "main line", "merge")):
         p.say(x, 14, title, "soft", 11)
         p.box(x, 24, 330, 52, tone, tone, r=6)
         p.code(x + 10, 44, f["signature"] + ":", "text", 11, "600")
@@ -292,7 +292,7 @@ def signature(data: dict, mode: str) -> str:
             f"wrote tests that call {old}",
             "clamp changed on main since it began",
             "out of date",
-            "edit",
+            "quilt",
         ),
         (
             again["start"],
@@ -300,7 +300,7 @@ def signature(data: dict, mode: str) -> str:
             "updates its calls to pass low= and high=",
             f"{again['seconds']:.1f} s",
             "updated",
-            "edit",
+            "quilt",
         ),
         (
             last["start"],
@@ -358,11 +358,11 @@ def tracked(data: dict, mode: str) -> str:
         p.code(x, 40, where, "text", 11, "600")
         p.box(x, 50, 400, 68, "soft", "none", "4 3", r=5)
         p.code(x + 10, 70, head, "text", 11, "600")
-        p.code(x + 10, 88, "    " + mark, "edit", 10.5)
+        p.code(x + 10, 88, "    " + mark, "stitch", 10.5)
         p.code(x + 10, 106, "    " + f["standin"], "soft", 10.5)
         p.code(x, 144, f"patch   {f['name']}  {where}::{fn}, for {branch}", "text", 10.5)
         p.chip(x, 156, "Agent 1")
-        p.say(x + 66, 170, "still open, still assigned", "edit", 11, weight="600")
+        p.say(x + 66, 170, "still open, still assigned", "quilt", 11, weight="600")
     p.arrow(410, 490, 84)
     return p.svg(
         196,

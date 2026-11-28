@@ -61,7 +61,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 | `good` | a passing test | `#1a7f37` | `#3fb950` |
 | `text`, `soft`, `grid`, `panel`, `surface` | the page | | |
 
-- **The colours are GitHub's.** Surfaces, text, borders and the status colours are Primer's, so a picture or the page sits in a GitHub page as if it belonged there. Only the quilt mark and the stripe on quilt's chips have colours of their own.
+- **The colours are GitHub's.** Surfaces, text, borders and the status colours are Primer's, so a picture or the page sits in a GitHub page as if it belonged there. Chrome is GitHub's: panels, cards, tables, footers, badges and links. What quilt itself does is drawn in quilt's own colours, the three threads of its mark, through the roles `quilt` (purple: a view, a patch, an agent's layer), `thread` (cyan: a patch being filled) and `stitch` (pink: the `quilt:patch` comment). A merged or refused result keeps GitHub's green or red.
 - **A colour keeps its meaning.** Blue is always editing or quilt. Red is always something that went wrong. A reader learns the code once.
 - **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
 - **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.
