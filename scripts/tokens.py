@@ -114,17 +114,17 @@ def _knots(*at: tuple[float, float]) -> str:
 _JOIN = _line("M3.2 4C8.4 4 7 8 11 8M3.2 12C8.4 12 7 8 11 8") + _knots((3.2, 4), (3.2, 12))
 ICONS = {
     # What quilt does, drawn as Git draws a branch or a merge: knots on threads.
-    # plan: one change laid out as holes
-    "plan": _line("M5.6 8h4.5M5.3 7.2C8 6.6 7.6 3.2 10.2 3.2M5.3 8.8C8 9.4 7.6 12.8 10.2 12.8")
+    # split: one request laid out as stubs
+    "split": _line("M5.6 8h4.5M5.3 7.2C8 6.6 7.6 3.2 10.2 3.2M5.3 8.8C8 9.4 7.6 12.8 10.2 12.8")
     + _knots((3.4, 8))
     + _ring(12.4, 3.2)
     + _ring(12.4, 8)
     + _ring(12.4, 12.8),
     # assign: a hole given to one agent
     "assign": _ring(3.6, 8) + _line("M6 8h4.6M8.6 5.8 10.8 8l-2.2 2.2") + _knots((13, 8)),
-    # join: threads brought into one, with no tests needed
-    "join": _JOIN + _knots((12.6, 8)),
-    # tested: joined after the tests ran; the same, with the new knot ringed
+    # land: work brought onto the main line, with no tests needed
+    "land": _JOIN + _knots((12.6, 8)),
+    # tested: landed after the tests ran; the same, with the new knot ringed
     "tested": _JOIN
     + '<circle cx="12.4" cy="8" r="1.3" fill="currentColor"/>'
     + f'<circle cx="12.4" cy="8" r="3" {STROKE}/>',
@@ -139,8 +139,8 @@ ICONS = {
     # a branch joining the line
     "merge": _line("M4.5 5.5v5M4.5 5.5c0 3.5 3 4 5 4")
     + _dots((4.5, 3.5), (4.5, 12.5), (11.5, 9.5)),
-    # revise: an agent goes again on work that no longer fits
-    "revise": _line("M12.6 8a4.6 4.6 0 1 1-1.5-3.4M12.8 2.6v2.7h-2.7"),
+    # update: an agent brings stale work up to date
+    "update": _line("M12.6 8a4.6 4.6 0 1 1-1.5-3.4M12.8 2.6v2.7h-2.7"),
     # two changes that cannot both stand
     "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
     # the tests ran

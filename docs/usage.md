@@ -75,3 +75,7 @@ git quilt lock tests/
 ```
 
 A branch that changes anything under a locked path will not merge. `git quilt unlock tests` releases it.
+
+## The same commands in a team's words
+
+Three commands also answer to the words people use when they share a branch: `git quilt split` is `plan`, `git quilt claim` is `lock`, and `git quilt land` is `merge`. Either name works.
