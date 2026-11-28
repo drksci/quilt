@@ -54,3 +54,5 @@
 - Each column of the replay opens with the request as typed, ending "using four parallel agents". An agent appears in the header only once it has been started, and its turn reads as the orchestrator starting it. The page notes that the split into four tasks was fixed by the benchmark, not chosen by a model.
 - The Benchmarks table is a leaderboard: one row for each run (tool, agent and model, harness, date), the four tests across the top with a play button each, a score and a time for each, and the average. The scripted runs are listed beside the runs with real agents.
 - Scenario cards carry only the request.
+- The Benchmarks leaderboard groups rows by tool, with a row under each for every model it was tested with.
+- The benchmark reports a conventional results table: one row for each system and model, with tasks resolved, clean merges, mean time and mean cost, the better direction marked and the better of two systems in bold. `scripts/bench_table.py` computes it from the logged runs, `scripts/bench` runs it, the replay page shows it and `docs/benchmarks.md` carries it. The made-up score out of 100 is gone.

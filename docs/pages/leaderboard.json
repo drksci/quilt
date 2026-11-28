@@ -1,0 +1,62 @@
+{
+ "about": {
+  "repository": "pallets/flask",
+  "commit": "49943b5a",
+  "date": "2026-11-28",
+  "agents": 4
+ },
+ "rows": [
+  {
+   "system": "quilt",
+   "arm": "quilt",
+   "version": "0.1.0",
+   "model": "claude-sonnet-5-5",
+   "agent": "Claude Code 2.1.332 (Claude Code)",
+   "tasks": 4,
+   "resolved": 4,
+   "merges": 18,
+   "clean": 17,
+   "seconds": 26.915,
+   "dollars": 0.34695
+  },
+  {
+   "system": "git worktree",
+   "arm": "worktree",
+   "version": "2.43.0",
+   "model": "claude-sonnet-5-5",
+   "agent": "Claude Code 2.1.332 (Claude Code)",
+   "tasks": 4,
+   "resolved": 3,
+   "merges": 17,
+   "clean": 11,
+   "seconds": 37.7025,
+   "dollars": 0.4122
+  },
+  {
+   "system": "quilt",
+   "arm": "quilt",
+   "version": "0.1.0",
+   "model": null,
+   "agent": null,
+   "tasks": 4,
+   "resolved": 4,
+   "merges": 19,
+   "clean": 17,
+   "seconds": 7.0275,
+   "dollars": null
+  },
+  {
+   "system": "git worktree",
+   "arm": "worktree",
+   "version": "2.43.0",
+   "model": null,
+   "agent": null,
+   "tasks": 4,
+   "resolved": 3,
+   "merges": 17,
+   "clean": 11,
+   "seconds": 4.395,
+   "dollars": null
+  }
+ ]
+}
