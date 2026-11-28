@@ -107,8 +107,8 @@ def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
 <section class="idea">
 <div>
 <small><svg class="ic" style="color:var(--bad)" aria-hidden="true"><use href="pages/icons.svg#conflict"/></svg>Against a worktree each</small>
-<h2>Twenty-four cases, run both ways</h2>
-<p>quilt handles nine, flags seven early, and does not help with the other eight. The page shows the real output of each.</p>
+<h2>Twenty-five cases, run both ways</h2>
+<p>quilt handles 13 and flags 9 early. Two behave as in Git and one is not handled. The page shows the real output of each.</p>
 <a href="scenarios">All scenarios</a>
 </div>
 <table>
