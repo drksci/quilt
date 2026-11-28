@@ -784,7 +784,63 @@ def ordinal(k: int) -> str:
     return ("1st", "2nd", "3rd", "4th")[k] if k < 4 else f"{k + 1}th"
 
 
+def ports(data: dict, mode: str) -> str:
+    """Tests that do not collide: one machine's port shared, against a localhost each."""
+    p = Page(mode)
+    p.say(0, 14, "With a worktree each", "soft", 12, weight="600")
+    p.say(470, 14, "With quilt", "soft", 12, weight="600")
+    for i, y in enumerate((30, 84)):
+        p.box(0, y, 190, 44, "grid", "surface", r=8, opacity=1)
+        p.say(12, y + 19, f"Agent {i + 1}", "text", 11, weight="600")
+        p.code(12, y + 35, "run the tests", "soft", 10)
+        p.arrow(200, 270, y + 22, "run")
+    p.box(280, 48, 150, 62, "run", "run", r=8)
+    p.code(355, 76, "127.0.0.1:8000", "text", 11, "600", "middle")
+    p.say(355, 96, "one port, shared", "soft", 10.5, "middle")
+    p.say(0, 160, "the second run waits for the first, or fails", "soft", 11)
+    for i, y in enumerate((30, 84)):
+        p.box(470, y, 190, 44, "grid", "surface", r=8, opacity=1)
+        p.say(482, y + 19, f"Agent {i + 1}", "text", 11, weight="600")
+        p.code(482, y + 35, "run the tests", "soft", 10)
+        p.arrow(670, 700, y + 22, "edit")
+        p.box(710, y, 190, 44, "edit", "edit", r=8)
+        p.code(805, y + 20, "127.0.0.1:8000", "text", 11, "600", "middle")
+        p.say(805, y + 36, "its own localhost", "soft", 10.5, "middle")
+    p.say(470, 160, "git quilt alone, and every check quilt runs, works this way", "soft", 11)
+    return p.svg(
+        172,
+        "Two agents run the same tests. With a worktree each they share one port, 127.0.0.1:8000, so the second run waits or fails. With quilt each command has a localhost of its own.",
+    )
+
+
+def quiet(data: dict, mode: str) -> str:
+    """You will not notice it: what quilt adds to a repository, and where."""
+    p = Page(mode)
+    p.say(0, 14, "Your repository", "soft", 12, weight="600")
+    p.say(470, 14, "Inside .git", "soft", 12, weight="600")
+    p.box(0, 26, 430, 108, "grid", "surface", r=8, opacity=1)
+    for i, line in enumerate(("src/", "tests/", "README.md", "no quilt file, no hook, no service")):
+        p.code(14, 48 + i * 22, line, "soft" if i == 3 else "text", 11, "400" if i == 3 else "600")
+    p.arrow(440, 460, 80, "soft")
+    p.box(470, 26, 430, 108, "quilt", "quilt", r=8)
+    for i, line in enumerate(
+        (
+            "refs/quilt/     assignments, plans",
+            ".git/quilt/views/ one thin view per branch",
+            "branches        ordinary Git branches",
+            "merges          ordinary merge commits",
+        )
+    ):
+        p.code(484, 48 + i * 22, line, "text", 10.5)
+    return p.svg(
+        146,
+        "quilt adds no file, hook or service to the repository. Its state is in refs/quilt and .git/quilt inside .git, and its branches and merges are ordinary Git.",
+    )
+
+
 PICTURES = {
+    "ports": ports,
+    "quiet": quiet,
     "request": request,
     "flow": flow,
     "flow-tall": flow_tall,
