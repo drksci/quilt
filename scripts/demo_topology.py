@@ -838,7 +838,32 @@ def quiet(data: dict, mode: str) -> str:
     )
 
 
+def wpdisk(data: dict, mode: str) -> str:
+    """Disk added by four agents on each WordPress change, a worktree each against quilt."""
+    rows = [
+        (s["title"].removeprefix("WordPress: "), s["worktree"]["disk_mb"], s["quilt"]["disk_mb"])
+        for s in data["wordpress"]["scenarios"]
+    ]
+    top = max(w for _, w, _ in rows)
+    scale = 440 / top
+    p = Page(mode)
+    p.say(330, 14, "git worktree", "run", 11, weight="600")
+    p.say(330 + 110, 14, "quilt", "edit", 11, weight="600")
+    for i, (name, worktree, quilt) in enumerate(rows):
+        y = 28 + i * 30
+        p.say(0, y + 14, clip(name, 46), "text", 11)
+        p.box(330, y, worktree * scale * 0.88 * 1.0, 12, "run", "run", r=2, opacity=0.9)
+        p.say(330 + worktree * scale * 0.88 + 6, y + 10, f"{worktree} MB", "text", 10.5)
+        p.box(330, y + 14, max(quilt * scale * 0.88, 3), 10, "edit", "edit", r=2, opacity=0.9)
+        p.say(330 + max(quilt * scale * 0.88, 3) + 6, y + 23, f"{quilt} MB", "text", 10.5)
+    return p.svg(
+        28 + len(rows) * 30 + 6,
+        "Disk added by four agents on seven WordPress changes. A worktree each adds 341 to 583 MB. quilt adds 1 MB.",
+    )
+
+
 PICTURES = {
+    "wpdisk": wpdisk,
     "ports": ports,
     "quiet": quiet,
     "request": request,

@@ -379,6 +379,8 @@ Merges that wait on a check are handled without an agent, in this order: a check
 
 ### WordPress: seven real changes, both ways
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/wpdisk-dark.svg"><img alt="Disk added by four agents on seven WordPress changes. A worktree each adds 341 to 583 MB. quilt adds 1 MB." src="img/wpdisk-light.svg" width="100%"></picture>
+
 Seven changes from the history of [WordPress](https://github.com/WordPress/wordpress-develop) (6,989 files), three of them security fixes. Each is loaded at its parent commit and split into four parts by file. No model runs: each part applies its share of the change's own diff, so the figures are the tools' own cost. One run each, on 28 November 2026, 4 cores, PHP 8.3, MariaDB over a Unix socket with a database per branch. The data is `docs/pages/results-wordpress.json`, and `scripts/bench_real.py KEY OUT --dry-run --n 4` repeats a row.
 
 | Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |

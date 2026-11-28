@@ -4,6 +4,8 @@ Four agents work on one repository at the same time, once with a worktree each a
 
 ## Results
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/wpdisk-dark.svg"><img alt="Disk added by four agents on seven WordPress changes. A worktree each adds 341 to 583 MB. quilt adds 1 MB." src="img/wpdisk-light.svg" width="100%"></picture>
+
 Seven changes from WordPress's history, four scripted agents each, one run per change. No model runs: each agent applies its share of the change's own diff, so the figures are the tools' own cost.
 
 | Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |
