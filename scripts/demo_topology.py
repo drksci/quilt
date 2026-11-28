@@ -1081,7 +1081,7 @@ def hero(data: dict, mode: str) -> str:
     strip_h, vy = 56, 224
 
     def repo() -> None:
-        p.box(right, y0, 442, strip_h, "grid", "panel", r=6, opacity=1)
+        p.box(right, y0, 438, strip_h, "grid", "panel", r=6, opacity=1)
         p.say(right + 10, y0 + 17, "one repository", "soft", 11)
         names = [d + "/" for d in dirs] + [".venv/"]
         for k, name in enumerate(names):
@@ -1156,9 +1156,9 @@ def hero(data: dict, mode: str) -> str:
             p.say(x, 376, f"{v} MB", tone, 38, weight="700")
             p.say(x + 150, 376, f"on disk for {n} agents", "soft", 12)
 
-        reel.layer(HERO_BRANCH, None, lambda x=x: p.box(x, 388, 442, 10, "grid", r=5))
+        reel.layer(HERO_BRANCH, None, lambda x=x: p.box(x, 388, 438, 10, "grid", r=5))
         reel.counter(HERO_BRANCH, end, mb, figure)
-        reel.grow(HERO_BRANCH, end, x, 388, 442 * mb / scale, 10, tone)
+        reel.grow(HERO_BRANCH, end, x, 388, 438 * mb / scale, 10, tone)
 
     # --- the last frame: what stays ---
     if f["install"]:
@@ -1192,12 +1192,12 @@ def hero_tall(data: dict, mode: str) -> str:
     reel = Reel(p)
     w = 360
     lines = textwrap.wrap(f["request"], 50)
-    p.box(0, 0, w, 30 + 15 * len(lines), "grid", "surface", r=6, opacity=1)
+    p.box(0, 0, w, 40 + 15 * len(lines), "grid", "surface", r=6, opacity=1)
     p.chip(8, 5, "Request", 66)
     p.chip(w - 82, 5, f"{n} agents", 74)
     for j, line in enumerate(lines):
         p.code(10, 46 + 15 * j, line, "text", 10.5)
-    top = 40 + 15 * len(lines)
+    top = 52 + 15 * len(lines)
     stage = len(p.out)
     oh = 46 + (18 if f["ptype"] else 0) + (15 if f["signature"] else 0) + 17
     hero_outline(p, reel, f, 0, top, w, oh, True)
@@ -1272,7 +1272,7 @@ def hero_tall(data: dict, mode: str) -> str:
     disk(y, f["wt_mb"], "run", HERO_BRANCH + 3.2, scale)
 
     # --- quilt ---
-    y += 56
+    y += 66
     head(y, "quilt")
     captions(
         y,
@@ -1347,7 +1347,7 @@ def hero_tall(data: dict, mode: str) -> str:
         reel.layer(HERO_LAST, None, tile)
     y += 86 + 18
     for note in hero_notes(f):
-        for line in textwrap.wrap(note, 56):
+        for line in textwrap.wrap(note, 58):
             reel.layer(
                 HERO_LAST + 0.3,
                 None,

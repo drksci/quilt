@@ -13,6 +13,12 @@ Git subcommands for running coding agents side by side.
 
 [Start](#start) · [The problem](#the-problem) · [The idea](#the-idea) · [No trace](#you-will-not-notice-it) · [Side by side](#side-by-side) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
+<picture>
+<source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="docs/img/hero-tall-dark.svg">
+<source media="(max-width: 640px)" srcset="docs/img/hero-tall-light.svg">
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg">
+<img alt="The same four-agent request run with a git worktree each, which makes four full copies with dependencies installed in each (94 MB), and with quilt, which makes one repository and four thin views with nothing to install (41 MB); both merged every part and passed 76 of 79 withheld tests." src="docs/img/hero-light.svg" width="100%">
+</picture>
 
 </div>
 
