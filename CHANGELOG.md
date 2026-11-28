@@ -110,3 +110,4 @@
 - The README starts with one line to paste to an agent in place of an install step, states the problem with a worktree each before the idea, and has a section on staying out of the way: nothing added to the repository, ordinary Git inside a view, the main checkout left alone, views removed after a merge.
 - Every push and pull request runs `scripts/check` on Linux and builds the site. A macOS job runs the tests there without blocking a merge, to learn what works on that platform.
 - A copied or cloned view on macOS failed because BSD grep reads `-Z` as "decompress". The search for files that record the main checkout's path now uses `--null`, which both greps understand. Found by the first run of the tests on macOS.
+- Six more benchmark tasks from everyday tools, each verified (the parent fails the withheld tests and the commit passes): bat, jq, yt-dlp, black, and two from Git itself.

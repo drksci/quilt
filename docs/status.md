@@ -85,7 +85,7 @@ Every figure here came from one run on one machine unless it says otherwise.
 | [Real agents, both ways](#real-agents-both-ways) | All four tasks cost $1.65 with a worktree per agent and $1.39 with quilt |
 | [Scripted agents, both ways](#scripted-agents-both-ways) | quilt added 1 MB, worktrees 267 to 270 MB |
 | [Clone views and hard links](#clone-views-and-hard-links) | A clone view takes a quarter to a fifth of the disk of a copy |
-| [Real tasks in four languages](#real-tasks-in-four-languages) | Seven tasks from merged commits, three dry runs |
+| [Real tasks in four languages](#real-tasks-in-four-languages) | Thirteen tasks from merged commits, each verified; three dry runs |
 | [A view's size](#a-views-size-two-ways-of-reading-it) | About 6.4 MB by used space, 76 KB by `du` |
 
 ### Collisions in history
@@ -268,7 +268,7 @@ The tools that install dependencies mostly replace files, and the tools that kee
 
 ### Real tasks in four languages
 
-Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures.
+Thirteen tasks from merged commits in httpx, click, attrs, commander.js, cobra, ripgrep, bat, jq, yt-dlp, black and Git itself are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures.
 
 Two things were seen and not acted on:
 
