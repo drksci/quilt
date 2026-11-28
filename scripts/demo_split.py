@@ -158,7 +158,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
 
     # ---- the two sides
     sides = (
-        ("quilt", "quilt", ink["edit"]),
+        ("quilt", "quilt", ink["quilt"]),
         ("worktree", "git worktree", ink["run"]),
     )
     for p, (arm, title, colour) in enumerate(sides):

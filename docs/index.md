@@ -1,0 +1,79 @@
+---
+home: true
+title: Many agents, one repository
+---
+<div class="hero">
+<img src="pages/logo.svg" alt="">
+<h1>Many agents, one repository.</h1>
+<p>Git subcommands for running coding agents side by side, without a worktree each.</p>
+<pre><code>uv tool install git+https://github.com/drksci/quilt</code></pre>
+<div class="actions">
+<a class="button primary" href="usage">Get started</a>
+<a class="button" href="pages/">Watch a replay</a>
+<a class="button" href="https://github.com/drksci/quilt">GitHub</a>
+</div>
+</div>
+
+<section class="idea">
+<div>
+<small>1 · A view</small>
+<h2>No copy per agent</h2>
+<p>Each agent gets a thin layer over the one repository. The installed dependencies are already there.</p>
+<a href="design#a-view-the-repository-privately">How views work</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository." src="img/topology-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
+<small>2 · A patch</small>
+<h2>Work shared by function</h2>
+<p>A change is laid out as patches. Each is a function with its final signature and a stand-in body, given to one agent.</p>
+<a href="design#a-patch-a-marked-working-stand-in">How patches work</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming its agent, and a stand-in body." src="img/patches-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
+<small>3 · The merge rule</small>
+<h2>Finished work merges at once</h2>
+<p>A branch that only fills in a body merges with no checks. A branch that changes a signature has the checks run first.</p>
+<a href="design#the-merge-rule-a-body-at-once-a-signature-checked">How merging works</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="img/bodies-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
+<small>Together</small>
+<h2>Four agents, one request</h2>
+<p>The plan assigns a patch to each agent. They work at the same time, and each merges when it is done.</p>
+<a href="pages/">Watch it run</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer, and each merges into the main line as soon as it finishes." src="img/views-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
+<small>Benchmark</small>
+<h2>Against a worktree per agent</h2>
+<p>Four tasks on flask, four Claude Code agents at once, one run per task.</p>
+<a href="benchmarks">Method and results</a>
+</div>
+<table>
+<thead><tr><th>Tool</th><th>Tasks resolved</th><th>Disk added</th><th>Agent cost</th><th>Score</th></tr></thead>
+<tbody>
+<tr><td><b>quilt</b></td><td><b>4/4</b></td><td><b>1 MB</b></td><td><b>$0.35</b></td><td><b>65</b></td></tr>
+<tr><td>git worktree</td><td>3/4</td><td>256 MB</td><td>$0.41</td><td>33</td></tr>
+</tbody>
+</table>
+</section>
+
+<section class="idea">
+<div>
+<small>Status</small>
+<h2>Alpha</h2>
+</div>
+<p>Tested on Linux only. Each task has been run once, and the tasks are small. <a href="status">Status</a> lists what is built and what is not verified.</p>
+</section>

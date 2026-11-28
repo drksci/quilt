@@ -32,6 +32,11 @@ ROLES = {
     "panel": ("#f6f8fa", "#151b23"),
     "surface": ("#ffffff", "#0d1117"),
     "mark": ("#fff8c5", "#3a2d00"),
+    # quilt's own colours, from its mark, in shades that read as text. They are for pictures of
+    # what quilt does. Panels, tables, badges and links keep GitHub's colours above.
+    "quilt": ("#7c3aed", "#a78bfa"),  # a view, a patch, an agent's layer (the purple thread)
+    "thread": ("#0e7490", "#19c8e6"),  # work in progress on a patch (the cyan thread)
+    "stitch": ("#d6247f", "#ff4fa3"),  # the quilt:patch comment itself (the pink thread)
 }
 # older names still used by some drawings
 ALIAS = {"work": "edit", "setup": "run", "rest": "run"}
@@ -160,7 +165,7 @@ ICONS = {
 }
 
 
-# The mark's own colours. They are used nowhere else, so they carry no meaning in a chart.
+# The mark's own colours. The roles quilt, thread and stitch above are these, shaded for text.
 MARK = {"warp": "#ff4fa3", "warp2": "#8b5cf6", "weft": "#19c8e6"}
 
 

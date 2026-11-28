@@ -15,13 +15,18 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_BIN = ROOT / ".venv" / "bin" / "git-quilt"
 
-PY = "import os\n\n\ndef alpha(x):\n    return x + 1\n\n\ndef beta(x):\n    return x * 2\n"
-JS = "function greet(name) {\n  return 'hi ' + name;\n}\n\nfunction shout(text) {\n  return text;\n}\n"
-RS = "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\npub fn sub(a: i32, b: i32) -> i32 {\n    a - b\n}\n"
 FILES = {
-    "lib.py": PY,
-    "app.js": JS,
-    "src/lib.rs": RS,
+    "lib.py": (
+        "import os\n\n\ndef alpha(x):\n    return x + 1\n\n\ndef beta(x):\n    return x * 2\n"
+    ),
+    "app.js": (
+        "function greet(name) {\n  return 'hi ' + name;\n}\n\n"
+        "function shout(text) {\n  return text;\n}\n"
+    ),
+    "src/lib.rs": (
+        "pub fn add(a: i32, b: i32) -> i32 {\n    a + b\n}\n\n"
+        "pub fn sub(a: i32, b: i32) -> i32 {\n    a - b\n}\n"
+    ),
     "notes.txt": "one\n",
     "CHANGES.md": "# Changes\n\n- first\n",
     ".gitignore": ".venv/\nnode_modules/\n",
@@ -94,7 +99,7 @@ class Repo:
         done = subprocess.run(
             [self.binary, *args],
             cwd=cwd or self.path,
-            input=stdin if stdin is not None else "",
+            input=stdin or "",
             capture_output=True,
             text=True,
             env=self.env(env),
@@ -116,15 +121,51 @@ class Repo:
         self.git("commit", "-qm", message)
 
     def sh(self, branch: str, script: str, *flags: str) -> Result:
-        """Run a shell script on a branch, from outside, as a person or an agent would."""
+        """Run a shell script on a branch from outside, as a person or an agent would."""
         return self.quilt("run", branch, *flags, "--", "sh", "-c", script)
 
-    def edit(self, branch: str, script: str) -> None:
-        done = self.sh(branch, script)
+    def edit(self, branch: str, script: str, *flags: str) -> None:
+        done = self.sh(branch, script, *flags)
         assert done.code == 0, done.both
+
+    def put(self, branch: str, files: dict[str, str | None], *flags: str) -> None:
+        """Write files on a branch in one command; None removes a file."""
+        lines = []
+        for name, text in files.items():
+            if text is None:
+                lines.append(f"rm -f '{name}'")
+            else:
+                lines.append(f"mkdir -p \"$(dirname '{name}')\"\ncat > '{name}' <<'QUILT_EOF'")
+                lines.append(f"{text}QUILT_EOF" if text.endswith("\n") else f"{text}\nQUILT_EOF")
+        self.edit(branch, "\n".join(lines) + "\n", *flags)
 
     def show(self, rev: str, name: str) -> str:
         return self.git("show", f"{rev}:{name}")
+
+    def blob(self, rev: str, name: str) -> str:
+        """A file as committed, exactly: `show` drops the final newline."""
+        done = subprocess.run(
+            ["git", "-C", str(self.path), "show", f"{rev}:{name}"],
+            capture_output=True,
+            text=True,
+            env=self.env(),
+            check=True,
+        )
+        return done.stdout
+
+    def change(self, branch: str, name: str, old: str, new: str, *flags: str, base: str = "main"):
+        self.change_all(branch, [(name, old, new)], *flags, base=base)
+
+    def change_all(
+        self, branch: str, edits: list[tuple[str, str, str]], *flags: str, base: str = "main"
+    ):
+        """Replace text in files as they are on `base`, on a branch, with no shell quoting."""
+        files: dict[str, str | None] = {}
+        for name, old, new in edits:
+            text = files.get(name) or self.blob(base, name)
+            assert old in text, f"{old!r} is not in {name} on {base}"
+            files[name] = text.replace(old, new)
+        self.put(branch, files, *flags)
 
     def tracked(self, rev: str) -> list[str]:
         return self.git("ls-tree", "-r", "--name-only", rev).splitlines()
@@ -144,32 +185,72 @@ class Repo:
         assert done.code == 0, done.both
         return json.loads(done.out)
 
+    def task(self, name: str) -> dict:
+        return next(t for t in self.json("status", "--json")["tasks"] if t["name"] == name)
+
     def overlaps(self) -> dict[str, dict]:
         return {o["surface"]: o for o in self.json("status", "--json")["overlaps"]}
 
-    def task(self, name: str) -> dict:
-        return next(t for t in self.json("status", "--json")["tasks"] if t["name"] == name)
+
+def make_repo(path: Path, binary: str) -> Repo:
+    made = Repo(path, binary)
+    made.home.mkdir(parents=True, exist_ok=True)
+    made.path.mkdir(parents=True, exist_ok=True)
+    made.git("init", "-q", "-b", "main")
+    made.git("config", "user.name", "Pat")
+    made.git("config", "user.email", "pat@example.com")
+    return made
 
 
 @pytest.fixture
 def repo(tmp_path, quilt_bin) -> Repo:
     """A repository on `main` with Python, JavaScript, Rust, a changelog and a plain note."""
-    made = Repo(tmp_path / "repo", quilt_bin)
-    made.home.mkdir()
-    made.path.mkdir()
-    made.git("init", "-q", "-b", "main")
-    made.git("config", "user.name", "Pat")
-    made.git("config", "user.email", "pat@example.com")
+    made = make_repo(tmp_path / "repo", quilt_bin)
     for name, text in FILES.items():
         made.write(name, text)
     made.commit("first")
-    # Installed dependencies: untracked, ignored, and so not on any branch.
+    # Installed dependencies: untracked, ignored, and so on no branch.
     made.write(".venv/lib/site.py", "installed\n")
     made.write("node_modules/dep/index.js", "module.exports = 1;\n")
     return made
 
 
 @pytest.fixture
+def empty_repo(tmp_path, quilt_bin) -> Repo:
+    """A repository with no commit."""
+    return make_repo(tmp_path / "empty", quilt_bin)
+
+
+@pytest.fixture
 def quilt(repo):
-    """Run the binary in the scratch repository: quilt(*args) returns code, out and err."""
+    """Run the binary in the scratch repository: quilt(*args) gives code, out and err."""
     return repo.quilt
+
+
+@pytest.fixture(scope="session")
+def tier_problem(tmp_path_factory, quilt_bin):
+    """Why a kind of view cannot be made on this machine, or None when it can."""
+    seen: dict[str, str | None] = {}
+
+    def problem(tier: str) -> str | None:
+        if tier not in seen:
+            probe = make_repo(tmp_path_factory.mktemp(f"probe-{tier}") / "repo", quilt_bin)
+            probe.write("a.txt", "a\n")
+            probe.commit("first")
+            done = probe.quilt("run", "probe", "--tier", tier, "--", "true")
+            seen[tier] = None if done.code == 0 else done.err.strip().splitlines()[0]
+        return seen[tier]
+
+    return problem
+
+
+@pytest.fixture
+def need_tier(tier_problem):
+    """Skip the test, with the reason given by the binary, when a kind of view is unavailable."""
+
+    def need(tier: str) -> None:
+        why = tier_problem(tier)
+        if why:
+            pytest.skip(f"no {tier} view on this machine: {why}")
+
+    return need

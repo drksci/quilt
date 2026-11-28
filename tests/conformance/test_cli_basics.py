@@ -1,0 +1,230 @@
+"""The command line itself: version, usage errors, -C, init, brief and survey."""
+
+import re
+
+COMMANDS = [
+    "status",
+    "switch",
+    "run",
+    "clean",
+    "lock",
+    "assign",
+    "locks",
+    "unlock",
+    "merge",
+    "plan",
+    "init",
+    "brief",
+    "mcp",
+    "survey",
+]
+
+
+def test_version_prints_a_version_number(quilt):
+    done = quilt("--version")
+    assert done.code == 0
+    assert re.fullmatch(r"(git[- ]quilt )?\d+\.\d+\.\d+\S*", done.out.strip())
+
+
+def test_no_command_is_a_usage_error(quilt):
+    done = quilt()
+    assert done.code == 2
+    assert "usage" in done.err.lower() and done.out == ""
+
+
+def test_an_unknown_command_is_a_usage_error_that_names_it(quilt):
+    done = quilt("bogus")
+    assert done.code == 2
+    assert "bogus" in done.err and done.out == ""
+
+
+def test_help_lists_every_command_and_each_command_answers_help(quilt):
+    done = quilt("--help")
+    assert done.code == 0
+    for name in COMMANDS:
+        assert name in done.out
+    for name in COMMANDS:
+        assert quilt(name, "--help").code == 0, name
+
+
+def test_a_missing_required_argument_is_a_usage_error(quilt):
+    for args in (["run"], ["merge"], ["clean"], ["switch"], ["lock"], ["plan"]):
+        done = quilt(*args)
+        assert done.code == 2 and "usage" in done.err.lower(), args
+
+
+def test_a_flag_with_a_value_it_does_not_allow_is_a_usage_error(quilt):
+    assert quilt("run", "b", "--tier", "bogus", "--", "true").code == 2
+    assert quilt("status", "--bogus").code == 2
+
+
+def test_outside_a_repository_the_error_says_to_pass_dash_c(repo, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    done = repo.quilt("status", cwd=outside)
+    assert done.code == 1
+    assert "not a Git repository" in done.err and "-C" in done.err
+
+
+def test_dash_c_names_the_repository_from_anywhere(repo, tmp_path):
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    repo.edit("b", "echo x >> notes.txt")
+    done = repo.quilt("-C", str(repo.path), "status", cwd=outside)
+    assert done.code == 0 and "b  1 edit" in done.out
+    assert repo.quilt("-C", str(repo.path), "locks", cwd=outside).out.strip() == "no locks"
+
+
+def test_a_subdirectory_of_the_repository_works_like_its_root(repo):
+    repo.edit("b", "echo x >> notes.txt")
+    done = repo.quilt("status", cwd=repo.path / "src")
+    assert done.code == 0 and "b  1 edit" in done.out
+
+
+def test_a_repository_with_no_commit_is_told_to_make_one(empty_repo):
+    done = empty_repo.quilt("run", "b", "--", "true")
+    assert done.code == 1 and "no commit yet" in done.err and "Make a first commit" in done.err
+
+
+def test_status_in_a_repository_with_no_commit_fails_with_git_text(empty_repo):
+    # QUESTION: `status` and `init` in a repository with no commit print Git's own
+    # "ambiguous argument 'HEAD'" text, where `run` says "no commit yet. Make a first commit".
+    for command in ("status", "init"):
+        done = empty_repo.quilt(command)
+        assert done.code == 1 and "Git does not know that revision" in done.err
+
+
+def test_init_reports_what_it_found_and_writes_nothing(repo):
+    repo.write("AGENTS.md", "Run `make test` before a commit.\n")
+    repo.write("scripts/check", "#!/bin/sh\nexit 0\n", 0o755)
+    repo.write(".github/workflows/ci.yml", "on: push\n")
+    repo.commit("rules")
+    before = (repo.git("for-each-ref"), (repo.path / ".git" / "quilt").exists())
+    done = repo.quilt("init")
+    assert done.code == 0
+    assert f"quilt in {repo.path.resolve()}" in done.out
+    assert re.search(r"shared with views\s+\.venv, node_modules", done.out)
+    assert re.search(r"rule files found\s+AGENTS.md", done.out)
+    assert re.search(r"check command\s+scripts/check", done.out)
+    assert "Nothing was written" in done.out
+    assert "git quilt run BRANCH -- COMMAND" in done.out
+    assert (repo.git("for-each-ref"), (repo.path / ".git" / "quilt").exists()) == before
+    assert repo.git("status", "--porcelain") == ""
+
+
+def test_init_json_gives_the_same_facts_as_data(repo):
+    repo.write("AGENTS.md", "Run `make test` before a commit.\n")
+    repo.write("Makefile", "test:\n\ttrue\n")
+    repo.write("scripts/check", "#!/bin/sh\nexit 0\n", 0o755)
+    repo.write(".github/workflows/ci.yml", "on: push\n")
+    repo.commit("rules")
+    found = repo.json("init", "--json")
+    assert found["repository"] == str(repo.path.resolve())
+    assert found["tracked_files"] == len(repo.git("ls-files").splitlines())
+    assert found["branch"] == "main"
+    assert found["view"] in ("overlay", "clone", "copy", "checkout")
+    assert found["untracked_at_top"] == [".venv", "node_modules"]
+    assert found["rule_files"] == ["AGENTS.md"]
+    assert found["tool_directories"] == [".github"]
+    assert found["workflows"] == [".github/workflows/ci.yml"]
+    assert found["check_commands"][0] == "scripts/check"
+    assert "make test" in found["check_commands"]
+    assert found["tasks"] == 0
+
+
+def test_init_counts_the_branches_in_flight(repo):
+    repo.edit("one", "echo x >> notes.txt")
+    repo.edit("two", "echo y >> CHANGES.md")
+    assert repo.json("init", "--json")["tasks"] == 2
+    assert re.search(r"branches in flight\s+2", repo.quilt("init").out)
+
+
+def test_brief_outside_a_view_says_how_to_start_and_merge(repo):
+    done = repo.quilt("brief")
+    assert done.code == 0
+    assert "`git quilt run BRANCH -- COMMAND`" in done.out
+    assert "`git quilt merge BRANCH`" in done.out
+    assert "`git quilt status`" in done.out
+    assert "none were found" in done.out
+    assert "You are on branch" not in done.out
+
+
+def test_brief_names_the_rule_files_and_check_commands_the_repository_has(repo):
+    repo.write("CONTRIBUTING.md", "Run `pytest -q` first.\n")
+    repo.write("scripts/check", "#!/bin/sh\nexit 0\n", 0o755)
+    repo.write(".github/workflows/ci.yml", "on: push\n")
+    repo.commit("rules")
+    out = repo.quilt("brief").out
+    assert "`CONTRIBUTING.md`" in out
+    assert "`.github/workflows/ci.yml`" in out
+    assert "`scripts/check`" in out and "`pytest -q`" in out
+    assert "none were found" not in out
+
+
+def test_brief_says_where_a_locked_path_comes_from(repo):
+    assert "`git quilt locks`" in repo.quilt("brief").out
+
+
+def history(repo, base_only=False):
+    """Commits in three languages: a unit added, a body changed, a signature changed."""
+    steps = [
+        ("lib.py", lambda t: t + "\n\ndef gamma(x):\n    return x\n", "add gamma"),
+        ("lib.py", lambda t: t.replace("x * 2", "x * 3"), "change a body"),
+        ("app.js", lambda t: t.replace("greet(name)", "greet(name, other)"), "change a signature"),
+        ("src/lib.rs", lambda t: t + "\npub fn mul(a: i32) -> i32 {\n    a\n}\n", "add mul"),
+    ]
+    for name, change, message in steps[: 1 if base_only else None]:
+        repo.write(name, change((repo.path / name).read_text()))
+        repo.commit(message)
+
+
+def test_survey_prints_a_report_of_how_history_collides(repo):
+    history(repo)
+    done = repo.quilt("survey")
+    assert done.code == 0
+    assert re.search(r"^5 commits, window of 8, \d+ pairs", done.out)
+    assert "by file" in done.out and "by unit" in done.out and "by kind" in done.out
+    for kind in ("code", "list", "derived", "opaque"):
+        assert re.search(rf"^\s+{kind}\s+\d+\s+\d+\s+\d+", done.out, re.M)
+    assert "shape of commits" in done.out
+
+
+def test_survey_json_gives_the_raw_counts(repo):
+    history(repo)
+    found = repo.json("survey", "--json")
+    assert found["commits"] == 5 and found["window"] == 8
+    assert found["pairs"] == 10 and found["edge_change_commits"] >= 1
+    assert set(found["files_by_kind"]) == {"code", "list", "derived", "opaque"}
+    assert set(found["shapes"]) == {"no code", "interiors only", "adds a unit", "changes an edge"}
+    assert found["shapes"]["changes an edge"] >= 1
+
+
+def test_survey_reads_only_as_many_commits_as_asked_in_the_window_given(repo):
+    history(repo)
+    done = repo.quilt("survey", "-n", "3", "-w", "2")
+    assert re.search(r"^3 commits, window of 2, 2 pairs", done.out)
+    assert repo.json("survey", "--json", "--commits", "3", "--window", "2")["commits"] == 3
+
+
+def test_survey_reads_history_from_the_revision_named(repo):
+    history(repo)
+    assert repo.json("survey", "HEAD~2", "--json")["commits"] == 3
+
+
+def test_survey_with_too_little_history_says_to_raise_n(repo):
+    done = repo.quilt("survey")
+    assert done.code == 1 and "fewer than two commits" in done.err and "-n" in done.err
+
+
+def test_survey_of_an_unknown_revision_says_how_to_look_for_one(repo):
+    history(repo, base_only=True)
+    done = repo.quilt("survey", "no-such-rev")
+    assert done.code == 1 and "Git does not know that revision" in done.err
+    assert "git log" in done.err
+
+
+def test_survey_writes_nothing(repo):
+    history(repo)
+    before = repo.git("for-each-ref")
+    repo.quilt("survey")
+    assert repo.git("for-each-ref") == before and repo.git("status", "--porcelain") == ""
