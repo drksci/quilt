@@ -8,6 +8,12 @@
 [![python 3.11+](https://img.shields.io/badge/python-3.11%2B-257de0)](pyproject.toml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-00b894)](LICENSE)
 
+</div>
+
+Agents that work in parallel are usually given a Git worktree each, and they divide the work by file. Files are the wrong unit. Two agents that add a line to the same changelog, or write different functions in the same module, will conflict when their worktrees merge, and someone has to stop and untangle it. quilt divides the work by hole instead. A change is laid out as function signatures with placeholder bodies, each hole is given to one agent, and each agent fills its hole in a thin private layer over the one repository. Filling one hole cannot conflict with filling another, so each agent's work merges as soon as it is finished, and the repository's tests only need to run when a signature changes.
+
+<div align="center">
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of the code and the dependencies, and three of the four conflict when they merge back. With quilt there is one copy of each, every agent sees it through a thin layer holding only its own changes, and all four land." src="docs/img/topology-light.svg" width="860"></picture>
 
 <img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="860">
@@ -16,11 +22,7 @@
 
 </div>
 
-Agents that work in parallel are usually given a Git worktree each, and they divide the work by file. Files are the wrong unit. Two agents that add a line to the same changelog, or write different functions in the same module, will conflict when their worktrees merge, and someone has to stop and untangle it. quilt divides the work by hole instead. A change is laid out as function signatures with placeholder bodies, each hole is given to one agent, and each agent fills its hole in a thin private layer over the one repository. Filling one hole cannot conflict with filling another, so each agent's work merges as soon as it is finished, and the repository's tests only need to run when a signature changes.
-
 ## Four agents, one repository
-
-The usual way to run agents in parallel is a Git worktree for each. Every agent then has its own copy of the code and the dependencies, and the copies meet for the first time when they merge. With quilt the agents share one repository. Each sees it through a thin layer that holds only its own changes.
 
 Here is one test of the difference. A new module in [flask](https://github.com/pallets/flask) declares four functions with placeholder bodies. Four Claude Code agents are started at the same moment, one per function, each with a prompt like this and nothing else:
 
