@@ -13,7 +13,7 @@ title: Many agents, one repository
 <a class="button" href="pages/">Watch a replay</a>
 <a class="button" href="https://github.com/drksci/quilt">GitHub</a>
 </div>
-<picture class="hero-picture"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/hero-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="One request to httpx, given to four agents. quilt lays the change out piece by piece in the one repository, each agent fills its own pieces at the same time, and each merges when done, with nothing installed. With a git worktree each, the repository exists four times and is installed four times." src="img/hero-light.svg"></picture>
+<picture class="hero-picture"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/hero-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg"><img alt="One request to WordPress, split across four agents, on one console screen. Each agent works in a view of its own over the one repository. The change is laid out as patches, each agent fills its own, and each merges when done. Then the same request run both ways, with no model: 207 of 207 withheld tests pass with both, a git worktree each adds 414 MB and four set-ups, quilt adds 1 MB." src="img/hero-light.svg"></picture>
 </div>
 
 <section class="idea">
@@ -25,6 +25,7 @@ title: Many agents, one repository
 <table>
 <thead><tr><th>With a worktree each</th><th>Seen</th></tr></thead>
 <tbody>
+<tr><td>A full copy each, set up again</td><td>341 to 583 MB for four agents on WordPress, against 1 MB (<a href="status#wordpress-seven-real-changes-both-ways">runs</a>)</td></tr>
 <tr><td>A full copy each, dependencies installed again</td><td>94 MB for four agents on httpx (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
 <tr><td>One agent calls code another has not written yet</td><td>the first httpx run, made with no outline (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
 <tr><td>Every agent adds a changelog line, and they collide</td><td>three of four merges refused (<a href="status#real-agents-both-ways">run</a>)</td></tr>
@@ -154,5 +155,5 @@ def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
 <small><svg class="ic" style="color:var(--soft)" aria-hidden="true"><use href="pages/icons.svg#info"/></svg>Status</small>
 <h2>Alpha</h2>
 </div>
-<p>The tests pass on Linux and on macOS in CI, and nobody has used it on a Mac yet. A Rust build passes the same black-box suite as the Python one and is not the installed one yet. <a href="status">Status</a> lists what is built, what is measured and what is not verified.</p>
+<p>The tests pass on Linux and macOS in CI. Nobody has used it on a Mac yet. quilt is written in Rust. <a href="status">Status</a> lists what is built, what is measured and what is not verified.</p>
 </section>

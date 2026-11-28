@@ -374,6 +374,24 @@ The worst thing on the table is agent time in `fill`, which plain code cannot sh
 
 Merges that wait on a check are handled without an agent, in this order: a check that fails after a clean merge parks the fill and merges it again once the others have; an identical change on two branches is taken once by Git; and a conflict in the loose text of a code file (imports, for example) is left to whoever settles it, because taking the union of both sides would sometimes duplicate a line that a check does not see.
 
+### WordPress: seven real changes, both ways
+
+Seven changes from the history of [WordPress](https://github.com/WordPress/wordpress-develop) (6,989 files), three of them security fixes. Each is loaded at its parent commit and split into four parts by file. No model runs: each part applies its share of the change's own diff, so the figures are the tools' own cost. One run each, on 28 November 2026, 4 cores, PHP 8.3, MariaDB over a Unix socket with a database per branch. The data is `docs/pages/results-wordpress.json`, and `scripts/bench_real.py KEY OUT --dry-run --n 4` repeats a row.
+
+| Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |
+|---|---|---|---|---|---|
+| [one careful helper for stripping script tags](https://github.com/WordPress/wordpress-develop/commit/8c0adc93) | 207 of 207 | 414 MB | 1 MB | 4.0 s | 2.8 s |
+| [three holes in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
+| [bcrypt for passwords, BLAKE2b for keys](https://github.com/WordPress/wordpress-develop/commit/f444639e) | 195 of 195 | 490 MB | 1 MB | 5.9 s | 2.7 s |
+| [one public answer to 'does this theme have a theme.json'](https://github.com/WordPress/wordpress-develop/commit/6a9e92dc) | 20 of 20 | 341 MB | 1 MB | 6.6 s | 2.2 s |
+| [abilities declare the capabilities they need](https://github.com/WordPress/wordpress-develop/commit/1881d63d) | 180 of 180 | 543 MB | 1 MB | 6.3 s | 3.0 s |
+| [unicode email addresses](https://github.com/WordPress/wordpress-develop/commit/2001ef14) | 300 of 300 | 524 MB | 1 MB | 5.5 s | 3.1 s |
+| [revisions and autosaves for templates in the REST API](https://github.com/WordPress/wordpress-develop/commit/1f51e1f4) | 22 of 22 | 414 MB | 1 MB | 5.2 s | 2.6 s |
+
+Both tools accepted every merge and left every part merged. The hero picture is drawn from the first row by `scripts/hero.py`.
+
+One of these, the script-tag helper, was also run once with four real agents (Claude Code, Sonnet 5.5). That run is not counted as a result, because the benchmark was at fault twice: the request did not name the function the withheld tests call, so both tools ended with the same 7 of 207 tests in error, and the plan's check pointed at a test file the agents are not given, so quilt's plan stopped at the outline and the parts were merged one by one. Both faults are fixed in `scripts/bench_tasks.py`. What that run did measure: 512 MB added by the worktrees against 2 MB, 92.5 s against 93.8 s, and $0.62 against $0.81. It has not been run again.
+
 ### A view's size, two ways of reading it
 
 The view table above reads the filesystem's used space before and after, which gives about 6.4 MB for an overlay view on flask. `du` on the same kind of view, after flask's 494 tests ran in it, gives 76 KB: one `.pytest_cache` and the view's records. The benchmark reports `du`, rounded up to 1 MB, for both tools. What the other 6 MB is has not been traced.

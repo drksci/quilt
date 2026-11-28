@@ -19,7 +19,7 @@ quilt aims to remove those costs on any existing repository, in any language, an
 <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/hero-tall-dark.svg">
 <source media="(max-width: 640px)" srcset="img/hero-tall-light.svg">
 <source media="(prefers-color-scheme: dark)" srcset="img/hero-dark.svg">
-<img alt="One request to httpx, given to four agents. quilt lays the change out piece by piece in the one repository, each agent fills its own pieces at the same time, and each merges when done, with nothing installed. With a git worktree each, the repository exists four times and is installed four times." src="img/hero-light.svg">
+<img alt="One request to WordPress, split across four agents, on one console screen. Each agent works in a view of its own over the one repository. The change is laid out as patches, each agent fills its own, and each merges when done. Then the same request run both ways, with no model: 207 of 207 withheld tests pass with both, a git worktree each adds 414 MB and four set-ups, quilt adds 1 MB." src="img/hero-light.svg">
 </picture>
 
 This is a recorded run on httpx, drawn from its log ([the figures](status.md#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)). The steps below take the same path more slowly, on a file of four small functions that can be read in full.

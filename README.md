@@ -18,7 +18,7 @@ Git subcommands for running coding agents side by side.
 <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="docs/img/hero-tall-dark.svg">
 <source media="(max-width: 640px)" srcset="docs/img/hero-tall-light.svg">
 <source media="(prefers-color-scheme: dark)" srcset="docs/img/hero-dark.svg">
-<img alt="One request to httpx, given to four agents. quilt lays the change out piece by piece in the one repository, each agent fills its own pieces at the same time, and each merges when done, with nothing installed. With a git worktree each, the repository exists four times and is installed four times." src="docs/img/hero-light.svg" width="100%">
+<img alt="One request to WordPress, split across four agents, on one console screen. Each agent works in a view of its own over the one repository. The change is laid out as patches, each agent fills its own, and each merges when done. Then the same request run both ways, with no model: 207 of 207 withheld tests pass with both, a git worktree each adds 414 MB and four set-ups, quilt adds 1 MB." src="docs/img/hero-light.svg" width="100%">
 </picture>
 
 </div>
@@ -39,6 +39,7 @@ Give four agents one change and they get in each other's way. The usual fix is a
 
 | With a worktree each | Seen in |
 |---|---|
+| Every agent gets a full copy and sets it up again | WordPress, four agents: 341 to 583 MB over seven changes, against 1 MB ([runs](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)) |
 | Every agent gets a full copy and installs the dependencies again | httpx, four agents: 94 MB, installed four times ([run](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)) |
 | Every agent adds a changelog line, and the lines collide | flask, a small task: three of four merges refused ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
 | A signature change merges cleanly and breaks its callers | flask, a small task: the main line left failing ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
@@ -59,7 +60,7 @@ An agent works in a view: a thin layer over the one repository that holds only w
 
 You already do this in tests. To test code that calls a service nobody has written yet, you mock it: agree the interface, fake the body, build against it. quilt does that in the repository.
 
-Take the request in the picture above, a real one from [httpx](https://github.com/encode/httpx/commit/f8981f3d). Before the agents start, the shared piece goes in with its final shape and a stand-in body:
+Take a real request from [httpx](https://github.com/encode/httpx/commit/f8981f3d). Before the agents start, the shared piece goes in with its final shape and a stand-in body:
 
 ```python
 # httpx/_client.py, in the outline
@@ -140,7 +141,21 @@ The changelog case, on a small flask example drawn from its recorded run:
 
 ## Results
 
-One real task so far has been run by real agents with both tools starting from the same outline: the httpx request above, four Claude Code agents (Sonnet 5.5), one run.
+Seven real changes from WordPress's history, three of them security fixes, each split four ways and run with both tools. No model is involved: the change's own diff stands in for the agents, so this measures the tools and nothing else.
+
+| Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |
+|---|---|---|---|---|---|
+| [one careful helper for stripping script tags](https://github.com/WordPress/wordpress-develop/commit/8c0adc93) | 207 of 207 | 414 MB | 1 MB | 4.0 s | 2.8 s |
+| [three holes in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
+| [bcrypt for passwords, BLAKE2b for keys](https://github.com/WordPress/wordpress-develop/commit/f444639e) | 195 of 195 | 490 MB | 1 MB | 5.9 s | 2.7 s |
+| [one public answer to 'does this theme have a theme.json'](https://github.com/WordPress/wordpress-develop/commit/6a9e92dc) | 20 of 20 | 341 MB | 1 MB | 6.6 s | 2.2 s |
+| [abilities declare the capabilities they need](https://github.com/WordPress/wordpress-develop/commit/1881d63d) | 180 of 180 | 543 MB | 1 MB | 6.3 s | 3.0 s |
+| [unicode email addresses](https://github.com/WordPress/wordpress-develop/commit/2001ef14) | 300 of 300 | 524 MB | 1 MB | 5.5 s | 3.1 s |
+| [revisions and autosaves for templates in the REST API](https://github.com/WordPress/wordpress-develop/commit/1f51e1f4) | 22 of 22 | 414 MB | 1 MB | 5.2 s | 2.6 s |
+
+Every merge was accepted by both. The worktree time is mostly setting up four copies ([figures and method](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)).
+
+One task has been run by real agents with both tools starting from the same outline: an httpx request, four Claude Code agents (Sonnet 5.5), one run.
 
 | | git worktree | quilt | quilt, second run |
 |---|---|---|---|
@@ -159,6 +174,6 @@ Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, rip
 
 ## Status
 
-Alpha, and nothing is released yet. The tests pass on Linux in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust, and the paste-to-agent line compiles it on first use until a release with ready binaries exists. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha, and nothing is released yet. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust, and the paste-to-agent line compiles it on first use until a release with ready binaries exists. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

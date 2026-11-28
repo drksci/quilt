@@ -20,7 +20,8 @@ from pathlib import Path
 from bench_charts import FONT, INK, text
 
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
-RUN = "httpx-proxy"
+RUN = "wp-script-tag-helper"
+DATA = "results-wordpress.json"
 LOOP = 36.0  # seconds for one pass
 FADE = 35.5  # everything fades here, then the story starts again
 
@@ -52,7 +53,7 @@ def facts(data: dict) -> dict:
         coded = {path for path, _, _ in pieces}
         pieces += [(p, Path(p).name, False) for p in run["touches"][branch] if p not in coded]
         for path, name, code in pieces:
-            file = Path(path).name if code else "docs and changelog"
+            file = Path(path).name if code else "other files"
             blocks.setdefault(file, []).append(
                 {
                     "name": name,
@@ -80,6 +81,9 @@ def facts(data: dict) -> dict:
         "tests": judged[0]["passed"] if judged[0]["passed"] == judged[1]["passed"] else None,
         "total": judged[0]["total"],
         "checked": any(s["phase"] == "check" and s["ok"] for s in run["quilt"]["steps"]),
+        "how": "No model: the change's own diff, split into parts"
+        if data.get("agents") == "scripts"
+        else "Real agents, one request",
         "told": [" ".join(a["told"].replace("`", "").split()) for a in run["agents"]],
         "files": [len(run["touches"].get(b, [])) for b in branches],
         "branches": branches,
@@ -166,47 +170,21 @@ def badge(x, y, n, fill, ink) -> str:
     )
 
 
-def layout(f: dict, x0: float, y0: float, room: float, tall: bool) -> tuple[list[dict], float]:
-    """Where each block's label and tiles go. Returns the tiles and the bottom of the last one."""
-    tiles, gap, h = [], 6, 30
-    code_blocks = [(k, v) for k, v in f["blocks"].items() if k != "docs and changelog"]
-    other = [(k, v) for k, v in f["blocks"].items() if k == "docs and changelog"]
-
-    def place(name, pieces, x, y, cols, w):
+def layout(f: dict, x0: float, y0: float, room: float, cols: int) -> tuple[list[dict], float]:
+    """Where each file's label and tiles go: each file under the shortest column so far."""
+    tiles, gap, h = [], 8, 28
+    w = (room - (cols - 1) * gap) / cols
+    heights = [y0] * cols
+    for name, pieces in f["blocks"].items():
+        c = heights.index(min(heights))
+        x, y = x0 + c * (w + gap), heights[c]
         for i, piece in enumerate(pieces):
             tiles.append(
-                {
-                    **piece,
-                    "x": x + (i % cols) * (w + gap),
-                    "y": y + 14 + (i // cols) * (h + gap),
-                    "w": w,
-                    "h": h,
-                    "block": name if i == 0 else None,
-                    "bx": x,
-                    "by": y + 6,
-                }
+                {**piece, "x": x, "y": y + 14 + i * (h + 5), "w": w, "h": h}
+                | {"block": name if i == 0 else None, "bx": x, "by": y + 8}
             )
-        return y + 14 + ((len(pieces) - 1) // cols + 1) * (h + gap)
-
-    if tall:
-        y = y0
-        for name, pieces in code_blocks + other:
-            long = max(len(p["name"]) for p in pieces) > 13
-            cols = 2 if long else 3
-            y = place(name, pieces, x0, y, cols, (room - (cols - 1) * gap) / cols) + 8
-        return tiles, y - 8
-    # Wide: the code blocks side by side, a block of many small pieces three across.
-    widths = [3 * 72 + 2 * gap if len(p) > 4 else 140 for _, p in code_blocks]
-    spare = (room - sum(widths)) / max(len(widths) - 1, 1)
-    x, bottom = x0, y0
-    for (name, pieces), w in zip(code_blocks, widths, strict=True):
-        many = len(pieces) > 4
-        bottom = max(bottom, place(name, pieces, x, y0, 3 if many else 1, 72 if many else 140))
-        x += w + spare
-    for name, pieces in other:
-        cols = len(pieces)
-        bottom = place(name, pieces, x0, bottom + 6, cols, (room - (cols - 1) * 8) / cols)
-    return tiles, bottom
+        heights[c] = y + 14 + len(pieces) * (h + 5) + 6
+    return tiles, max(heights) - 6
 
 
 def cloth(reel: Reel, f: dict, tiles: list[dict]) -> None:
@@ -219,8 +197,12 @@ def cloth(reel: Reel, f: dict, tiles: list[dict]) -> None:
         done = MERGE + 1.6 + f["merged"].get(k, k - 1) * 0.7
         if t["block"]:
             reel.at(lay, code(t["bx"], t["by"], t["block"], ink["soft"], 10))
-        small = w < 100
-        name = code(x + (6 if small else 8), y + 19, t["name"], ink["text"], 10 if small else 10.5)
+        short = (
+            t["name"]
+            if len(t["name"]) <= (w - 34) / 6.1
+            else t["name"][: int((w - 40) / 6.1)] + "…"
+        )
+        name = code(x + 8, y + 18, short, ink["text"], 10)
         reel.at(lay, box(x, y, w, h, ink["soft"], ink["surface"], dash="3 3") + name)
         if t["patch"]:  # the stitch: this piece is marked in the source until it is filled
             reel.at(
@@ -248,17 +230,17 @@ def heading(reel: Reel, x, y, small: str, words: str) -> None:
 
 
 def ask(reel: Reel, f: dict, x, y, w) -> None:
-    """Scene 1: the console splits the request into parts, one for each agent."""
-    ink, chars = reel.ink, int((w - 86) / 6.4)
-    heading(reel, x, y, "Console", f"One request, {f['agents']} agents")
+    """Scene 1: the request split into parts, one for each agent."""
+    ink, wide = reel.ink, w >= 500
+    heading(reel, x, y, f["how"], f"One request, {f['agents']} agents")
+    chars, high = int((w - (92 if wide else 24)) / 6.1), 24 if wide else 40
     for n, told in enumerate(f["told"], 1):
-        cy = y + 44 + (n - 1) * 30
-        row = box(x, cy, w, 24, ink["grid"], ink["surface"], r=12)
+        cy = y + 44 + (n - 1) * (high + 6)
+        row = box(x, cy, w, high, ink["grid"], ink["surface"], r=12)
         row += badge(x + 14, cy + 12, n, ink["quilt"], ink["surface"])
         row += text(x + 28, cy + 16, f"Agent {n}", ink["text"], 11, weight="600")
-        row += code(
-            x + 80, cy + 16, textwrap.shorten(told, chars, placeholder="…"), ink["soft"], 10
-        )
+        short = textwrap.shorten(told, chars, placeholder="…")
+        row += code(x + 80 if wide else x + 12, cy + (16 if wide else 32), short, ink["soft"], 10)
         reel.at(ASK + 0.6 + 0.5 * n, row)
 
 
@@ -319,12 +301,12 @@ def gantt(reel: Reel, f: dict, name: str, x, y, w, longest: float) -> float:
     ink, arm = reel.ink, f["arms"][name]
     rows = ["plan"] + f["branches"]
     left, top = 54, 20
-    scale = (w - left - 44) / longest
+    scale = (w - left) / longest
     out = [text(x, y + 10, name, ink["text"], 12, weight="600")]
     for i in range(len(rows)):
         ry = y + top + i * 16
         out.append(text(x, ry + 10, "plan" if i == 0 else f"Agent {i}", ink["soft"], 10))
-        out.append(box(x + left, ry + 2, w - left - 44, 10, "none", ink["grid"], r=2, opacity=0.5))
+        out.append(box(x + left, ry + 2, w - left, 10, "none", ink["grid"], r=2, opacity=0.5))
     for s in arm["steps"]:
         tone = PHASES.get(s["phase"])
         if tone is None:
@@ -336,13 +318,10 @@ def gantt(reel: Reel, f: dict, name: str, x, y, w, longest: float) -> float:
         )
     bottom = y + top + len(rows) * 16
     reel.always("".join(out))
-    cover = box(x + left - 1, y + top, w - left - 43, len(rows) * 16, "none", ink["panel"], r=0)
+    cover = box(x + left - 1, y + top, w - left + 2, len(rows) * 16, "none", ink["panel"], r=0)
     reel.sweep(REPLAY + 0.8, 3.6, cover)
-    end = x + left + arm["wall_seconds"] * scale + 6
-    reel.at(
-        REPLAY + 4.4,
-        text(end, y + top + 12, f"{arm['wall_seconds']:.0f} s", ink["text"], 11, weight="700"),
-    )
+    took = text(x + w, y + 10, seconds(arm["wall_seconds"]), ink["text"], 12, "end", "700")
+    reel.at(REPLAY + 4.4, took)
     return bottom
 
 
@@ -366,6 +345,10 @@ def replay(reel: Reel, f: dict, x, y, w, cols) -> None:
         kx += 26 + 6.2 * len(words)
 
 
+def seconds(n: float) -> str:
+    return f"{n:.1f} s" if n < 10 else f"{n:.0f} s"
+
+
 def rows(f: dict) -> list[tuple[str, str, str]]:
     """The figures the log holds for both tools, in the order a reader asks for them."""
     w, q = f["arms"]["git worktree"], f["arms"]["quilt"]
@@ -380,7 +363,7 @@ def rows(f: dict) -> list[tuple[str, str, str]]:
     if n:
         out.append(("Dependencies installed", f"{n} times", "never"))
     out.append(("Disk added", f"{w['disk_mb']} MB", f"{q['disk_mb']} MB"))
-    out.append(("Wall time", f"{w['wall_seconds']:.0f} s", f"{q['wall_seconds']:.0f} s"))
+    out.append(("Wall time", seconds(w["wall_seconds"]), seconds(q["wall_seconds"])))
     if w.get("cost_usd") and q.get("cost_usd"):
         out.append(("Model cost", f"${w['cost_usd']:.2f}", f"${q['cost_usd']:.2f}"))
     return out
@@ -389,7 +372,7 @@ def rows(f: dict) -> list[tuple[str, str, str]]:
 def figures(reel: Reel, f: dict, x, y, w) -> float:
     """Scene 6, and the picture when nothing moves: the figures side by side."""
     ink = reel.ink
-    heading(reel, x, y, f"{f['repository']} · {f['agents']} agents", "Side by side")
+    heading(reel, x, y, f["how"], "Side by side")
     c1, c2 = x + w * 0.62, x + w * 0.86
     top = y + 46
     reel.always(
@@ -424,9 +407,11 @@ def hero(data: dict, mode: str, w: int = 900) -> str:
     ink, wide = reel.ink, w >= 600
     pad = 22 if wide else 14
     x, room = pad, w - 2 * pad
-    ask_lines = textwrap.wrap(f["request"], int((room - 16) / 6.9))[:2]
+    ask_lines = textwrap.wrap(
+        f["request"], int((room - 16) / 6.9), max_lines=2 if wide else 3, placeholder="…"
+    )
     y = 44 + 17 * len(ask_lines) + 18  # where a scene starts
-    tiles, cloth_bottom = layout(f, x, y + 44, room, tall=not wide)
+    tiles, cloth_bottom = layout(f, x, y + 36, room, 4 if wide else 2)
     high = max(
         cloth_bottom + 48 - y,
         (250 if wide else 300),
@@ -498,7 +483,7 @@ def hero(data: dict, mode: str, w: int = 900) -> str:
 
 if __name__ == "__main__":
     images = Path(sys.argv[1])
-    data = json.loads((images.parent / "pages" / "results-real.json").read_text())
+    data = json.loads((images.parent / "pages" / DATA).read_text())
     for mode in INK:
         (images / f"hero-{mode}.svg").write_text(hero(data, mode))
         (images / f"hero-tall-{mode}.svg").write_text(hero(data, mode, 360))

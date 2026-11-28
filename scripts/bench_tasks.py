@@ -871,7 +871,8 @@ TASKS = {
             parent="3b5b6ed6063d576810e02848cc28fd3fac404536",
             request="passwords are still hashed with something older than half our users. switch to a "
             "modern hash, keep every existing hash working, rehash quietly when people next log in, "
-            "and try not to lock out the whole user base while you're at it",
+            "and try not to lock out the whole user base while you're at it. the fast hash for keys "
+            "is wp_fast_hash() and wp_verify_fast_hash()",
             withheld=(
                 "tests/phpunit/includes/bootstrap.php",
                 "tests/phpunit/includes/class-wp-fake-hasher.php",
@@ -1045,8 +1046,8 @@ TASKS = {
             commit="8c0adc93df9501da684fef9c53cbc9de8c2ea487",
             parent="4baf0a1eda8df99c8f6c9c57ee4d796962f5626e",
             request="we strip script tags off captured javascript with a regex in six places and hope. write "
-            "one careful helper that does it properly and complains when it is misused, and use it "
-            "everywhere",
+            "one careful helper, wp_remove_surrounding_empty_script_tags(), that does it properly "
+            "and complains when it is misused, and use it everywhere",
             withheld=(
                 "tests/phpunit/tests/customize/manager.php",
                 "tests/phpunit/tests/dependencies/scripts.php",
@@ -1054,7 +1055,7 @@ TASKS = {
             ),
             test=f"{RUN_TESTS} tests/phpunit/tests/dependencies/wpRemoveSurroundingEmptyScriptTags.php "
             "tests/phpunit/tests/dependencies/scripts.php tests/phpunit/tests/customize/manager.php",
-            check=f"{RUN_TESTS} tests/phpunit/tests/dependencies/wpRemoveSurroundingEmptyScriptTags.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/dependencies/wpInlineScriptTag.php",
             existing=f"{RUN_TESTS} <a test file>",
             **PHP,
             focus=("src/wp-includes/script-loader.php", "src/wp-includes/functions.php"),
@@ -1157,7 +1158,8 @@ TASKS = {
             commit="6a9e92dc76e397737cdf5f2322c2540eacaf0c45",
             parent="410889469f29a39c308619c7437d8a7520575860",
             request="every plugin asks whether the active theme has a theme.json and each one gets it wrong in "
-            "its own way. give them one public function for it, and use it wherever core guesses",
+            "its own way. give them one public function for it, wp_theme_has_theme_json(), and use it "
+            "wherever core guesses",
             withheld=(
                 "tests/phpunit/data/themedir1/block-theme-child-no-theme-json/style.css",
                 "tests/phpunit/data/themedir1/default-child-no-theme-json/style.css",
@@ -1237,7 +1239,7 @@ TASKS = {
             ),
             test=f"{RUN_TESTS} tests/phpunit/tests/rest-api/wpRestTemplateRevisionsController.php "
             "tests/phpunit/tests/rest-api/wpRestTemplateAutosavesController.php",
-            check=f"{RUN_TESTS} tests/phpunit/tests/rest-api/wpRestTemplateRevisionsController.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/rest-api/wpRestTemplatesController.php",
             existing=f"{RUN_TESTS} <a test file>",
             **PHP,
             focus=("src/wp-includes/post.php", "src/wp-includes/class-wp-post-type.php"),
