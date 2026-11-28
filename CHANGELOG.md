@@ -33,3 +33,6 @@
 - Added one set of icons beside the colour tokens (`scripts/tokens.py` writes `docs/pages/icons.svg` and `logo.svg`): the quilt mark, hole, patch, branch, merge, check, back, conflict, agent. The replay page uses them for quilt's steps, the agents in each header and a status line under each transcript. The page now shows only the run with real agents; the scripted run stays at `#scripted`.
 - On the replay page a prompt is one line in the shared view and the whole message when its agent is followed; turns ease in, a reply is typed out, and playback starts at 2×.
 - On the replay page one turn of an agent is one line that shows what it is doing and then what it said; selecting it shows the prompt, the tools and the whole reply. Each column header is one line. The `git worktree` column shows only Git commands.
+- The playback row on the replay page follows shadcn/ui: a ghost icon button, its slider and the time, in one bordered row. The explain skill now says to take controls from an established kit and to ask before inventing one.
+- On the replay page each worker is a numbered chip with a shell icon, and every quilt or git call is a chip followed by what it acted on and how it ended.
+- The quilt mark is two branches drawn as threads that cross once and join, in its own pink, purple and cyan. Chips on the replay page have no fill.

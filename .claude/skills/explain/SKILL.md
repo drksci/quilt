@@ -67,13 +67,17 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 - **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. This palette passes the colour-vision checks in both modes in the order the charts place colours side by side; a new adjacency has to be checked again.
 - **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
 
+## Controls
+
+A button, a slider, a toggle, a card: take the look and the behaviour from an established kit, shadcn/ui first, then Tailwind's defaults, and write it in the page's plain CSS with the tokens. The playback row is shadcn's ghost icon button and Slider. Do not invent a control or an interaction when a known one fits. Where nothing fits and something new seems needed, ask the owner before building it.
+
 ## Icons
 
 There is one set of icons, beside the colours in `scripts/tokens.py`, written to `docs/pages/icons.svg` (and the quilt mark alone to `docs/pages/logo.svg`). Use one with `<svg><use href="icons.svg#name"/></svg>`. Each takes the colour of the text around it, so give it the role's colour from the table above. Do not draw a new icon in a page or a script; add it to the set.
 
 | Icon | Means | Usual colour |
 |---|---|---|
-| `quilt` | quilt itself: three patches and a hole | its own |
+| `quilt` | quilt itself: two branches as threads, crossing once and stitched into one | its own (pink, purple, cyan; used nowhere else) |
 | `hole` | a signature whose body is still a placeholder | `edit` |
 | `patch` | a hole that has been filled | `merge` |
 | `branch` | a branch, or the main line | `edit` |

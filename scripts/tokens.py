@@ -59,7 +59,7 @@ def css() -> str:
 
 # The icons, drawn on a 16 by 16 grid. Each takes the colour of the text around it, so
 # the place that uses one gives it a role's colour. The quilt mark alone has colours of
-# its own: three patches and one hole.
+# its own.
 STROKE = (
     'fill="none" stroke="currentColor" stroke-width="1.5" '
     'stroke-linecap="round" stroke-linejoin="round"'
@@ -100,19 +100,41 @@ ICONS = {
     "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
     # the tests ran
     "check": f'<circle cx="8" cy="8" r="5.8" {STROKE}/>' + _line("m5.5 8.2 1.8 1.8 3.3-3.6"),
+    # playback
+    "play": '<path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" '
+    'fill="currentColor"/>',
+    "pause": '<rect x="3.5" y="3" width="3.2" height="10" rx="1" fill="currentColor"/>'
+    '<rect x="9.3" y="3" width="3.2" height="10" rx="1" fill="currentColor"/>',
+    # a worker's shell
+    "shell": f'<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" {STROKE}/>'
+    + _line("M4.8 6.3 7 8l-2.2 1.7M8.6 10h2.6"),
     # an agent
     "agent": _line(_SPARK),
 }
 
 
-def quilt_mark(ink: dict[str, str]) -> str:
-    """Three patches and a hole. The one mark with its own colours."""
+# The mark's own colours. They are used nowhere else, so they carry no meaning in a chart.
+MARK = {"warp": "#ff4fa3", "warp2": "#8b5cf6", "weft": "#19c8e6"}
+
+
+def quilt_mark(ink: dict[str, str] | None = None) -> str:
+    """Two branches as threads: they cross once and are stitched into one."""
+
+    def thread(d: str, colour: str) -> str:
+        return (
+            f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="1.9" '
+            'stroke-linecap="round"/>'
+        )
+
+    def knot(x: float, y: float, colour: str) -> str:
+        return f'<circle cx="{x}" cy="{y}" r="2.1" fill="{colour}"/>'
+
     return (
-        f'<rect x="1" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["edit"]}"/>'
-        f'<rect x="8.6" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["merge"]}"/>'
-        f'<rect x="1" y="8.6" width="6.4" height="6.4" rx="1.6" fill="{ink["run"]}"/>'
-        f'<rect x="9.3" y="9.3" width="5" height="5" rx="1.3" fill="none" stroke="{ink["model"]}" '
-        'stroke-width="1.3" stroke-dasharray="1.8 1.5" stroke-linecap="round"/>'
+        thread("M12.2 4C12.2 8.2 4.6 6.8 7.4 11.4", MARK["weft"])
+        + thread("M3.8 4C3.8 8.2 11.4 6.8 8.6 11.4", MARK["warp"])
+        + knot(3.8, 3.2, MARK["warp"])
+        + knot(12.2, 3.2, MARK["weft"])
+        + knot(8, 12.6, MARK["warp2"])
     )
 
 
