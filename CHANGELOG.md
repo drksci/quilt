@@ -65,3 +65,6 @@
 - Under the results table the replay page charts every measure by task as small charts side by side.
 - A step in the transcript stays on one line and is cut with an ellipsis; the whole reason is on hover.
 - No gradients on the replay page: the slider's fill and the stripe on quilt chips are flat bands.
+- Three commands also answer to the words a team already uses: `git quilt split` (`plan`), `git quilt claim` (`lock`) and `git quilt land` (`merge`). The replay page uses one short word for each thing quilt does: split, stub, land, stale, update; the icons are renamed to match.
+- The strip of agent time under each transcript has labelled cells with their seconds, on a light tint of the side's colour.
+- Every row of a transcript on the replay page sits on one grid: the chip, what it acted on, the badge and the note line up from row to row, and rows have one height.

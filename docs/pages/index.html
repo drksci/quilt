@@ -109,10 +109,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r) var(--r) 0 0; height: 470px; overflow: auto;
   font-size: 12.5px; line-height: 1.55; padding: 12px 14px; }
 .term code, .term pre, .term .mono { font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.term .e { margin: 0 0 9px; }
+.term { --c1: 124px; --c2: 132px; }
+.term .e { margin: 0; }
+@media (max-width: 520px) { .term { --c1: 104px; --c2: 112px; } }
 .term .e.later { display: none; }
 .term .clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.term .ask { display: flex; justify-content: flex-end; margin: 2px 0 14px; }
+.term .ask { display: flex; justify-content: flex-end; margin: 2px 0 10px; }
 .term .ask .bubble { background: var(--panel); border-radius: 12px 12px 3px 12px; padding: 7px 12px; max-width: 88%; }
 .term .user { display: flex; flex-direction: column; align-items: flex-end; margin-top: 14px; }
 .term .user .who { font-size: 11px; color: var(--soft); margin: 0 4px 2px; }
@@ -139,8 +141,11 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 .term { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .term .e:not(.later) { animation: none; } .term { scroll-behavior: auto; } }
-.term .agent { margin: 0 0 6px; }
-.term .agent summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.term .agent { margin: 0; }
+.term .agent summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: var(--c1) auto minmax(0, 1fr); align-items: center; min-height: 30px; white-space: nowrap; }
+.term .agent summary .chip { justify-self: start; }
+.term .agent summary i { grid-column: 2; margin-right: 8px; }
+.term .agent summary .act { grid-column: 3; }
 .term .agent summary::-webkit-details-marker { display: none; }
 .term .agent summary .chip { font: 500 11.5px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 .term .agent summary svg { color: var(--soft); }
@@ -153,8 +158,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .tag { display: block; font-size: 10.5px; color: var(--soft); opacity: .8; }
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
-.term .quilt, .term .cmd { margin: 8px 0; }
-.term .by { display: flex; align-items: center; gap: 8px; margin: 3px 0; min-width: 0; }
+.term .quilt, .term .cmd { margin: 0; }
+.term .by { display: grid; grid-template-columns: var(--c1) var(--c2) auto minmax(0, 1fr); align-items: center; min-height: 30px; min-width: 0; }
+.term .by .chip { justify-self: start; }
+.term .by b { overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+.term .by .badge { grid-column: 3; margin-right: 8px; justify-self: start; }
+.term .by .why { grid-column: 4; }
 .term .by b { font-weight: 600; white-space: nowrap; }
 .term .by .why { color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 11.5px; font-weight: 500; line-height: 1.5; padding: 1px 8px 1px 6px;
@@ -174,7 +183,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .snip .path span { border: 1px solid var(--grid); border-radius: var(--r); padding: 0 6px; background: var(--panel); }
 .snip .path span.bad { border-color: var(--bad); }
 .snip .path i { font-style: normal; color: var(--soft); }
-.snip { margin: 6px 0 0; border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
+.snip { margin: 2px 0 8px; border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
 .snip .name { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); padding: 2px 8px; background: var(--panel); display: flex; justify-content: space-between; gap: 8px; }
 .snip .src { height: auto; max-height: 190px; border: none; border-radius: 0; font-size: 11px; padding: 4px 0; }
 .follow { display: block; width: 100%; border-radius: 0; border-width: 0 1px; border-color: var(--grid); background: var(--surface); color: var(--edit); font-size: 12px; padding: 4px; }
@@ -188,7 +197,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .pick button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; }
 .spent { margin-top: 8px; }
-.flame { width: 100%; height: 38px; display: block; }
+.flame { width: 100%; height: auto; display: block; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
 table { width: 100%; max-width: 900px; border-collapse: collapse; font-size: 13px; border-top: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); }
@@ -350,7 +359,7 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} functions to write`, "one for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: "the plan" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "split", sym: ["split", "edit"], flow: [`${holes.length} stubs`, "one for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a stub", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
@@ -363,13 +372,13 @@ function events(arm) {
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it revises its work" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
-        const badge = s.ok ? ["merged", "merge", "check"] : ["conflict", "read", "conflict"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "revise", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["revise", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
+        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it updates its work" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
+        const badge = s.ok ? ["landed", "merge", "check"] : ["conflict", "read", "conflict"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "land" : "update", sym: s.ok ? [checked ? "tested" : "land", "merge"] : ["update", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
       }
       seen(s);
     } else {
-      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "revise", sym: ["revise", "edit"], flow: [called(s.who), "a function it calls has changed"] });
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "update", sym: ["update", "edit"], flow: [called(s.who), "stale: a function it calls has changed"] });
       const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
       const turns = s.trace || [];
@@ -379,7 +388,7 @@ function events(arm) {
       seen(s);
     }
   }
-  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`main → ${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree", flow: [`main → ${made.length} copies`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
   return out.sort((x, y) => x.t - y.t);
 }
 
@@ -441,7 +450,7 @@ function turn(e) {
 function flame(arm) {
   const tree = {};
   const add = (path, seconds) => { let node = tree; for (const [name, kind] of path) { node[name] = node[name] || { kind, seconds: 0, under: {} }; node[name].seconds += seconds; node = node[name].under; } };
-  const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["revise", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
+  const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["update", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
   for (const s of steps(arm)) {
     if (!PHASE[s.phase]) continue;
     const phase = PHASE[s.phase], who = [called(s.who), phase[1]], turns = s.trace || [];
@@ -452,7 +461,7 @@ function flame(arm) {
     }
     add([phase, who], Math.max(0, s.seconds - used));
   }
-  const frames = [], order = ["set up", "work", "revise", "settling conflicts", "merge", "model", "read", "edit", "run"];
+  const frames = [], order = ["set up", "work", "update", "settling conflicts", "merge", "model", "read", "edit", "run"];
   const lay = (under, level, x) => {
     const names = Object.keys(under).sort((a, b) => (order.includes(a) ? order.indexOf(a) : 99) - (order.includes(b) ? order.indexOf(b) : 99) || under[b].seconds - under[a].seconds);
     for (const name of names) { frames.push([level, x, x + under[name].seconds, name, under[name].kind]); lay(under[name].under, level + 1, x); x += under[name].seconds; }
@@ -470,12 +479,12 @@ function keyMoments() {
   const holes = scenario.holes || [];
   for (const s of steps("quilt")) {
     const why = s.said || "";
-    if (s.phase === "declare") add("declare", end(s), "quilt", `The change is laid out as ${holes.length} holes: each function's signature, with a placeholder body.`);
+    if (s.phase === "declare") add("declare", end(s), "quilt", `The request is split into ${holes.length} stubs: each function's signature, with no body yet.`);
     else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
-    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to revise.", [["quilt", s.who]]);
-    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. quilt asks it to revise, with a note saying what changed.", [["quilt", s.who]]);
-    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run on the merged result first.");
-    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in bodies. No other code can depend on a body, so it merges at once.");
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to update.", [["quilt", s.who]]);
+    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its work is stale, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
+    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run before it lands. Main stays green.");
+    else if (s.phase === "merge") add("merged", end(s), "quilt", "This work only fills in a stub. No other code can depend on a function's body, so it lands at once.");
   }
   for (const s of steps("worktree")) {
     if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "added a line to the same file as an agent already merged, so this merge conflicts. It has to stop and settle it.", [["worktree", s.who]]);
@@ -569,9 +578,9 @@ function build() {
     filesBox.append(fcard);
 
     // the agents' time, under the status line
-    const { frames, total } = made[arm], W = 540, fh = 6, levels = Math.max(...frames.map((f) => f[0])) + 1, tall = levels * (fh + 2);
+    const { frames, total } = made[arm], W = 540, fh = 15, levels = Math.max(...frames.map((f) => f[0])) + 1, tall = levels * (fh + 2);
     const root = document.createElementNS(NS, "svg");
-    root.setAttribute("viewBox", `0 0 ${W} ${tall}`); root.setAttribute("class", "flame"); root.setAttribute("role", "img"); root.setAttribute("preserveAspectRatio", "none");
+    root.setAttribute("viewBox", `0 0 ${W} ${tall}`); root.setAttribute("class", "flame"); root.setAttribute("role", "img");
     root.setAttribute("aria-label", `Where the agents' time went: ${title}, ${total.toFixed(0)} seconds of agent time in all`);
     const clip = document.createElementNS(NS, "clipPath"); clip.setAttribute("id", `${arm}-sofar`);
     const upto = document.createElementNS(NS, "rect");
@@ -584,10 +593,16 @@ function build() {
       if (w < 0.8) continue;
       const box = { x: (x0 / widest) * W + 0.5, y: level * (fh + 2) + 0.5, width: Math.max(0.6, w - 1.4), height: fh, rx: 1.5 };
       const outline = document.createElementNS(NS, "rect"), solid = document.createElementNS(NS, "rect");
-      for (const [k, v] of Object.entries({ ...box, fill: "none", stroke: tone, "stroke-width": 0.8, opacity: 0.45 })) outline.setAttribute(k, v);
-      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: 1 - 0.14 * Math.min(level, 4) })) solid.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ ...box, fill: "none", stroke: tone, "stroke-width": 0.8, opacity: 0.4 })) outline.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: 0.2 })) solid.setAttribute(k, v);
       const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; outline.append(tip);
       root.append(outline); done.append(solid);
+      const said = `${name} ${(x1 - x0).toFixed(0)} s`;
+      if (w > said.length * 4.9 + 8 || w > name.length * 4.9 + 8) {
+        const label = document.createElementNS(NS, "text");
+        for (const [k, v] of Object.entries({ x: box.x + 4, y: box.y + 10.5, "font-size": 9, fill: "var(--text)" })) label.setAttribute(k, v);
+        label.textContent = w > said.length * 4.9 + 8 ? said : name; label.style.pointerEvents = "none"; root.append(label);
+      }
     }
     root.append(done);
     root.dataset.scale = W / widest;
@@ -665,7 +680,7 @@ function draw() {
       $("span", { class: "gap" }),
       $("span", {}, `${Math.min(t, result.wall_seconds).toFixed(1)} s`),
       set === "live" ? $("span", {}, `$${cost.toFixed(2)}`) : null,
-      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "revise" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? (refused > 1 ? "revisions" : "revision") : refused > 1 ? "conflicts" : "conflict"}`) : null,
+      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "update" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? "stale" : refused > 1 ? "conflicts" : "conflict"}`) : null,
       tests ? $("span", { class: tests[1] }, icon(tests[0], tests[1]), tests[2]) : null].filter(Boolean));
     const term = document.getElementById(`${arm}-term`);
     document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {

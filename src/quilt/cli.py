@@ -18,6 +18,9 @@ from . import status as statuses
 from .git import GitError
 from .survey import KINDS, SHAPES, Report, survey
 
+# The words a team already uses for the same things: split the work, claim a piece, land it.
+ALSO = {"split": "plan", "claim": "lock", "land": "merge"}
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="git quilt", description=__doc__)
@@ -26,7 +29,9 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
 
     def command(name: str, text: str, *arguments: str, json_too: bool = False):
-        made = commands.add_parser(name, help=text, description=text)
+        made = commands.add_parser(
+            name, help=text, description=text, aliases=[a for a, to in ALSO.items() if to == name]
+        )
         for argument in arguments:
             made.add_argument(argument)
         if json_too:
@@ -82,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
-    repo, name = args.repo, args.command
+    repo, name = args.repo, ALSO.get(args.command, args.command)
     if name == "status":
         found = statuses.status(repo)
         print(json.dumps(found.as_dict(), indent=2) if args.json else statuses.render(found))
