@@ -60,7 +60,8 @@ header nav a:hover { color: var(--text); }
 #marks button.on::after { height: 9px; top: -1px; }
 #caption { display: flex; align-items: center; gap: var(--s2); min-height: 40px; padding: var(--s2) 160px var(--s2) var(--s3); border-top: 1px solid var(--grid); }
 #caption:empty { display: none; }
-#caption .about { color: inherit; } #caption .about:hover { text-decoration: underline; }
+#caption .about { color: inherit; } #caption .about:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
+#caption:not(.on) .about { color: var(--soft); }
 #caption > .ic { color: var(--soft); }
 #caption > a { min-width: 0; }
 #count { position: absolute; right: var(--s3); bottom: var(--s2); font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
@@ -99,19 +100,25 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .chip, .badge, .screens button, .screens .active { height: 24px; line-height: 1; }
 
 /* transcript */
-.term { --c1: 128px; --c2: 152px; overflow: auto; padding: var(--s4); scroll-behavior: smooth; }
+.term { --c1: 128px; --c2: 152px; overflow: auto; padding: var(--s4); }
 .term .mono { font: 12px/20px var(--mono); }
 .term pre, .term code { font: 12px/20px var(--mono); }
-@media (max-width: 520px) { .term { --c1: 120px; --c2: 104px; } }
 .term .e { margin: 0; }
 .term .e.later { display: none; }
-.term .e:not(.later) { animation: arrive .25s ease-out; }
+.term .e.enter { animation: arrive .25s ease-out; }
 @keyframes arrive { from { opacity: 0; transform: translateY(4px); } }
-@media (prefers-reduced-motion: reduce) { .term .e:not(.later) { animation: none; } .term { scroll-behavior: auto; } .dots i { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .term .e.enter, .term .act.swap, .term .agent.now summary .chip svg, .dots i { animation: none; } .term .fold, .term .agent::details-content { transition: none; } }
+:root { interpolate-size: allow-keywords; }
+.term .agent::details-content { block-size: 0; overflow: hidden; transition: block-size .25s ease, content-visibility .25s allow-discrete; }
+.term .agent[open]::details-content { block-size: auto; }
+.term .act.swap { animation: swap .2s ease-out; }
+@keyframes swap { from { opacity: 0; transform: translateY(3px); } }
+.term .agent.now summary .chip svg { animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
 .lead .term .e:not(.ask):not(.think) { display: none; }
 .lead .screens .others button[data-who]:not([data-who=""]) { display: none; }
 .term .think { display: flex; align-items: center; gap: var(--s2); color: var(--soft); min-height: 32px; }
-.dots { display: inline-flex; gap: 3px; } .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--soft); animation: beat 1.1s infinite ease-in-out; }
+.dots { display: inline-flex; gap: 3px; } .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--soft); animation: beat 1.1s infinite ease-in-out; } /* deslop-ignore 19: an activity dot is round, as in the agent apps */
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes beat { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 .term .ask { display: flex; justify-content: flex-end; margin: 0 0 var(--s3); }
@@ -121,6 +128,15 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .by b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: var(--s2); }
 .term .by .badge { grid-column: 3; margin-right: var(--s2); justify-self: start; }
 .term .by .why { grid-column: 4; color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.term .by .badge + .why { grid-column: 4; }
+@media (max-width: 520px) {
+  .term { --c1: 124px; }
+  .term .by { grid-template-columns: var(--c1) auto minmax(0, 1fr); padding: var(--s1) 0; }
+  .term .by b { grid-column: 2 / -1; }
+  .term .by .badge { grid-column: 2; grid-row: 2; margin-top: var(--s1); }
+  .term .by .why { grid-column: 2 / -1; grid-row: 2; }
+  .term .by .badge + .why { grid-column: 3; margin-top: var(--s1); }
+}
 .term .agent summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: var(--c1) auto minmax(0, 1fr); align-items: center; min-height: 32px; white-space: nowrap; }
 .term .agent summary::-webkit-details-marker { display: none; }
 .term .agent summary .chip { justify-self: start; }
@@ -134,7 +150,9 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .agent p { margin: 0; white-space: pre-wrap; color: var(--text); }
 .term .marked > .by, .term .agent.marked > summary { background: var(--mark); box-shadow: -8px 0 0 var(--mark), 8px 0 0 var(--mark); border-radius: 2px; }
 .term .folds { cursor: pointer; }
-.term .folds:not(.now):not(.open) .snip { display: none; }
+.term .fold { display: grid; grid-template-rows: 0fr; opacity: 0; visibility: hidden; transition: grid-template-rows .25s ease, opacity .2s ease, visibility 0s .25s; }
+.term .fold > .inner { overflow: hidden; min-height: 0; }
+.term .folds.active .fold, .term .folds.open .fold { grid-template-rows: 1fr; opacity: 1; visibility: visible; transition-delay: 0s; }
 .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font: 12px/1 var(--mono); padding: 0 var(--s2) 0 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
 .chip.q { position: relative; padding-left: 10px; overflow: hidden; box-shadow: inset 3px 0 0 var(--mark-2); }
 .chip.q::before, .chip.q::after { content: ""; position: absolute; left: 0; width: 3px; height: 34%; }
@@ -387,8 +405,8 @@ function snippet(found, caption, onto) {
   const where = $("div", { class: "path" }, $("span", {}, base(found.path)));
   if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
   if (onto) where.append($("i", {}, caption === "conflict" ? "✕" : "→"), $("span", { class: caption === "conflict" ? "bad" : "" }, onto));
-  return $("div", { class: "snip" }, where,
-    $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " "), r.note ? $("em", {}, r.note) : null))));
+  return $("div", { class: "fold" }, $("div", { class: "inner" }, $("div", { class: "snip" }, where,
+    $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " "), r.note ? $("em", {}, r.note) : null))))));
 }
 function turn(e) {
   const row = $("div", { class: `e ${e.kind} later` });
@@ -404,6 +422,7 @@ function turn(e) {
       $("div", { class: "more" }, $("div", { class: "bubble" }, plain(e.told)),
         e.tools.length ? $("pre", {}, e.tools.map((tool) => tool.text).join("\n")) : null,
         e.said ? $("p", {}, plain(e.said)) : null));
+    fold.querySelector("summary").addEventListener("click", () => { fold.dataset.mine = fold.open ? "" : "1"; });
     fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act; fold.task = asked(e.who);
     return fold;
   } else if (e.kind === "cmd" || e.kind === "quilt") {
@@ -453,7 +472,7 @@ function keyMoments() {
   for (const s of steps("quilt")) {
     const why = s.said || "";
     if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a stub: a function's signature, with no body yet.`);
-    else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
+    else if (s.phase === "fill") add("fill", Math.max(s.start, (steps("worktree").find((x) => x.phase === "fill" && x.who === s.who) || s).start) + 0.05, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
     else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to update.", [["quilt", s.who]]);
     else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
     else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.");
@@ -469,16 +488,19 @@ function keyMoments() {
   return out.sort((a, b) => a.t - b.t);
 }
 
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+let rest = 0, spot = false, prevT = -0.001;  // the end-of-replay rest, whether a key moment is in the spotlight, the time of the last frame
 let moments = [], hold = 0, directed = [], hovering = false, led = false, stirred = -1e9;
 const screenTo = {};
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
   t = Math.min(at ?? 0, span);
+  prevT = t - 0.001; rest = 0;
   moments = keyMoments(); hold = 0; led = false;
   document.getElementById("marks").replaceChildren(...moments.map((m) => {
     const b = $("button", { class: m.side, style: `left:${(m.t / span) * 100}%`, title: m.text, "aria-label": `Go to ${m.t.toFixed(0)} seconds: ${m.text}` });
-    b.onclick = () => { t = m.t + 0.01; setPlaying(false); draw(); };
+    b.onclick = () => { t = m.t + 0.01; setPlaying(false); snapAll(); draw(); };
     return b;
   }));
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
@@ -499,10 +521,12 @@ function build() {
     only[arm] = names.includes(only[arm]) ? only[arm] : "";
     const term = $("div", { class: "term", id: `${arm}-term`, tabindex: 0, "aria-label": `What was run and what it said: ${title}` });
     const follow = $("button", { class: "follow", id: `${arm}-follow`, hidden: "" }, "Follow the replay ↓");
-    follow.onclick = () => { delete term.dataset.away; follow.hidden = true; term.dataset.auto = "1"; term.scrollTop = term.scrollHeight; };
+    term.dataset.snap = "1";
+    follow.onclick = () => { delete term.dataset.away; follow.hidden = true; term.dataset.snap = "1"; draw(); };
     for (const e of events(arm)) {
       const row = turn(e);
       row.dataset.t = e.t; row.dataset.end = e.end ?? e.t; row.dataset.who = e.who || "";
+      row.addEventListener("animationend", (ev) => { if (ev.target === row) row.classList.remove("enter"); });
       term.append(row);
     }
     const v = data.versions || {};
@@ -516,6 +540,8 @@ function build() {
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
     const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" });
     const everyone = ["", ...scenario.agents.map((a) => a.branch)];
+    // an agent's turn is open on its own screen, and closed again afterwards, unless the reader opened it
+    const openFor = (name) => term.querySelectorAll(".agent").forEach((row) => { row.open = (!!name && row.dataset.who === name) || !!row.dataset.mine; });
     const show = () => {
       const now = only[arm];
       const active = $("span", { class: "active", title: now ? asked(now) : "Everything, as the one who hands out the work sees it" },
@@ -523,18 +549,22 @@ function build() {
       const others = $("span", { class: "others" }, ...everyone.filter((name) => name !== now).map((name) => {
         const b = $("button", { "data-who": name, "aria-label": name ? `Show ${called(name)}` : "Show main", title: name ? `${called(name)}: ${asked(name)}` : "main: everything" },
           icon(name ? "shell" : "branch"), name ? String(everyone.indexOf(name)) : "main");
-        b.onclick = () => { only[arm] = name; term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); show(); draw(); };
+        b.onclick = () => { only[arm] = name; openFor(name); term.dataset.snap = "1"; show(); draw(); };
         return b;
       }));
       screens.replaceChildren(active, others);
     };
     show();
-    screenTo[arm] = (name) => { only[arm] = name; term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); show(); };
+    screenTo[arm] = (name) => { only[arm] = name; openFor(name); term.dataset.snap = "1"; show(); };
     // the column's name and repository sit above the card; the screens are the card's header row
     const top = $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: `https://github.com/${data.repository}/tree/${data.commit}` }, octocat(), data.repository));
     arms.append($("div", { class: "col" }, top, $("section", { class: "card", id: arm, "aria-label": title }, $("div", { class: "head" }, screens), term, follow, $("div", { class: "status", id: `${arm}-out` }))));
+    // only the reader's own scrolling stops the following; the page's own scrolling does not
+    let userAt = -1e9;
+    for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) term.addEventListener(ev, () => { userAt = performance.now(); }, { passive: true });
+    term.addEventListener("pointermove", (ev) => { if (ev.buttons) userAt = performance.now(); });
     term.onscroll = () => {
-      if (term.dataset.auto) { delete term.dataset.auto; return; }
+      if (performance.now() - userAt > 1200) return;
       if (term.scrollHeight - term.scrollTop - term.clientHeight > 40) term.dataset.away = "1"; else delete term.dataset.away;
       follow.hidden = !term.dataset.away;
     };
@@ -618,29 +648,50 @@ function draw() {
       b.hidden = !!who && !all.some((x) => x.who === who && x.start <= t && x.phase !== "reserve" && x.phase !== "workspace");
       b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "declare" || x.phase === "reserve")));
     });
-    let lastShown = null;
     term.classList.toggle("one", !!only[arm]);
+    const smooth = playing && !REDUCED.matches && t >= prevT && t - prevT < 1.5;
     term.querySelectorAll(".e").forEach((row) => {
       const hidden = t < +row.dataset.t || (row.dataset.until && t > +row.dataset.until) || (only[arm] && row.dataset.who && row.dataset.who !== only[arm]);
+      // a row enters once, when the replay reaches it; switching screens never replays it
+      const fresh = smooth && !hidden && row.classList.contains("later") && +row.dataset.t > prevT;
       row.classList.toggle("later", !!hidden);
+      row.classList.remove("enter");
+      if (fresh) { void row.offsetWidth; row.classList.add("enter"); }
       row.classList.toggle("now", !hidden && t < +row.dataset.end);
-      const about = !hidden && here && (!here.side || here.side === arm) && t - here.t < 6 && Math.abs(+row.dataset.t - here.t) < (here.side ? 0.03 : 1.2);
+      const near = Math.abs(+row.dataset.t - (here ? here.t : 0)) < (here && here.side ? 0.03 : 1.2);
+      const about = !hidden && here && (!here.side || here.side === arm) && (playing ? spot : t - here.t < 6) && near;
       row.classList.toggle("marked", !!about);
-      if (!hidden) lastShown = row;
+      if (hidden) { row.wasBusy = false; row.finishedAt = 0; }
       if (!hidden && row.act) {
         const busy = t < +row.dataset.end;
         const step = busy ? [...row.steps].reverse().find((x) => x.at <= t) : null;
-        const typed = (t - +row.dataset.end) / (0.5 * speed);
-        const text = busy ? (step ? step.text : row.task) : (typed < 1 && playing ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
-        if (row.act.textContent !== text) row.act.textContent = text;
+        // the reply types in for half a second of real time once the agent finishes; paused or scrubbed, it is whole
+        if (busy) { row.wasBusy = true; row.finishedAt = 0; }
+        else if (row.wasBusy && smooth) { row.wasBusy = false; row.finishedAt = performance.now(); }
+        else row.wasBusy = false;
+        const typed = row.finishedAt && playing && !REDUCED.matches ? (performance.now() - row.finishedAt) / 500 : 1;
+        const text = busy ? (step ? step.text : row.task) : (typed < 1 ? row.said.slice(0, Math.ceil(row.said.length * Math.max(typed, 0))) : row.said);
+        if (row.act.textContent !== text) {
+          const swapping = busy && smooth && row.act.textContent;
+          row.act.textContent = text;
+          if (swapping) { row.act.classList.remove("swap"); void row.act.offsetWidth; row.act.classList.add("swap"); }
+        }
         row.act.classList.toggle("mono", busy && !!step);
       }
     });
+    // one snippet is open at a time: the latest step still in view
+    const folds = [...term.querySelectorAll(".folds:not(.later)")];
+    const current = [...folds].reverse().find((r) => r.classList.contains("now"));
+    folds.forEach((r) => r.classList.toggle("active", r === current));
     const follow = document.getElementById(`${arm}-follow`);
-    if (playing && lastShown && !term.dataset.away) { term.dataset.auto = "1"; term.scrollTop = term.scrollHeight; }
+    const goal = term.scrollHeight - term.clientHeight, gap = goal - term.scrollTop;
+    if (term.dataset.snap) { delete term.dataset.snap; term.scrollTop = goal; }
+    else if (playing && !term.dataset.away && gap > 0) term.scrollTop = gap < 1 || REDUCED.matches ? goal : term.scrollTop + Math.max(1, gap * 0.2);
     follow.hidden = !term.dataset.away;
   }
+  prevT = t;
 }
+const snapAll = () => { for (const [arm] of ARMS) document.getElementById(`${arm}-term`).dataset.snap = "1"; };
 
 // The results table is computed by scripts/bench_table.py and read from leaderboard.json.
 let board = null;
@@ -650,6 +701,7 @@ function summary() {
     ["Resolved", "up", (r) => r.resolved / r.tasks, (r) => `${r.resolved}/${r.tasks}`],
     ["Interference", "down", (r) => r.interference, (r) => r.interference.toFixed(2)],
     ["Slowdown", "down", (r) => r.slowdown, (r) => `${r.slowdown.toFixed(2)}×`],
+    ["Disk", "down", (r) => (r.disk ?? null), (r) => (r.disk == null ? "n/a" : `${r.disk.toFixed(0)} MB`)],
     ["Cost", "down", (r) => r.dollars, (r) => (r.dollars === null ? "n/a" : `$${r.dollars.toFixed(2)}`)],
     ["Score", "up", (r) => r.score, (r) => r.score.toFixed(0)],
   ];
@@ -674,7 +726,7 @@ function summary() {
   document.getElementById("tasks").replaceChildren(
     $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
     ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
-  document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
+  document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
 }
 
 // Each measure by task for each tool, on the run with a model where there is one: one small chart
@@ -746,26 +798,33 @@ function choose(name, key, at) {
 function tick(now) {
   if (playing) {
     hovering = now - stirred < 2500;
-    if (hovering) { if (hold > now) hold += now - last; }
-    else if (t < 0.02 && !led) { led = true; hold = now + 1900; t = 0.02; }
+    if (hovering) { if (hold > now) hold += now - last; if (rest) rest += now - last; }
+    else if (t < 0.02 && !led) { led = true; hold = now + 1900; t = 0.02; }  // the opening beat: the request, then "Working on it"
     else if (now >= hold) {
       if (directed.length) { for (const arm of directed) screenTo[arm](""); directed = []; }
-      const before = t;
-      t += ((now - last) / 1000) * speed;
-      const reached = moments.find((m) => m.t > before && m.t <= t);
-      if (reached) {
-        t = reached.t + 0.01; hold = now + (reached.focus.length ? 4200 : 2800);
-        for (const [arm, who] of reached.focus) { screenTo[arm](who); directed.push(arm); }
+      if (t >= span) {
+        // rest on the finished state, then start again from the opening beat
+        if (!rest) rest = now + 4000;
+        else if (now >= rest) { t = 0; led = false; rest = 0; prevT = -0.001; for (const [arm] of ARMS) { screenTo[arm](""); delete document.getElementById(`${arm}-term`).dataset.away; } }
+      } else {
+        const before = t;
+        t = Math.min(span, t + ((now - last) / 1000) * speed);
+        const reached = moments.find((m) => m.t > before && m.t <= t);
+        if (reached) {
+          t = reached.t + 0.01; hold = now + (reached.focus.length ? 4000 : 3000);
+          for (const [arm, who] of reached.focus) { screenTo[arm](who); directed.push(arm); }
+        }
       }
     }
-    if (t > span + 2) { t = 0; led = false; }
+    spot = hold > now;  // a key moment is in the spotlight: the hold, the countdown, the marked row and the caption share it
     document.getElementById("arms").classList.toggle("lead", led && now < hold && t < 0.05);
+    document.getElementById("caption").classList.toggle("on", spot);
     draw();
   }
   const held = playing && hovering;  // the replay is waiting for the pointer: show a pause cursor
   for (const id of ["arms", "caption"]) document.getElementById(id).classList.toggle("holding", held);
   const left = hold - now, count = document.getElementById("count");
-  const say = !playing ? "" : hovering ? "paused while you look" : left > 0 && t > 0.05 ? `resumes in ${Math.ceil(left / 1000)}` : "";
+  const say = !playing ? "" : hovering ? "paused while you look" : rest ? `restarts in ${Math.max(1, Math.ceil((rest - now) / 1000))}` : left > 0 && t > 0.05 ? `resumes in ${Math.ceil(left / 1000)}` : "";
   if (count.textContent !== say) count.textContent = say;
   last = now;
   requestAnimationFrame(tick);
@@ -775,7 +834,7 @@ function setPlaying(on) {
   const play = document.getElementById("play");
   play.setAttribute("aria-label", on ? "Pause" : "Play");
   play.querySelector("use").setAttribute("href", `icons.svg#${on ? "pause" : "play"}`);
-  if (!on) history.replaceState(null, "", `${link()}/${t.toFixed(1)}`);
+  if (!on) { history.replaceState(null, "", `${link()}/${t.toFixed(1)}`); document.getElementById("caption").classList.add("on"); draw(); }  // paused: spotlight and whole replies
 }
 
 const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch(() => null);
@@ -793,12 +852,12 @@ Promise.all([load("results-live.json"), load("results.json"), load("leaderboard.
     zone.addEventListener("pointermove", () => { stirred = performance.now(); });
     zone.addEventListener("pointerleave", () => { stirred = -1e9; });
   }
-  document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
+  document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); snapAll(); draw(); };
   // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
   const parts = location.hash.slice(1).split("/").filter(Boolean);
   const name = parts[0] === "live" || parts[0] === "scripted" ? parts.shift() : (sets.live ? "live" : "scripted");
-  choose(name, parts[0], parts[1] ? parseFloat(parts[1]) : undefined);
-  if (parts[1] || matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
+  choose(name, parts[0], parts[1] ? parseFloat(parts[1]) : REDUCED.matches ? Infinity : undefined);  // with motion off the replay rests on its finished state
+  if (parts[1] || REDUCED.matches) setPlaying(false);
   requestAnimationFrame((now) => { last = now; requestAnimationFrame(tick); });
 });
 </script>
