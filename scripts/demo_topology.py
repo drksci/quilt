@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import textwrap
 from html import escape
 from pathlib import Path
 
@@ -759,242 +760,607 @@ def tracked(data: dict, mode: str) -> str:
     )
 
 
-HERO_CYCLE, HERO_FADE, HERO_CUT = 15.0, 0.25, 0.01
+HERO_CYCLE, HERO_FADE, HERO_CUT = 16.4, 0.25, 0.01
+# when each scene starts, in seconds of the loop; the last frame is complete from HERO_LAST
+HERO_OUTLINE, HERO_BRANCH, HERO_INSTALL = 0.8, 3.2, 4.8
+HERO_FILL, HERO_MERGE, HERO_STEP, HERO_LAST = 7.2, 8.8, 0.8, 12.0
 
 
-def hero(data: dict, mode: str) -> str:
-    """The README's opening picture: one request, four agents, a worktree each against quilt.
+def ordinal(k: int) -> str:
+    return ("1st", "2nd", "3rd", "4th")[k] if k < 4 else f"{k + 1}th"
 
-    It plays once through and loops: copies and an outline appear, the agents work, the
-    merges arrive, and the last frame holds for three seconds. Only figures from the logged
-    httpx run are shown, and no times. With motion off the picture is the last frame.
+
+def hero_facts(data: dict) -> dict:
+    """Everything the hero shows, read from the httpx run (method outline, both arms from one commit).
+
+    A fact is None when the log does not prove it, and the picture leaves it out.
     """
     s = pick(data["real"], "httpx-proxy")
-    p = Page(mode)
     n = len(s["agents"])
-    assert n == 4
-    wt_mb, q_mb = s["worktree"]["disk_mb"], s["quilt"]["disk_mb"]
-    # the request's four parts (client, top-level functions, command line, docs) and the file each edits
-    names = ["_client.py", "_api.py", "_main.py", "advanced.md"]
-    left, right, col, pitch = 0, 458, 100, 114
-    top, bottom = 64, 210
-    css: list[str] = []
-    count = 0
+    wt, qu = s["worktree"], s["quilt"]
 
-    def pct(t: float) -> str:
+    def index(who: str) -> int:
+        return int(re.search(r"\d+$", who).group()) - 1
+
+    def merged(arm: dict) -> list[int]:
+        return [
+            index(t["who"])
+            for t in arm["steps"]
+            if t["phase"] == "merge" and re.search(r"\d+$", t["who"])
+        ]
+
+    def task(branch: str) -> str:
+        files = s["touches"][branch]
+        funcs = [x.split("::")[1] for x in s["changes"][branch]["functions"]]
+        code = [u["name"] for u in s["units"] if u["kind"] == "code" and u["name"] in files]
+        if len(files) > 1:
+            return f"{code[0].rsplit('/', 1)[-1]} +{len(files) - 1}"
+        if len(funcs) <= 2:
+            return min(funcs, key=len).rsplit(".", 1)[-1]
+        return files[0].rsplit("/", 1)[-1]
+
+    told = s["agents"][0]["told"]
+    told_all = " ".join(a["told"] for a in s["agents"])
+    sig = re.search(r"`((?:\w+\.)?\w+\([^`]*\))`", told)
+    mark = re.search(r"`(quilt:patch [^`]+)`", told)
+    ptype = re.search(r"`proxy` parameter of type `(\w+)`", told_all)
+    on_clients = "`Client.__init__`" in told_all and "`AsyncClient.__init__`" in told_all
+    outline = next((t for t in qu["steps"] if t["phase"] == "outline"), {})
+    patches_n = re.search(r"has (\d+) patch", outline.get("said", ""))
+
+    seconds = {
+        index(t["who"]): t["seconds"]
+        for t in wt["steps"]
+        if t["phase"] == "workspace"
+        and t.get("ok")
+        and re.search(r"^\s*\+ \S+==", t.get("output", ""), re.M)
+    }
+    installed = len(seconds) == n
+    nothing = installed and not any(t["phase"] == "workspace" for t in qu["steps"])
+
+    first_fill = next(i for i, t in enumerate(qu["steps"]) if t["phase"] == "fill")
+    checked_outline = any(t["phase"] == "check" and t["ok"] for t in qu["steps"][:first_fill])
+    merges = [t for t in qu["steps"] if t["phase"] == "merge"]
+    checked_merges = bool(merges) and all("Tests passed first" in t["said"] for t in merges)
+    plain = not any(t["phase"] == "check" for t in wt["steps"][:-1]) and not any(
+        "Tests passed first" in t["said"] for t in wt["steps"] if t["phase"] == "merge"
+    )
+    same = wt["judged"] == {**wt["judged"], **{k: qu["judged"][k] for k in ("passed", "total")}}
+    request = re.sub(r"`", "", s["request"])
+    request = re.sub(r" simple| today", "", request)
+    request = re.sub(r" for the common single-proxy case,?", "", request)
+    dirs = sorted(
+        {p.split("/")[0] for p in [*s["touches"].get("part-4", []), *s["withheld"]] if "/" in p}
+        | {p.split("/")[0] for b in s["touches"].values() for p in b if "/" in p}
+    )
+    return dict(
+        n=n,
+        request=request,
+        dirs=dirs,
+        tasks=[task(a["branch"]) for a in s["agents"]],
+        order={"worktree": merged(wt), "quilt": merged(qu)},
+        wt_mb=wt["disk_mb"],
+        q_mb=qu["disk_mb"],
+        seconds=[seconds.get(i) for i in range(n)] if installed else None,
+        install=installed,
+        nothing=nothing,
+        signature=sig.group(1) if sig else None,
+        marker=mark.group(1) if mark else None,
+        ptype=ptype.group(1) if ptype and on_clients else None,
+        patches=int(patches_n.group(1)) if patches_n else None,
+        checks=checked_outline and checked_merges and plain,
+        accepted=wt["merges_refused"] == 0 and qu["merges_refused"] == 0,
+        passed=(qu["judged"]["passed"], qu["judged"]["total"]) if same else None,
+    )
+
+
+class Reel:
+    """A picture whose parts appear at set times in a looping CSS timeline, and sit complete when motion is off."""
+
+    def __init__(self, p: Page) -> None:
+        self.p, self.css, self.count = p, [], 0
+
+    def pct(self, t: float) -> str:
         return f"{100 * min(max(t, 0), HERO_CYCLE) / HERO_CYCLE:.3f}%"
 
-    def layer(a: float, b: float | None, draw) -> None:
+    def layer(self, a: float, b: float | None, draw, fade: float = HERO_FADE) -> None:
         """What `draw` adds, shown from a. With b it is hidden again at b; without, it stays."""
-        nonlocal count
+        p, pct = self.p, self.pct
         start = len(p.out)
         draw()
         items = p.out[start:]
         del p.out[start:]
-        count += 1
-        ident = f"h{count}"
+        self.count += 1
+        ident = f"h{self.count}"
         if b is None:
-            frames = f"0%,{pct(a)}{{opacity:0}}{pct(a + HERO_FADE)},100%{{opacity:1}}"
+            frames = f"0%,{pct(a)}{{opacity:0}}{pct(a + fade)},100%{{opacity:1}}"
             base = ""
         else:
             frames = (
-                f"0%,{pct(a)}{{opacity:0}}{pct(a + HERO_FADE)},{pct(b)}{{opacity:1}}"
+                f"0%,{pct(a)}{{opacity:0}}{pct(a + fade)},{pct(b)}{{opacity:1}}"
                 f"{pct(b + HERO_CUT)},100%{{opacity:0}}"
             )
             base = "opacity:0;"
-        css.append(
+        self.css.append(
             f"@keyframes {ident}{{{frames}}}"
             f"#{ident}{{{base}animation:{ident} {HERO_CYCLE}s linear infinite}}"
         )
         p.out.append(f'<g id="{ident}">{"".join(items)}</g>')
 
+    def grow(self, a: float, b: float, x, y, w, h, tone: str) -> None:
+        """A bar that lengthens from its left end between a and b and stays."""
+        self.count += 1
+        ident = f"h{self.count}"
+        self.css.append(
+            f"@keyframes {ident}{{0%,{self.pct(a)}{{transform:scaleX(0)}}"
+            f"{self.pct(b)},100%{{transform:scaleX(1)}}}}"
+            f"#{ident}{{transform-box:fill-box;transform-origin:0 50%;"
+            f"animation:{ident} {HERO_CYCLE}s linear infinite}}"
+        )
+        self.p.out.append(
+            f'<rect id="{ident}" x="{x}" y="{y}" width="{w:.1f}" height="{h}" rx="{h / 2}" '
+            f'fill="{self.p.ink[tone]}"/>'
+        )
+
+    def counter(self, a: float, b: float, mb: int, draw) -> None:
+        """A figure that counts up to mb in steps between a and b and stays."""
+        steps = max(1, min(10, mb))
+        values = list(dict.fromkeys([0] + [round(mb * (j + 1) / steps) for j in range(steps)]))
+        times = [a + (b - a) * j / len(values) for j in range(len(values))] + [b]
+        for j, v in enumerate(values):
+            last = j == len(values) - 1
+            self.layer(times[j], None if last else times[j + 1], lambda v=v: draw(v), 0.01)
+
+    def finish(self, stage: int, w: int, h: int, label: str) -> str:
+        """Wrap everything drawn since `stage` so the loop fades out and restarts from blank."""
+        p = self.p
+        items = p.out[stage:]
+        del p.out[stage:]
+        p.out.append(f'<g id="stage">{"".join(items)}</g>')
+        self.css.append(
+            f"@keyframes stage{{0%,{self.pct(HERO_CYCLE - 0.4)}{{opacity:1}}100%{{opacity:0}}}}"
+            f"#stage{{animation:stage {HERO_CYCLE}s linear infinite}}"
+        )
+        self.css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
+        p.out.insert(0, f"<style>{''.join(self.css)}</style>")
+        return p.svg_sized(w, h, label)
+
+
+def hero_label(f: dict) -> str:
+    """One sentence for the picture's alt text, with the figures from the log."""
+    said = (
+        f"The same request, {f['request']}, given to {f['n']} agents. "
+        f"With a git worktree each, there are {f['n']} full copies"
+        + (", each with its dependencies installed" if f["install"] else "")
+        + f", {f['wt_mb']} MB on disk. "
+        f"With quilt there is one repository and {f['n']} thin views"
+        + (", nothing to install" if f["nothing"] else "")
+        + f", {f['q_mb']} MB on disk. "
+    )
+    if f["accepted"]:
+        said += "Every merge was accepted in both"
+        said += (
+            f", and both passed {f['passed'][0]} of {f['passed'][1]} withheld tests."
+            if f["passed"]
+            else "."
+        )
+    return said
+
+
+def tag(p: Page, x, y, body: str, tone: str, w: int) -> None:
+    """A badge, as `badge`, at a size that reads on a phone."""
+    p.box(x, y, w, 18, tone, tone, r=9)
+    p.say(x + w / 2, y + 13, body, tone, 10.5, "middle", "600")
+
+
+def hero_outline(p: Page, reel: Reel, f: dict, x, y, w, h, stack: bool) -> None:
+    """The outline both tools start from: drawn once, across both columns."""
+
+    def draw() -> None:
+        p.box(x, y, w, h, "soft", "none", "4 3", r=6)
+        head = "The outline, written once, the same for both"
+        if f["patches"]:
+            head += f": {f['patches']} patch"
+        p.say(x + 10, y + 17, head, "soft", 11)
+        size = 10.5 if stack else 11
+        row = y + 36
+        if f["ptype"]:
+            p.code(x + 10, row, f"proxy: {f['ptype']}", "text", size, "600")
+            p.say(
+                x + 18 + 0.62 * size * len(f"proxy: {f['ptype']}"),
+                row,
+                "on Client and AsyncClient",
+                "soft",
+                11,
+            )
+            row += 18
+        if f["signature"]:
+            name, args = f["signature"].split("(", 1)
+            if stack:
+                p.code(x + 10, row, name + "(", "text", size, "600")
+                p.code(x + 10, row + 15, "    " + args, "text", size, "600")
+                row += 15
+            else:
+                p.code(x + 10, row, f["signature"], "text", size, "600")
+        if f["marker"]:
+            if stack:
+                p.code(x + 10, row + 17, "# " + f["marker"], "stitch", size)
+            else:
+                p.code(
+                    x + 10 + 6.6 * (len(f["signature"] or "") + 3),
+                    row,
+                    "# " + f["marker"],
+                    "stitch",
+                    size,
+                )
+
+    reel.layer(HERO_OUTLINE, None, draw)
+
+
+def hero_states(p, reel, f, arm: str, i: int, task_row, badge_at) -> None:
+    """The three states of one agent's part: filling from HERO_FILL, merged at its turn in the order."""
+    done = HERO_MERGE + HERO_STEP * f["order"][arm].index(i)
+    reel.layer(HERO_FILL, done, lambda: task_row("thread"))
+    reel.layer(done, None, lambda: task_row("merge"))
+    reel.layer(HERO_FILL, done, lambda: badge_at("filling", "thread"))
+    reel.layer(done, None, lambda: badge_at(f"merged {ordinal(f['order'][arm].index(i))}", "merge"))
+
+
+def hero_notes(f: dict) -> list[str]:
+    notes = []
+    if f["accepted"] and f["passed"]:
+        notes.append(
+            f"Both: every merge accepted, {f['passed'][0]} of {f['passed'][1]} withheld tests pass."
+        )
+    if f["checks"]:
+        notes.append(
+            "quilt also ran its check on the outline before any agent started, "
+            "and on each merge before it landed."
+        )
+    return notes
+
+
+def hero(data: dict, mode: str) -> str:
+    """The README's opening picture, wide: one request, four agents, a worktree each against quilt.
+
+    It plays once through and loops about every 16 s: the outline, the branching out, the
+    agents' parts, the merges, and a last frame held for 4 s. Every name and figure is read from
+    the httpx run in results-real.json, and no time is shown but each install's. With motion off
+    the picture is the last frame.
+    """
+    f = hero_facts(data)
+    n, dirs = f["n"], f["dirs"]
+    p, reel = Page(mode), None
+    reel = Reel(p)
+    left, right, cw, pitch, y0 = 0, 460, 102, 112, 140
     # the request, and the two columns' names: always there
     p.box(0, 0, W, 30, "grid", "surface", r=6, opacity=1)
-    p.chip(8, 5, "Request", 64)
-    p.code(84, 19, "add a proxy= argument everywhere proxies= is accepted", "text", 11.5)
-    p.say(
-        W - 10,
-        19,
-        "four agents: client, top-level functions, command line, docs",
-        "soft",
-        10.5,
-        "end",
-    )
-    p.say(left, 54, "git worktree", "text", 14, weight="600")
-    p.say(right, 54, "quilt", "text", 14, weight="600")
-    p.line(450, 44, 450, 326, "grid")
+    p.chip(8, 4, "Request", 66)
+    p.code(86, 19, f["request"], "text", 11.5)
+    p.chip(W - 82, 4, f"{n} agents", 74)
+    p.say(left, 128, "git worktree", "text", 15, weight="600")
+    p.say(right, 128, "quilt", "text", 15, weight="600")
+    p.line(450, 116, 450, 400, "grid")
     stage = len(p.out)
-
-    # when each agent finishes (Agent 2 waits on Agent 1 in the worktree column)
-    merged_quilt = {3: 8.0, 1: 8.8, 2: 9.6, 0: 10.5}
-    merged_tree = {3: 8.2, 2: 9.3, 0: 10.5, 1: 11.2}
-    work = 5.0
+    hero_outline(p, reel, f, 0, 40, W, 66 if f["ptype"] else 50, False)
 
     # --- left: a full copy each ---
     for i in range(n):
         x = left + i * pitch
-        t = 0.6 + 0.35 * i
+        t = HERO_BRANCH + 0.35 * i
 
-        def card(x=x, i=i) -> None:
-            p.box(x, top, col, bottom - top, "grid", "panel", r=6, opacity=1)
-            p.say(x + 8, top + 16, f"Agent {i + 1}", "soft", 10)
-            for j, name in enumerate((names[i], "httpx/", "docs/")):
-                p.box(x + 6, top + 26 + j * 28, col - 12, 22, "grid", "surface", r=4, opacity=1)
-                p.code(x + 12, top + 41 + j * 28, name, "text", 10)
+        def copy(x=x, i=i) -> None:
+            p.box(x, y0, cw, 158, "grid", "panel", r=6, opacity=1)
+            p.say(x + 8, y0 + 16, f"Agent {i + 1}", "soft", 11)
+            names = [f["tasks"][i], *[d + "/" for d in dirs]]
+            for k, name in enumerate(names):
+                p.box(x + 4, y0 + 24 + 22 * k, cw - 8, 18, "grid", "surface", r=4, opacity=1)
+                p.code(x + 8, y0 + 37 + 22 * k, name, "text", 10, "600" if k == 0 else "400")
 
-        layer(t, None, card)
+        reel.layer(t, None, copy)
+        if f["install"]:
+            k = len(dirs) + 1
 
-        def deps(x=x) -> None:
-            p.box(x + 6, top + 26 + 3 * 28, col - 12, 22, "grid", "run", r=4, opacity=0.2)
-            p.code(x + 12, top + 41 + 3 * 28, ".venv/", "text", 10)
+            def venv(x=x, i=i, k=k) -> None:
+                p.box(x + 4, y0 + 24 + 22 * k, cw - 8, 18, "run", "run", r=4, opacity=0.2)
+                p.code(x + 9, y0 + 37 + 22 * k, ".venv/", "text", 10.5)
+                p.say(x + cw - 9, y0 + 37 + 22 * k, f"{f['seconds'][i]:.1f} s", "text", 10.5, "end")
 
-        layer(2.2 + 0.3 * i, None, deps)
+            reel.layer(HERO_INSTALL + 0.3 * i, None, venv)
+        hero_states(
+            p,
+            reel,
+            f,
+            "worktree",
+            i,
+            lambda tone, x=x: p.box(x + 4, y0 + 24, cw - 8, 18, tone, tone, r=4),
+            lambda word, tone, x=x: tag(p, x + 4, y0 + 134, word, tone, cw - 8),
+        )
 
-        def row(tone: str, x=x) -> None:
-            p.box(x + 6, top + 26, col - 12, 22, tone, tone, r=4)
+    # --- right: one repository, a thin view each ---
+    strip_h, vy = 56, 224
 
-        def file_name(x=x, i=i) -> None:
-            p.code(x + 12, top + 41, names[i], "text", 10)
+    def repo() -> None:
+        p.box(right, y0, 442, strip_h, "grid", "panel", r=6, opacity=1)
+        p.say(right + 10, y0 + 17, "one repository", "soft", 11)
+        names = [d + "/" for d in dirs] + [".venv/"]
+        for k, name in enumerate(names):
+            p.box(right + 10 + 108 * k, y0 + 27, 100, 20, "grid", "surface", r=4, opacity=1)
+            p.code(right + 18 + 108 * k, y0 + 41, name, "text", 10.5)
 
-        done = merged_tree[i]
-        if i == 1:
-            layer(work, 5.8, lambda r=row: r("thread"))
-            layer(5.8, done, lambda r=row: r("bad"))
-        else:
-            layer(work, done, lambda r=row: r("thread"))
-        layer(done, None, lambda r=row: r("merge"))
-
-        def chip_word(word: str, tone: str, x=x) -> None:
-            badge(p, x + 4, 218, word, tone, 92)
-
-        if i == 1:
-            layer(work, 5.8, lambda c=chip_word: c("working", "thread"))
-            layer(5.8, done, lambda c=chip_word: c("can\u2019t build", "bad"))
-        else:
-            layer(work, done, lambda c=chip_word: c("working", "thread"))
-        layer(done, None, lambda c=chip_word: c("merged", "merge"))
-
-    def tree_disk() -> None:
-        p.say(left, 270, f"{wt_mb} MB", "text", 20, weight="600")
-        p.say(left + 78, 270, f"on disk for {n} agents", "soft", 11)
-
-    layer(3.6, None, tree_disk)
-
-    # --- right: one outline, a thin view each ---
-    box_h = 84
-
-    def outline_text() -> None:
-        p.say(right + 10, top + 15, "the outline, written once", "soft", 10)
-        p.code(right + 10, top + 33, 'ProxyTypes = Union[URLTypes, "Proxy"]', "text", 10.5)
-        p.code(right + 10, top + 49, "Client.__init__(proxy=...)", "text", 10.5, "600")
-
-    layer(0.5, None, outline_text)
-    layer(0.5, 10.5, lambda: p.box(right, top, 442, box_h, "soft", "none", "4 3", r=6))
-    layer(10.5, None, lambda: p.box(right, top, 442, box_h, "merge", "merge", r=6))
-    layer(
-        0.5,
-        work,
-        lambda: p.code(
-            right + 10, top + 63, "    # quilt:patch client-proxy for Agent 1", "stitch", 10.5
-        ),
-    )
-    layer(
-        0.5,
-        work,
-        lambda: p.code(right + 10, top + 77, "    ...  # stand-in", "soft", 10.5),
-    )
-    layer(
-        work,
-        10.5,
-        lambda: p.code(
-            right + 10, top + 63, "    self._get_proxy_map(proxy, proxies)", "thread", 10.5
-        ),
-    )
-    layer(
-        10.5,
-        None,
-        lambda: p.code(
-            right + 10, top + 63, "    self._get_proxy_map(proxy, proxies)", "merge", 10.5
-        ),
-    )
-
-    view_top = 170
+    reel.layer(HERO_BRANCH, None, repo)
     for i in range(n):
         x = right + i * pitch
-        t = 3.0 + 0.3 * i
+        t = HERO_BRANCH + 0.4 + 0.35 * i
+        reel.layer(
+            t,
+            None,
+            lambda x=x: p.line(right + 221, y0 + strip_h, x + cw / 2, vy, "quilt", "3 3"),
+        )
 
-        def fan(x=x) -> None:
-            p.line(right + 221, top + box_h, x + col / 2, view_top, "soft", "3 3")
+        def view(x=x, i=i) -> None:
+            p.say(x + 8, vy + 16, f"Agent {i + 1}", "soft", 11)
+            p.box(x + 4, vy + 24, cw - 8, 18, "grid", "surface", r=4, opacity=1)
+            p.code(x + 8, vy + 37, f["tasks"][i], "text", 10, "600")
 
-        layer(t - 0.2, None, fan)
+        done = HERO_MERGE + HERO_STEP * f["order"]["quilt"].index(i)
+        reel.layer(t, HERO_FILL, lambda x=x: p.box(x, vy, cw, 74, "quilt", "quilt", r=6))
+        reel.layer(HERO_FILL, done, lambda x=x: p.box(x, vy, cw, 74, "thread", "thread", r=6))
+        reel.layer(done, None, lambda x=x: p.box(x, vy, cw, 74, "merge", "merge", r=6))
+        reel.layer(t, None, view)
+        hero_states(
+            p,
+            reel,
+            f,
+            "quilt",
+            i,
+            lambda tone, x=x: p.box(x + 4, vy + 24, cw - 8, 18, tone, tone, r=4),
+            lambda word, tone, x=x: tag(p, x + 4, vy + 50, word, tone, cw - 8),
+        )
 
-        def view_text(x=x, i=i) -> None:
-            p.say(x + 8, view_top + 15, f"Agent {i + 1}", "soft", 10)
-            p.code(x + 8, view_top + 32, names[i], "text", 10)
+    # --- captions, five words at most, in step in both columns ---
+    def caption(x: float, words: str) -> None:
+        p.say(x, 324, words, "text", 14, weight="600")
 
-        layer(t, None, view_text)
-
-        def view_box(tone: str, x=x) -> None:
-            p.box(x, view_top, col, bottom - view_top, tone, tone, r=6)
-
-        done = merged_quilt[i]
-        layer(t, work, lambda v=view_box: v("quilt"))
-        layer(work, done, lambda v=view_box: v("thread"))
-        layer(done, None, lambda v=view_box: v("merge"))
-
-        def chip_word(word: str, tone: str, x=x) -> None:
-            badge(p, x + 4, 218, word, tone, 92)
-
-        layer(work, done, lambda c=chip_word: c("filling", "thread"))
-        layer(done, None, lambda c=chip_word: c("merged", "merge"))
-
-    def quilt_disk() -> None:
-        p.say(right, 270, f"{q_mb} MB", "text", 20, weight="600")
-        p.say(right + 78, 270, f"on disk for {n} agents", "soft", 11)
-
-    layer(4.6, None, quilt_disk)
-
-    # --- captions: five words at most, one at a time in each column ---
-    def caption(x: float, words: str, tone: str = "text") -> None:
-        p.say(x, 314, words, tone, 13, weight="600")
-
-    for a, b, words, tone in (
-        (0.5, 2.2, "A full copy each", "text"),
-        (2.2, work + 0.5, "Dependencies installed again", "text"),
-        (work + 0.5, merged_tree[1], "Agent 2 can\u2019t build", "bad"),
-        (merged_tree[1], None, "Merged, Agent 2 last", "text"),
+    for x, rows in (
+        (
+            left,
+            [
+                (HERO_BRANCH, HERO_INSTALL, f"{n} full copies" if n != 4 else "Four full copies"),
+                (HERO_INSTALL, HERO_FILL, "Installing in each copy" if f["install"] else ""),
+            ],
+        ),
+        (
+            right,
+            [
+                (HERO_BRANCH, HERO_INSTALL, "Four thin views" if n == 4 else f"{n} thin views"),
+                (HERO_INSTALL, HERO_FILL, "Nothing to install" if f["nothing"] else ""),
+            ],
+        ),
     ):
-        layer(a, b, lambda w=words, t=tone: caption(left, w, t))
-    for a, b, words in (
-        (0.5, 2.8, "Outline it once"),
-        (2.8, work, "A thin view each"),
-        (work, merged_quilt[3], "Each fills its patch"),
-        (merged_quilt[3], None, "Each merges when done"),
-    ):
-        layer(a, b, lambda w=words: caption(right, w))
+        for a, b, words in rows:
+            if words:
+                reel.layer(a, b, lambda w=words, x=x: caption(x, w))
+        reel.layer(HERO_FILL, HERO_MERGE, lambda x=x: caption(x, "Each fills its part"))
+        reel.layer(HERO_MERGE, HERO_LAST, lambda x=x: caption(x, "Each merges when done"))
+        reel.layer(HERO_LAST, None, lambda x=x: caption(x, f"All {n} merged"))
 
-    # the stage fades out at the end of the loop, and everything restarts from blank
-    items = p.out[stage:]
-    del p.out[stage:]
-    p.out.append(f'<g id="stage">{"".join(items)}</g>')
-    css.append(
-        f"@keyframes stage{{0%,{pct(HERO_CYCLE - 0.5)}{{opacity:1}}100%{{opacity:0}}}}"
-        f"#stage{{animation:stage {HERO_CYCLE}s linear infinite}}"
+    # --- disk: one scale for both, counting up ---
+    scale = max(f["wt_mb"], f["q_mb"], 1)
+    for x, mb, tone, end in (
+        (left, f["wt_mb"], "run", HERO_BRANCH + 3.2),
+        (right, f["q_mb"], "quilt", HERO_BRANCH + 3.2 * f["q_mb"] / scale + 0.8),
+    ):
+
+        def figure(v: int, x=x, tone=tone) -> None:
+            p.say(x, 376, f"{v} MB", tone, 38, weight="700")
+            p.say(x + 150, 376, f"on disk for {n} agents", "soft", 12)
+
+        reel.layer(HERO_BRANCH, None, lambda x=x: p.box(x, 388, 442, 10, "grid", r=5))
+        reel.counter(HERO_BRANCH, end, mb, figure)
+        reel.grow(HERO_BRANCH, end, x, 388, 442 * mb / scale, 10, tone)
+
+    # --- the last frame: what stays ---
+    if f["install"]:
+        reel.layer(
+            HERO_LAST,
+            None,
+            lambda: p.say(left, 432, f"installed {n} times", "run", 24, weight="600"),
+        )
+    if f["nothing"]:
+        reel.layer(
+            HERO_LAST,
+            None,
+            lambda: p.say(right, 432, "nothing to install", "quilt", 24, weight="600"),
+        )
+    y = 462
+    for line in hero_notes(f):
+        reel.layer(
+            HERO_LAST + 0.3,
+            None,
+            lambda line=line, y=y: p.say(450, y, line, "soft", 11.5, "middle"),
+        )
+        y += 18
+    return reel.finish(stage, W, y - 4, hero_label(f))
+
+
+def hero_tall(data: dict, mode: str) -> str:
+    """The same story for a phone: 360 units wide, the two tools stacked, same timeline."""
+    f = hero_facts(data)
+    n, dirs = f["n"], f["dirs"]
+    p = Page(mode)
+    reel = Reel(p)
+    w = 360
+    lines = textwrap.wrap(f["request"], 50)
+    p.box(0, 0, w, 30 + 15 * len(lines), "grid", "surface", r=6, opacity=1)
+    p.chip(8, 5, "Request", 66)
+    p.chip(w - 82, 5, f"{n} agents", 74)
+    for j, line in enumerate(lines):
+        p.code(10, 46 + 15 * j, line, "text", 10.5)
+    top = 40 + 15 * len(lines)
+    stage = len(p.out)
+    oh = 46 + (18 if f["ptype"] else 0) + (15 if f["signature"] else 0) + 17
+    hero_outline(p, reel, f, 0, top, w, oh, True)
+
+    def head(y: float, name: str) -> None:
+        p.say(0, y, name, "text", 15, weight="600")
+
+    def disk(y: float, mb: int, tone: str, end: float, scale: int) -> None:
+        def figure(v: int) -> None:
+            p.say(0, y + 24, f"{v} MB", tone, 26, weight="700")
+            p.say(100, y + 24, f"on disk for {n} agents", "soft", 11.5)
+
+        reel.layer(HERO_BRANCH, None, lambda: p.box(0, y + 32, w, 8, "grid", r=4))
+        reel.counter(HERO_BRANCH, end, mb, figure)
+        reel.grow(HERO_BRANCH, end, 0, y + 32, w * mb / scale, 8, tone)
+
+    def captions(y: float, rows: list[tuple[float, float | None, str]]) -> None:
+        for a, b, words in rows:
+            if words:
+                reel.layer(a, b, lambda wd=words: p.say(w, y, wd, "text", 12.5, "end", "600"))
+
+    scale = max(f["wt_mb"], f["q_mb"], 1)
+    # --- git worktree ---
+    y = top + oh + 22
+    head(y, "git worktree")
+    captions(
+        y,
+        [
+            (HERO_BRANCH, HERO_INSTALL, "Four full copies" if n == 4 else f"{n} full copies"),
+            (HERO_INSTALL, HERO_FILL, "Installing in each" if f["install"] else ""),
+            (HERO_FILL, HERO_MERGE, "Each fills its part"),
+            (HERO_MERGE, HERO_LAST, "Each merges when done"),
+            (HERO_LAST, None, f"All {n} merged"),
+        ],
     )
-    css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
-    p.out.insert(0, f"<style>{''.join(css)}</style>")
-    return p.svg(
-        330,
-        f"The same request, add a proxy= argument everywhere proxies= is accepted, given to four agents. "
-        f"With a git worktree each, four full copies appear with their dependencies installed again, {wt_mb} MB in all, "
-        f"Agent 2 cannot build because Client(proxy=) is not written yet, and the merges arrive one at a time. "
-        f"With quilt the outline is written once, four thin views fan out from it, {q_mb} MB in all, "
-        f"each agent fills its patch, and each merges as it finishes.",
+    row_h, pitch = 50, 56
+    for i in range(n):
+        ry = y + 12 + pitch * i
+        t = HERO_BRANCH + 0.35 * i
+
+        def copy(ry=ry, i=i) -> None:
+            p.box(0, ry, w, row_h, "grid", "panel", r=6, opacity=1)
+            p.say(8, ry + 17, f"Agent {i + 1}", "soft", 11)
+            p.code(64, ry + 17, f["tasks"][i], "text", 10.5, "600")
+            x = 8
+            for d in dirs:
+                cwid = 12 + 6.4 * (len(d) + 1)
+                p.box(x, ry + 26, cwid, 18, "grid", "surface", r=4, opacity=1)
+                p.code(x + 6, ry + 39, d + "/", "text", 10.5)
+                x += cwid + 4
+
+        reel.layer(t, None, copy)
+        if f["install"]:
+            x = 8 + sum(12 + 6.4 * (len(d) + 1) + 4 for d in dirs)
+
+            def venv(ry=ry, i=i, x=x) -> None:
+                p.box(x, ry + 26, 120, 18, "run", "run", r=4, opacity=0.2)
+                p.code(x + 6, ry + 39, ".venv/", "text", 10.5)
+                p.say(x + 114, ry + 39, f"{f['seconds'][i]:.1f} s", "text", 10.5, "end")
+
+            reel.layer(HERO_INSTALL + 0.3 * i, None, venv)
+        hero_states(
+            p,
+            reel,
+            f,
+            "worktree",
+            i,
+            lambda tone, ry=ry: p.box(0, ry, w, row_h, tone, tone, r=6),
+            lambda word, tone, ry=ry: tag(p, w - 96, ry + 5, word, tone, 88),
+        )
+    y = y + 12 + pitch * n + 4
+    disk(y, f["wt_mb"], "run", HERO_BRANCH + 3.2, scale)
+
+    # --- quilt ---
+    y += 56
+    head(y, "quilt")
+    captions(
+        y,
+        [
+            (HERO_BRANCH, HERO_INSTALL, "Four thin views" if n == 4 else f"{n} thin views"),
+            (HERO_INSTALL, HERO_FILL, "Nothing to install" if f["nothing"] else ""),
+            (HERO_FILL, HERO_MERGE, "Each fills its part"),
+            (HERO_MERGE, HERO_LAST, "Each merges when done"),
+            (HERO_LAST, None, f"All {n} merged"),
+        ],
     )
+
+    def repo(ry: float = y + 12) -> None:
+        p.box(0, ry, w, 54, "grid", "panel", r=6, opacity=1)
+        p.say(8, ry + 17, "one repository", "soft", 11)
+        cwid = (w - 16 - 6 * len(dirs)) / (len(dirs) + 1)
+        for k, name in enumerate([d + "/" for d in dirs] + [".venv/"]):
+            p.box(8 + (cwid + 6) * k, ry + 26, cwid, 20, "grid", "surface", r=4, opacity=1)
+            p.code(14 + (cwid + 6) * k, ry + 40, name, "text", 10.5)
+
+    reel.layer(HERO_BRANCH, None, repo)
+    vy0 = y + 12 + 54 + 14
+    vpitch = 36
+    spine_x = 10
+    reel.layer(
+        HERO_BRANCH + 0.4,
+        None,
+        lambda: p.line(spine_x, vy0 - 14, spine_x, vy0 + vpitch * (n - 1) + 14, "quilt", "3 3"),
+    )
+    for i in range(n):
+        vy = vy0 + vpitch * i
+        t = HERO_BRANCH + 0.4 + 0.35 * i
+        done = HERO_MERGE + HERO_STEP * f["order"]["quilt"].index(i)
+
+        def view(vy=vy, i=i) -> None:
+            p.line(spine_x, vy + 14, 22, vy + 14, "quilt", "3 3")
+            p.say(30, vy + 19, f"Agent {i + 1}", "soft", 11)
+            p.code(88, vy + 19, f["tasks"][i], "text", 10.5, "600")
+
+        reel.layer(t, HERO_FILL, lambda vy=vy: p.box(22, vy, w - 22, 28, "quilt", "quilt", r=6))
+        reel.layer(
+            HERO_FILL, done, lambda vy=vy: p.box(22, vy, w - 22, 28, "thread", "thread", r=6)
+        )
+        reel.layer(done, None, lambda vy=vy: p.box(22, vy, w - 22, 28, "merge", "merge", r=6))
+        reel.layer(t, None, view)
+        hero_states(
+            p,
+            reel,
+            f,
+            "quilt",
+            i,
+            lambda tone: None,
+            lambda word, tone, vy=vy: tag(p, w - 96, vy + 5, word, tone, 88),
+        )
+    y = vy0 + vpitch * n
+    disk(y, f["q_mb"], "quilt", HERO_BRANCH + 3.2 * f["q_mb"] / scale + 0.8, scale)
+
+    # --- the last frame: the two figures and what each needed, side by side ---
+    y += 56
+    tiles = (
+        (0, "git worktree", "run", f["wt_mb"], f"installed {n} times" if f["install"] else ""),
+        (186, "quilt", "quilt", f["q_mb"], "nothing to install" if f["nothing"] else ""),
+    )
+    for x, name, tone, mb, said in tiles:
+
+        def tile(x=x, name=name, tone=tone, mb=mb, said=said) -> None:
+            p.box(x, y, 174, 86, tone, tone, r=8, opacity=0.1)
+            p.say(x + 12, y + 18, name, "soft", 11)
+            p.say(x + 12, y + 52, f"{mb} MB", tone, 32, weight="700")
+            p.say(x + 12, y + 74, said, tone, 14, weight="600")
+
+        reel.layer(HERO_LAST, None, tile)
+    y += 86 + 18
+    for note in hero_notes(f):
+        for line in textwrap.wrap(note, 56):
+            reel.layer(
+                HERO_LAST + 0.3,
+                None,
+                lambda line=line, y=y: p.say(w / 2, y, line, "soft", 11, "middle"),
+            )
+            y += 15
+        y += 4
+    return reel.finish(stage, w, y, hero_label(f))
 
 
 PICTURES = {
     "hero": hero,
+    "hero-tall": hero_tall,
     "request": request,
     "flow": flow,
     "flow-tall": flow_tall,
