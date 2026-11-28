@@ -178,7 +178,7 @@ Earlier drafts had every edit ask for a lock first. That needs something to inte
 
 ### A plan is a procedure
 
-Deciding how to cut a change into stubs belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the stubs, and for each fill its branch, its stubs and the command that fills them. The file's key for the stubs is still `holes`, which is what the design notes used to call them.
+Deciding how to cut a change into stubs belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the stubs, and for each fill its branch, its stubs and the command that fills them. The file's key for the stubs is `patches`, a list of IDs, and the older `holes`, a list of `PATH::NAME`, is still accepted.
 
 1. Run the declare command on the plan's branch.
 2. Assign every stub, all or none.
@@ -211,9 +211,18 @@ A stub is a function that the plan's branch already has, with a stand-in body, a
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes a body only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its assignment. When none is left, the plan branch merges into the main line, as one change.
 
+A patch is better found by a marker than by a path and a name, which a rename or a move breaks. The marker `quilt:patch ID [for BRANCH] [generated]` is plain text in a comment inside the function (its doc comment or a body comment), so it needs no per-language code. quilt finds it with `git grep` on a tree, which works on any branch without a checkout. The ID is the identity: wherever the marker is, the patch is. The unit finder only names the function that holds a marker, for a message; with no grammar, or outside any function, the answer is the file and line. Open means the marker is present, and filled means a branch removed it. Rules:
+
+- A branch assigned a patch, by `for BRANCH` or by the plan file's `patches`, is refused at merge while its marker is present.
+- A merge into the main line is refused while any marker is in the merged result.
+- A branch that removes a marker assigned to another branch is refused, until that assignment is released (`git quilt unlock --for BRANCH`, or by removing the `for` words).
+- Renaming, moving or re-signing is allowed to any branch. A signature change takes the checked path as before.
+
+Edge cases. A marker inside a string literal counts, because quilt does not read the language. Two markers with one ID are one patch in two places, open until both go. A file marked `linguist-generated` in `.gitattributes` is not searched, which keeps documentation and vendored text from being read as patches. A formatter that wraps the comment so that the ID leaves the line hides the marker. Changing an ID is a removal and an addition. The old `holes` mechanism and its locks work as before.
+
 So there are two levels of merge. Fills merge into the plan in any order, and the plan merges into the main line once. The main line never carries a stand-in, and a plan with a stub still open is refused.
 
-`git quilt status` lists each stub as not declared yet, open, or being filled.
+`git quilt status` lists each stub as not declared yet, open, or being filled, and under each branch the open patches found by marker, with where each now is and who it is for.
 
 The survey says how much of real work has this shape.
 
