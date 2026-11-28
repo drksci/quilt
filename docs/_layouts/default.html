@@ -49,6 +49,9 @@ h2, h3 { scroll-margin-top: 64px; }
 .idea small { display: block; font-size: 12px; font-weight: 600; color: var(--soft); margin-bottom: 8px; }
 @media (min-width: 900px) { .idea { grid-template-columns: 300px minmax(0, 1fr); } }
 .home-page table { display: table; width: 100%; }
+.idea > * { min-width: 0; }
+.hero pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .home-page th, .home-page td { padding: 6px 8px; font-size: 14px; } }
 h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 24px 0 16px; }
 h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 0; }
 h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); }
