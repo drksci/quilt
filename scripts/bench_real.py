@@ -109,7 +109,11 @@ def begin(
         # reads what it said.
         shared = scratch / "split.json"
         if shared.exists():
-            arm.step("orchestrate", "orchestrator", f"cat {shared}")
+            # The orchestrator's step is charged to this tool as it was to the first: the same
+            # seconds, turns and cost, so neither side gets the split for nothing.
+            asked = json.loads((scratch / "orchestrate.json").read_text())
+            arm.zero -= asked["seconds"]
+            arm.steps.append({**asked, "start": 0.0, "shared": True})
             parts = json.loads(shared.read_text())
         else:
             prompt = ORCHESTRATE.format(repository=task.repository, request=task.request, n=n)
@@ -193,6 +197,12 @@ def counted(out: dict, arm: base.Arm, scratch: Path, tag: str) -> None:
     )
     out.update(base.attach(steps, scratch, tag))
     first["phase"] = "orchestrate"
+    if first.get("shared"):  # read from the first tool's run, so add it to this one's totals
+        for total in ("turns", "cost_usd", "tokens_in", "tokens_out"):
+            if total in out and total in first:
+                out[total] = round(out[total] + first[total], 4)
+    else:
+        (scratch / "orchestrate.json").write_text(json.dumps(first) + "\n")
 
 
 def worktree_arm(
