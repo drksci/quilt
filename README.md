@@ -157,11 +157,11 @@ quilt adds nothing to the repository and changes nothing about how an agent uses
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/quiet-dark.svg"><img alt="quilt adds no file, hook or service to the repository. Its state is in refs/quilt and .git/quilt inside .git. Its branches and merges are ordinary Git." src="docs/img/quiet-light.svg" width="100%"></picture>
 
-- **Agents use Git as usual.** Inside a view an agent edits, commits and pushes as it always does. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py))
-- **Your checkout is left alone.** While agents work, the main checkout is not switched or written to. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py))
-- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent or quilt is killed, the next command on that branch saves it. ([scenario 11](https://drksci.github.io/quilt/scenarios))
-- **It cleans up.** A merged branch's view is removed. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py))
-- **A refusal says what to do next.** It names the command that fixes it.
+- Agents use Git as usual. Inside a view an agent edits, commits and pushes as it always does. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py))
+- Your checkout is left alone. While agents work, the main checkout is not switched or written to. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py))
+- Work is not lost. When a command in a view ends, what it wrote is committed to its branch. If the agent or quilt is killed, the next command on that branch saves it. ([scenario 11](https://drksci.github.io/quilt/scenarios))
+- It cleans up. A merged branch's view is removed. ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py))
+- A refusal says what to do next. It names the command that fixes it.
 
 ## Against a worktree each
 
