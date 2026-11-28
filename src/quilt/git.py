@@ -1,0 +1,100 @@
+"""The few Git reads quilt needs, through the git command itself."""
+
+from __future__ import annotations
+
+import subprocess
+from dataclasses import dataclass, field
+
+NULL = "0" * 40
+
+
+class GitError(Exception):
+    """Git refused. The message says what to do next."""
+
+
+@dataclass
+class Change:
+    path: str
+    old: str | None
+    new: str | None
+
+
+@dataclass
+class Commit:
+    sha: str
+    changes: list[Change] = field(default_factory=list)
+
+
+def git(repo: str, *args: str) -> str:
+    try:
+        done = subprocess.run(
+            ["git", "-C", repo, "-c", "core.quotePath=false", *args],
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise GitError("git is not installed. Install Git, then run this again.") from None
+    if done.returncode != 0:
+        why = done.stderr.decode("utf-8", "replace").strip()
+        if "not a git repository" in why:
+            raise GitError(f"{repo} is not a Git repository. Run this inside one, or pass -C.")
+        if "unknown revision" in why or "bad revision" in why:
+            raise GitError(f"Git does not know that revision. Check it with `git log`.\n{why}")
+        raise GitError(why)
+    return done.stdout.decode("utf-8", "replace")
+
+
+def history(repo: str, rev: str, count: int) -> list[Commit]:
+    """The last `count` non-merge commits reachable from rev, oldest first."""
+    raw = git(
+        repo,
+        "log",
+        "--no-merges",
+        f"-n{count}",
+        "--format=commit %H",
+        "--raw",
+        "--no-abbrev",
+        "--no-renames",
+        "--root",
+        rev,
+        "--",
+    )
+    commits: list[Commit] = []
+    for line in raw.splitlines():
+        if line.startswith("commit "):
+            commits.append(Commit(line[7:]))
+        elif line.startswith(":"):
+            meta, _, path = line.partition("\t")
+            old_mode, new_mode, old, new, _status = meta[1:].split()
+            if "160000" in (old_mode, new_mode):  # a submodule pointer, not a file
+                continue
+            commits[-1].changes.append(
+                Change(path, None if old == NULL else old, None if new == NULL else new)
+            )
+    commits.reverse()
+    return commits
+
+
+class Blobs:
+    """Read blobs through one long-lived `git cat-file --batch`."""
+
+    def __init__(self, repo: str):
+        self._proc = subprocess.Popen(
+            ["git", "-C", repo, "cat-file", "--batch"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+
+    def read(self, sha: str) -> bytes:
+        self._proc.stdin.write(sha.encode() + b"\n")
+        self._proc.stdin.flush()
+        head = self._proc.stdout.readline().split()
+        if len(head) != 3:
+            raise GitError(f"Git has no object {sha}. Fetch the full history, then run again.")
+        data = self._proc.stdout.read(int(head[2]))
+        self._proc.stdout.read(1)
+        return data
+
+    def close(self) -> None:
+        self._proc.stdin.close()
+        self._proc.wait()

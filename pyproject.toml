@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "git-quilt"
+version = "0.1.0"
+description = "Many agents, one working tree: symbol-level claims and atomic lands on plain Git."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["tree-sitter>=0.25", "tree-sitter-language-pack>=1.20"]
+
+[project.urls]
+Repository = "https://github.com/drksci/quilt"
+
+[project.scripts]
+git-quilt = "quilt.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quilt"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
