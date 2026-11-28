@@ -75,7 +75,7 @@ A name on screen is one short word that anyone who has shared a branch already u
 
 ## Layout
 
-Rows that sit together share one grid. In a transcript every row has the same columns in the same places: who or what acted (a chip), what it acted on, how it ended (a badge), and a note that is cut with an ellipsis if it runs long. Rows have one height. Nothing is placed by eye.
+Rows that sit together share one grid. In a transcript every row has the same columns in the same places: who or what acted (a chip), what it acted on, how it ended (a badge), and a note that is cut with an ellipsis if it runs long. Rows have one height. Nothing is placed by eye. An icon beside text takes its size from the text (1.25em) and sits on its middle; chips, badges and tabs share one height and one text size.
 
 ## Controls
 

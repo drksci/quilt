@@ -71,3 +71,5 @@
 - The palette is GitHub's (Primer): surfaces, text, borders and status colours, in light and dark, so the page and the README's pictures sit in a GitHub page as if they belonged to it. The quilt mark keeps its own colours. Every picture is redrawn.
 - The replay waits while the reader points at a transcript or the caption, and at a key moment shows when it will resume.
 - At a key moment the row it is about is marked in the transcript, as with a highlighter, and the caption links to it. Both outside checkers for stock design tells were run again on the page: no signals from one, 0 of 14 from the other.
+- After the opening request each replay waits a moment, showing that the request is being worked on, before anything else appears.
+- Icons beside text take their size from the text and sit on its middle; chips, badges and the header's tabs share one height and one text size.
