@@ -104,11 +104,22 @@ def begin(
 ) -> list[tuple[dict, str]]:
     """The orchestrator's step, then each part with the command that works on it."""
     if base.LIVE:
-        prompt = ORCHESTRATE.format(repository=task.repository, request=task.request, n=n)
-        arm.step(
-            "orchestrate", "orchestrator", base.ask_agent(scratch, f"{tag}-orchestrator", prompt)
-        )
-        parts = split_of(reply_of(scratch, f"{tag}-orchestrator"), n)
+        # Both tools are given the same split, so they differ only in how the parts are kept
+        # apart and brought together. The first tool to run asks the orchestrator; the next
+        # reads what it said.
+        shared = scratch / "split.json"
+        if shared.exists():
+            arm.step("orchestrate", "orchestrator", f"cat {shared}")
+            parts = json.loads(shared.read_text())
+        else:
+            prompt = ORCHESTRATE.format(repository=task.repository, request=task.request, n=n)
+            arm.step(
+                "orchestrate",
+                "orchestrator",
+                base.ask_agent(scratch, f"{tag}-orchestrator", prompt),
+            )
+            parts = split_of(reply_of(scratch, f"{tag}-orchestrator"), n)
+            shared.write_text(json.dumps(parts, indent=1) + "\n")
         return [
             (
                 part,
