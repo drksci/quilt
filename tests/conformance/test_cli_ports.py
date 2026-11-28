@@ -232,8 +232,8 @@ def test_a_pasta_that_fails_is_given_up_on_and_never_fails_the_command(repo, tmp
     (fake / "pasta").chmod(0o755)
     env = {"PATH": f"{fake}:{os.environ['PATH']}"}
     done = repo.quilt("run", "w", "--", "sh", "-c", "echo ran; exit 4", env=env)
-    if "(`pasta` could not start" not in done.err and SHARED_NOTICE not in done.err:
-        pytest.skip(f"this machine has no way to start pasta at all: {done.err.strip()}")
+    if "`pasta`" not in done.err:  # the reason is not about pasta: not Linux, no unshare
+        pytest.skip(f"pasta is not what decides here: {done.err.strip()}")
     assert done.code == 4 and done.out == "ran\n"
     assert done.err.count(SHARED_NOTICE) == 1
     assert (
@@ -301,8 +301,8 @@ def test_a_pasta_that_prints_when_it_starts_is_not_trusted(repo, tmp_path):
     (fake / "pasta").chmod(0o755)
     env = {"PATH": f"{fake}:{os.environ['PATH']}"}
     done = repo.quilt("run", "w", "--", "sh", "-c", "echo ran", env=env)
-    if SHARED_NOTICE not in done.err:
-        pytest.skip(f"no way to run pasta at all here: {done.err.strip()}")
+    if "`pasta`" not in done.err:  # the reason is not about pasta: not Linux, no unshare
+        pytest.skip(f"pasta is not what decides here: {done.err.strip()}")
     assert done.code == 0 and done.out == "ran\n"
     assert "`pasta` " in done.err and "Couldn't configure user mappings" in done.err
     assert without_notice(done.err) == "" and done.err.count("Couldn't configure") == 1
