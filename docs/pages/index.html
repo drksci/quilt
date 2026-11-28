@@ -82,6 +82,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .src div { padding: 0 10px 0 0; white-space: pre; display: flex; }
 .src i { flex: 0 0 34px; text-align: right; padding-right: 10px; color: var(--soft); font-style: normal; opacity: .6; user-select: none; }
 .src span { flex: 1; border-left: 2px solid transparent; padding-left: 8px; }
+.src em { font: 11px/1.55 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-style: normal; color: var(--edit); padding-left: 10px; white-space: nowrap; }
 .src .hole span { border-left: 2px dashed var(--soft); color: var(--soft); }
 .src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
 .src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
@@ -152,10 +153,10 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .by > span:last-child { color: var(--soft); font-size: 12px; }
 .term .by > span.bad { color: var(--bad); } .term .by > span.good { color: var(--good); }
 .chip { display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  padding: 1px 7px 1px 5px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
+  padding: 2px 8px 2px 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
 .chip.q { position: relative; padding-left: 10px; overflow: hidden; }
 .chip.q::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--mark-1) 0 33.3%, var(--mark-2) 33.3% 66.6%, var(--mark-3) 66.6%); }
-.chip .ic { width: 13px; height: 13px; color: var(--soft); }
+.chip .ic { width: 17px; height: 17px; color: var(--soft); }
 .term .folds { cursor: pointer; }
 .term .folds:not(.now):not(.open) .snip { display: none; }
 .snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -284,6 +285,7 @@ function hunk(step, prev, want) {
     if (!file) continue;
     const lines = file.text.split("\n"), old = new Set((prev[path] || "").split("\n"));
     let a, b, look;
+    const notes = {};
     if (want === "clash") {
       a = lines.findIndex((l) => l.startsWith("<<<<<<<"));
       if (a < 0) continue;
@@ -295,6 +297,10 @@ function hunk(step, prev, want) {
       if (!inside.size) continue;
       a = Math.max(0, Math.min(...inside) - 1); b = Math.min(lines.length - 1, Math.max(...inside));
       look = (i) => (inside.has(i) ? "hole" : "");
+      for (const u of file.units || []) {
+        const agent = scenario.agents.find((x) => x.branch.endsWith(u.name));
+        if (agent && (scenario.holes || []).includes(u.name)) notes[u.body] = `for ${called(agent.branch)}`;
+      }
     } else {
       a = lines.findIndex((l) => l.trim() && !old.has(l));
       if (a < 0) continue;
@@ -305,7 +311,7 @@ function hunk(step, prev, want) {
       look = (i) => (i >= from ? "new" : "");
     }
     const unit = (file.units || []).find((u) => u.body <= b && u.to >= a - 1);
-    return { path, unit: want === "holes" || !unit ? "" : unit.name, rows: lines.slice(a, b + 1).map((text, i) => ({ n: a + i + 1, text, look: look(a + i) })) };
+    return { path, unit: want === "holes" || !unit ? "" : unit.name, rows: lines.slice(a, b + 1).map((text, i) => ({ n: a + i + 1, text, look: look(a + i), note: notes[a + i] || "" })) };
   }
   return null;
 }
@@ -321,7 +327,7 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} holes`, "one for each function to write"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: "the plan" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} functions to write`, "one for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [base((scenario.focus || [""])[0]), "placeholder functions, on main"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
@@ -350,7 +356,6 @@ function events(arm) {
     }
   }
   if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
-  if (reserved.length) out.push({ t: Math.max(...reserved.map(end)), kind: "quilt", text: "assign", sym: ["assign", "edit"], pairs: reserved.map((s) => [holes.find((h) => s.who.endsWith(h)) || "a hole", s.who]) });
   return out.sort((x, y) => x.t - y.t);
 }
 
@@ -378,7 +383,7 @@ function snippet(found, caption, onto) {
   if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
   if (onto) where.append($("i", {}, caption === "conflict" ? "✕" : "→"), $("span", { class: caption === "conflict" ? "bad" : "" }, onto));
   return $("div", { class: "snip" }, where,
-    $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " ")))));
+    $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " "), r.note ? $("em", {}, r.note) : null))));
 }
 function turn(e) {
   const row = $("div", { class: `e ${e.kind} later` });

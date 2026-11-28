@@ -45,3 +45,4 @@
 - The replay page's summary is a Benchmarks section: a plain table of time, conflicts and tests, with a play button on each row. Each scenario card reads as the request a person would make.
 - A reader who scrolls a transcript keeps their place while the replay plays; a bar under the transcript returns to following it.
 - Each scenario card on the replay page lists exactly what each of the four agents was asked, numbered to match Agent 1 to Agent 4, and an agent's line starts from the same words.
+- On the replay page the plan step shows the file with each hole labelled for its agent, in place of a row per assignment, and the symbols in chips are larger.
