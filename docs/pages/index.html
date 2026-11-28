@@ -12,7 +12,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--surface); color: var(--text); font: 14px/20px var(--sans); }
 main { max-width: 1180px; margin: 0 auto; padding: var(--s4) var(--s4) var(--s5); }
-h2 { font-size: 20px; line-height: 24px; font-weight: 600; margin: var(--s5) 0 var(--s4); padding-bottom: var(--s2); border-bottom: 1px solid var(--grid); }
+h2 { font-size: 20px; line-height: 24px; font-weight: 600; margin: var(--s4) 0 var(--s2); padding-bottom: var(--s1); border-bottom: 1px solid var(--grid); }
+h2.first { margin-top: 0; }
 h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
 p { margin: var(--s1) 0; }
 a { color: var(--edit); text-decoration: none; }
@@ -21,7 +22,7 @@ code, pre { font-family: var(--mono); } /* deslop-ignore 34: this page replays t
 .soft { color: var(--soft); }
 button { font: 500 14px/20px var(--sans); color: var(--text); background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); padding: var(--s1) var(--s3); cursor: pointer; }
 button:hover { background: color-mix(in srgb, var(--text) 8%, var(--panel)); }
-button:focus-visible, input:focus-visible, summary:focus-visible, .src:focus-visible, .term:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; }
+button:focus-visible, input:focus-visible, summary:focus-visible, .term:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; }
 .ic, .sc .at svg, .head .repo svg { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
 
 /* header: a repository sub-page */
@@ -165,13 +166,6 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .status span { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
 .status .gap { flex: 1; }
 .status .bad { color: var(--bad); } .status .good { color: var(--good); }
-.files { padding: var(--s3) var(--s3) 0; }
-.box { border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
-.boxhead { display: flex; flex-wrap: wrap; gap: var(--s1); padding: var(--s2) var(--s3); background: var(--panel); border-bottom: 1px solid var(--grid); }
-.boxfoot { padding: var(--s1) var(--s3); background: var(--panel); border-top: 1px solid var(--grid); font-size: 12px; color: var(--soft); }
-.tabs button { font: 12px/20px var(--mono); height: 24px; padding: 0 var(--s2); border: 1px solid transparent; background: transparent; color: var(--soft); }
-.tabs button:hover { color: var(--text); }
-.tabs button[aria-pressed="true"] { background: var(--surface); border-color: var(--grid); color: var(--text); }
 .spent { padding: var(--s3); }
 .flame { width: 100%; height: auto; display: block; }
 
@@ -211,8 +205,10 @@ td.best { font-weight: 600; }
     <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a></nav>
   </div></header>
 <main>
+  <h2 class="first">Choose a request to give the agents</h2>
   <div class="select" id="picker"><select id="scene" aria-label="Scenario"></select></div>
   <div class="cards" id="tabs" role="group" aria-label="Scenario"></div>
+  <h2>Watch quilt and git worktree handle it, side by side</h2>
   <div class="player">
   <div class="playback">
     <button id="play" class="ghost" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="icons.svg#pause"/></svg></button>
@@ -225,7 +221,8 @@ td.best { font-weight: 600; }
   </div>
   <div class="two" id="arms"></div>
 
-  <h2 id="sum-title">Benchmarks</h2>
+  <h2 id="sum-title">What it added up to</h2>
+  <p class="soft">The same measures for every request, from the runs behind these replays.</p>
   <div class="scroll"><table id="sum" aria-label="Benchmark results for each combination that was run"></table></div>
   <p class="legend" id="sum-note"></p>
   <h3 class="charted" id="chart-title"></h3>
@@ -262,7 +259,6 @@ const $ = (tag, attrs = {}, ...kids) => {
   return el;
 };
 let sets = {}, set = "scripted", data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
-const shown = {};  // which file each arm's pane is showing
 const link = () => `#${set === "live" ? "live/" : ""}${scenario.key}`;
 const end = (s) => s.start + s.seconds;
 const steps = (arm) => scenario[arm].steps.filter((s) => s.phase !== "final check");
@@ -543,18 +539,6 @@ function build() {
       follow.hidden = !term.dataset.away;
     };
 
-    // the files
-    const files = scenario.focus || [];
-    shown[arm] = shown[arm] && files.includes(shown[arm]) ? shown[arm] : files[0];
-    const fcard = $("div", { class: "box", id: `${arm}-files` });
-    fcard.append($("div", { class: "boxhead tabs" }, ...files.map((f) => {
-      const b = $("button", { "aria-pressed": f === shown[arm] }, base(f));
-      b.onclick = () => { shown[arm] = f; fcard.querySelectorAll(".tabs button").forEach((x) => x.setAttribute("aria-pressed", x === b)); fcard.dataset.drawn = ""; draw(); };
-      return b;
-    })), $("div", { class: "src", id: `${arm}-src`, tabindex: 0, "aria-label": `${title}: the file as merged so far` }),
-      $("div", { class: "boxfoot" }, "main so far · dashed: stub · green: merged · red: conflict"));
-    document.getElementById(arm).append($("div", { class: "files" }, fcard));
-
     // the agents' time, under the status line
     const { frames, total } = made[arm], W = 540, fh = 15, levels = Math.max(...frames.map((f) => f[0])) + 1, tall = levels * (fh + 2);
     const root = document.createElementNS(NS, "svg");
@@ -587,41 +571,6 @@ function build() {
     root.dataset.scale = W / widest;
     document.getElementById(arm).append($("div", { class: "spent", title: `Agent time: ${total.toFixed(0)} s. Top row is all of it; below, by phase, agent, activity and tool.` }, root));
   }
-}
-
-function source(arm) {
-  const pane = document.getElementById(`${arm}-src`);
-  if (!pane) return;
-  const path = shown[arm];
-  const before = (scenario.start_files || {})[path];
-  let at = null, declared = null;
-  for (const s of scenario[arm].steps) {
-    if (s.files && s.files[path] && s.phase === "declare") declared = s.files[path];
-    if (s.files && end(s) <= t && s.files[path]) at = s;
-  }
-  const file = at ? at.files[path] : before;
-  const stamp = `${path}|${at ? at.start : "start"}`;
-  const card = document.getElementById(`${arm}-files`);
-  if (card.dataset.drawn === stamp) return;
-  card.dataset.drawn = stamp;
-  if (!file) return pane.replaceChildren($("span", { class: "empty" }, `${base(path)} does not exist yet.`));
-  const lines = file.text.split("\n");
-  const old = new Set(((before || declared || {}).text || "").split("\n"));
-  const stub = new Set(((declared || {}).text || "").split("\n"));
-  const holes = scenario.holes || [];
-  const look = lines.map((line) => (/^(<<<<<<<|=======|>>>>>>>)/.test(line) ? "clash" : ""));
-  for (const unit of file.units || []) {
-    const body = lines.slice(unit.body, unit.to + 1);
-    const open = holes.includes(unit.name) && body.every((line) => stub.has(line));
-    for (let i = unit.body; i <= unit.to; i++) if (!look[i]) look[i] = open ? "hole" : (old.has(lines[i]) && !holes.includes(unit.name) ? "" : "new");
-  }
-  if (!(file.units || []).length) lines.forEach((line, i) => { if (!look[i] && line.trim() && !old.has(line) && before) look[i] = "new"; });
-  // inside a conflict, both sides are part of it
-  let inside = false;
-  lines.forEach((line, i) => { if (line.startsWith("<<<<<<<")) inside = true; if (inside) look[i] = "clash"; if (line.startsWith(">>>>>>>")) inside = false; });
-  pane.replaceChildren(...lines.map((line, i) => $("div", { class: look[i] }, $("i", {}, String(i + 1)), $("span", {}, line || " "))));
-  const first = pane.querySelector(".clash, .new");
-  if (first) pane.scrollTop = Math.max(0, first.offsetTop - pane.offsetTop - 60);
 }
 
 function draw() {
@@ -690,7 +639,6 @@ function draw() {
     const follow = document.getElementById(`${arm}-follow`);
     if (playing && lastShown && !term.dataset.away) { term.dataset.auto = "1"; term.scrollTop = term.scrollHeight; }
     follow.hidden = !term.dataset.away;
-    source(arm);
   }
 }
 

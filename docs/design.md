@@ -38,11 +38,7 @@ In the recorded run with four real agents, this took 24 s with no conflicting or
 
 ## The model
 
-**A task is a branch.** Each agent works on an ordinary Git branch, so `git log`, `git diff`, `git push` and `gh pr create` work on it unchanged.
-
-**A view is the repository, privately.** It is the branch's files together with the main checkout's untracked files, which is where the dependencies and build output are. Nothing is installed again and nothing is copied where the system can avoid it. The agent edits files, runs its tests and uses `git` as it would anywhere.
-
-**Work is saved by the branch.** When a command in a view ends, whatever it wrote is committed to the branch. Work is not lost, and every write succeeds.
+Each agent works on an ordinary Git branch, in a view: the repository as it stands, with its installed dependencies, private to that branch. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. The sections under "The rules" give the detail.
 
 **A stub is a function with a signature and no body yet.** It stands in for work that one branch will do. A signature (the name, parameters and return type) is what other code is written against. A body is what only the function itself depends on. A branch that fills a body cannot undo what another branch relies on.
 
@@ -119,7 +115,7 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 1. Refuses if the branch changes something locked or assigned to another branch, has not changed a stub assigned to it, or still has stubs assigned beneath it that are not filled.
 2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
 3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
-4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with stubs still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with stubs still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
 6. If the target is the main line, brings the main checkout's files up to it. Removes the task's view, locks and branch.
 
@@ -231,10 +227,6 @@ This is the main limitation. Whether harnesses can be made to start each subagen
 
 A WebAssembly sandbox was considered for isolation and rejected: build and test tools are native processes and cannot run in one. It may suit packaging the code that finds functions.
 
-### More than one repository
-
-Not designed. The model is per repository. A task that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
-
 ## Two rules for building it
 
 Derive, do not hand-write. Language detection, grammars and the definition of a function all come from tree-sitter. Check commands come from the repository. A new language costs nothing.
@@ -243,18 +235,9 @@ Start coarse and refine on evidence. Every capability has a fallback that is cor
 
 Two things in earlier drafts were dropped on that rule. A splice that lifts single functions between trees is not built, because Git's three-way merge already combines changes to different functions in one file, and nothing yet shows where it falls short. Locks before every edit are not built, for the reasons under "Locks and assignments".
 
-## Speed
-
-The measurements are in [status.md](status.md).
-
-- A view costs about 20 ms to make. A command in it takes about as long as in the main checkout, plus the save on the way out.
-- Merging a branch into flask takes 0.2 to 0.4 s when no signature changed, against 0.01 s for a plain `git merge`. When a check is needed it adds the check: 1.3 to 1.9 s for the 494 tests.
-- Surveying 500 commits takes 7.6 s for the collision counts, of which 5.6 s is tree-sitter parsing and querying in native code. Rewriting quilt in a compiled language would save at most the remaining 2 s there.
-- Starting the command takes 65 ms, against 15 ms for an empty Python process. That is paid once per command run through quilt, and not per file edit, since edits inside a view do not pass through quilt at all.
-
 ## Measuring it
 
-Three layers, cheapest first.
+The figures so far are in [status.md](status.md). The plan has three layers, cheapest first.
 
 1. **Survey** (built). Reads history and reports collisions by file, by function and by kind of file, and the rate of signature changes.
 2. **Replay** (not built). Takes real commits, breaks them into edits to single functions and pushes them through views and `merge` concurrently in shuffled orders. It passes when the final tree matches history and the check is green after every merge. It would also show where Git's merge refuses changes that touch different functions, which is the evidence a finer merge would need. This tests the mechanism and is not a benchmark.
@@ -276,6 +259,7 @@ Scenarios come in three shapes: disjoint work, a shared file, and a forced signa
 - Every unmerged local branch counts as in flight, so a repository with many old branches gets a noisy and slow `status`.
 - A function is identified by its name, so a rename reads as a removal and an addition.
 - Windows has not been considered beyond the checkout tier.
+- More than one repository is not designed. A task that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
 
 ## Platform facts
 

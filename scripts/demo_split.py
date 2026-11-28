@@ -328,8 +328,12 @@ def draw(scenario: dict, mode: str = "dark") -> str:
             bar = f'<rect id="{bar_id}" x="{sx}" y="{y + 12}" width="62" height="8" rx="4" fill="{colour}"/>'
             until = conflicts[a][0] if a in conflicts else land
             out.append(group(0, until, track + bar))
-            out.append(group(0, work_to, label(sx, y + 6, "working", ink["soft"], 9.5, family=SANS)))
-            out.append(group(work_to, until, label(sx, y + 6, "finished", ink["soft"], 9.5, family=SANS)))
+            out.append(
+                group(0, work_to, label(sx, y + 6, "working", ink["soft"], 9.5, family=SANS))
+            )
+            out.append(
+                group(work_to, until, label(sx, y + 6, "finished", ink["soft"], 9.5, family=SANS))
+            )
             if a in conflicts:
                 c0, c1 = conflicts[a]
                 settle = next(s for s in steps if s["phase"] == "settle" and s["who"] == a)

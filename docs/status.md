@@ -155,7 +155,7 @@ Read the view table with these in mind.
 - The licence, currently MIT.
 - The name. `quilt` is also the name of a long-standing patch-management tool, which a `git quilt` command invites confusion with. `polycode` was suggested. Whether that or another name is free on GitHub and PyPI has not been checked. A rename touches the repository, the package, the command and every address in the docs, so it is better done once, on its own.
 
-## Roadmap
+## Next
 
 1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
 2. Widen the benchmark: more agents than Claude Code, methods layered on the agent, other ways of sharing a repository as arms, and a prompt of the user's own on a repository of their own. The agent and the method are tables of adapters with one entry each so far.

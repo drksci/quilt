@@ -68,18 +68,11 @@ Each fill is assigned its stubs, runs on its own branch at the same time as the 
 | `git quilt mcp` | the same functions as tools over the Model Context Protocol |
 | `git quilt survey` | how a repository's own history collides |
 
-## Keeping agents out of something
+## Lock a file, or assign a function to a branch
 
 ```bash
-git quilt lock tests/
+git quilt lock tests/                                            # no branch may change it
+git quilt assign --for search-index src/search.py::build_index   # one branch may
 ```
 
-A branch that changes anything under a locked path will not merge. `git quilt unlock tests` releases it.
-
-## Assigning a function to a branch
-
-`git quilt assign` is another name for `git quilt lock`. With `--for BRANCH` it gives a function, a file or a directory to one branch, as an issue is assigned to a person. Other branches that change it will not merge.
-
-```bash
-git quilt assign --for search-index src/search.py::build_index
-```
+A branch that changes anything under a locked path will not merge, and `git quilt unlock tests` releases it. `git quilt assign` is another name for `git quilt lock`: with `--for BRANCH` it gives a function, a file or a directory to one branch, as an issue is assigned to a person. Other branches that change it will not merge.
