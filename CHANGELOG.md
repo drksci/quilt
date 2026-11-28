@@ -46,3 +46,4 @@
 - A reader who scrolls a transcript keeps their place while the replay plays; a bar under the transcript returns to following it.
 - Each scenario card on the replay page lists exactly what each of the four agents was asked, numbered to match Agent 1 to Agent 4, and an agent's line starts from the same words.
 - On the replay page the plan step shows the file with each hole labelled for its agent, in place of a row per assignment, and the symbols in chips are larger.
+- While the replay plays, a key moment that belongs to one agent turns that column to the agent's own screen with its turn open, then back to main. The caption is its own row under a rule, with an info icon and chips for the side and the agent.

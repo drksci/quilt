@@ -50,16 +50,17 @@ details summary { cursor: pointer; font-size: 13px; }
 .asks div { border: 1px solid var(--grid); border-radius: var(--r); padding: 8px 10px; font-size: 12.5px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
 .player { margin: 8px 0 12px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
-.playback { display: flex; align-items: center; gap: 10px; padding: 5px 10px 2px 6px; }
+.playback { display: flex; align-items: center; gap: 10px; padding: 5px 10px 4px 6px; }
 .track { position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 7px; }
 #marks { position: absolute; left: 7px; right: 7px; bottom: 0; height: 7px; }
 #marks button { position: absolute; bottom: 0; width: 9px; height: 9px; margin-left: -4.5px; padding: 0; border: none; background: transparent; cursor: pointer; }
 #marks button::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 2px; height: 7px; border-radius: 1px; background: var(--soft); }
 #marks button.quilt::after { background: var(--edit); } #marks button.worktree::after { background: var(--run); }
 #marks button.on::after { height: 9px; top: -1px; }
-#caption { min-height: 21px; padding: 0 12px 7px 40px; font-size: 13px; }
-#caption b { font-weight: 600; margin-right: 6px; }
-#caption b.quilt { color: var(--edit); } #caption b.worktree { color: var(--run); }
+#caption { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 12px; border-top: 1px solid var(--grid); font-size: 13px; }
+#caption:empty { display: none; }
+#caption > .ic { width: 15px; height: 15px; color: var(--soft); }
+#caption > span:last-child { min-width: 0; }
 .ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 6px; background: transparent; border: none; border-radius: var(--r); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ghost:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
 .ghost .ic { width: 14px; height: 14px; }
@@ -440,19 +441,19 @@ function flame(arm) {
 // The few moments worth stopping at, each with one sentence on what it shows.
 function keyMoments() {
   const out = [], seen = new Set();
-  const add = (kind, at, side, text) => { if (!seen.has(kind)) { seen.add(kind); out.push({ t: at, side, text }); } };
+  const add = (kind, at, side, text, focus = []) => { if (!seen.has(kind)) { seen.add(kind); out.push({ t: at, side, text, focus, who: kind === "fill" || !focus.length ? "" : focus[0][1] }); } };
   const holes = scenario.holes || [];
   for (const s of steps("quilt")) {
     const why = s.said || "";
     if (s.phase === "declare") add("declare", end(s), "quilt", `The change is laid out as ${holes.length} holes: each function's signature, with a placeholder body.`);
-    else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`);
-    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", `${called(s.who)} changed the same function as an agent already merged. quilt leaves main alone and sends the work back.`);
-    else if (s.phase === "replan") add("replan", s.start, "quilt", `${called(s.who)} wrote against a signature that has since changed. quilt sends it back with a note.`);
+    else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to try again.", [["quilt", s.who]]);
+    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. quilt asks it to try again, with a note saying what changed.", [["quilt", s.who]]);
     else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run on the merged result first.");
     else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in bodies. No other code can depend on a body, so it merges at once.");
   }
   for (const s of steps("worktree")) {
-    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "Both agents added a line to the same file, so this merge conflicts. An agent has to stop and settle it.");
+    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "added a line to the same file as an agent already merged, so this merge conflicts. It has to stop and settle it.", [["worktree", s.who]]);
   }
   for (const [arm, title] of ARMS) {
     const r = scenario[arm];
@@ -461,7 +462,8 @@ function keyMoments() {
   return out.sort((a, b) => a.t - b.t);
 }
 
-let moments = [], hold = 0;
+let moments = [], hold = 0, directed = [];
+const screenTo = {};
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
@@ -519,6 +521,7 @@ function build() {
       screens.replaceChildren(active, others);
     };
     show();
+    screenTo[arm] = (name) => { only[arm] = name; term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); show(); };
     const head = $("div", { class: "head" },
       $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: `https://github.com/${data.repository}/tree/${data.commit}` }, octocat(), data.repository)),
       screens);
@@ -608,7 +611,10 @@ function draw() {
   const said = here ? here.text : "";
   if (caption.dataset.said !== said) {
     caption.dataset.said = said;
-    caption.replaceChildren(...(here ? [here.side ? $("b", { class: here.side }, here.side === "quilt" ? "quilt" : "git worktree") : null, here.text] : []).filter(Boolean));
+    caption.replaceChildren(...(here ? [icon("info"),
+      here.side ? $("span", { class: `chip ${here.side === "quilt" ? "q" : ""}` }, icon(here.side === "quilt" ? "quilt" : "branch"), here.side === "quilt" ? "quilt" : "git worktree") : null,
+      here.who ? $("span", { class: "chip" }, icon("shell"), called(here.who)) : null,
+      $("span", {}, here.text)] : []).filter(Boolean));
   }
   document.querySelectorAll("#marks button").forEach((b, i) => b.classList.toggle("on", moments[i] === here));
   for (const [arm] of ARMS) {
@@ -701,10 +707,14 @@ function choose(name, key, at) {
 function tick(now) {
   if (playing) {
     if (now >= hold) {
+      if (directed.length) { for (const arm of directed) screenTo[arm](""); directed = []; }
       const before = t;
       t += ((now - last) / 1000) * speed;
       const reached = moments.find((m) => m.t > before && m.t <= t);
-      if (reached) { t = reached.t + 0.01; hold = now + 2800; }
+      if (reached) {
+        t = reached.t + 0.01; hold = now + (reached.focus.length ? 4200 : 2800);
+        for (const [arm, who] of reached.focus) { screenTo[arm](who); directed.push(arm); }
+      }
     }
     if (t > span + 2) t = 0;
     draw();

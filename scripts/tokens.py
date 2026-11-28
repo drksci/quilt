@@ -145,6 +145,8 @@ ICONS = {
     "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
     # the tests ran
     "check": f'<circle cx="8" cy="8" r="5.8" {STROKE}/>' + _line("m5.5 8.2 1.8 1.8 3.3-3.6"),
+    # a note to the reader
+    "info": f'<circle cx="8" cy="8" r="5.8" {STROKE}/>' + _line("M8 7.4v3.4M8 5.1v.1"),
     # playback
     "play": '<path d="M5 3.2v9.6a.6.6 0 0 0 .9.5l7.6-4.8a.6.6 0 0 0 0-1L5.9 2.7a.6.6 0 0 0-.9.5Z" '
     'fill="currentColor"/>',
