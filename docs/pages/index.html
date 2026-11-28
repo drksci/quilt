@@ -47,9 +47,18 @@ details summary { cursor: pointer; font-size: 13px; }
 .asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
 .asks div { border: 1px solid var(--grid); border-radius: var(--r); padding: 8px 10px; font-size: 12.5px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
-.playback { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; margin: 12px 0; }
-#clock { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
-input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
+.playback { display: flex; align-items: center; gap: 10px; margin: 8px 0 12px; padding: 5px 10px 5px 6px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
+.ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 6px; background: transparent; border: none; border-radius: var(--r); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ghost:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.ghost .ic { width: 14px; height: 14px; }
+#clock { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+#clock b { color: var(--text); font-weight: 500; }
+input[type=range] { --p: 0%; flex: 1; min-width: 0; margin: 0; height: 16px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--edit) var(--p), var(--grid) var(--p)); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--grid); }
+input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--edit); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
 .out { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
 .out b { color: var(--text); font-weight: 600; }
 .out .bad b { color: var(--bad); }
@@ -164,10 +173,10 @@ td:first-child { font-weight: 600; padding-left: 8px; }
   </header>
   <div class="cards" id="tabs" role="group" aria-label="Scenario"></div>
   <div class="playback">
-    <button id="play" aria-label="Play or pause">Pause</button>
+    <button id="play" class="ghost" aria-label="Pause"><svg class="ic" aria-hidden="true"><use href="icons.svg#pause"/></svg></button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
-    <span id="clock">0.0 s</span>
-    <button id="speed" aria-label="Playback speed">2×</button>
+    <span id="clock"><b>0.0</b> / 0.0 s</span>
+    <button id="speed" class="ghost" aria-label="Playback speed">2×</button>
   </div>
   <div class="two" id="arms"></div>
 
@@ -481,8 +490,11 @@ function source(arm) {
 }
 
 function draw() {
-  document.getElementById("clock").textContent = `${t.toFixed(1)} s`;
-  document.getElementById("scrub").value = Math.round((t / span) * 1000);
+  const at = Math.min(t, span);
+  document.getElementById("clock").replaceChildren($("b", {}, at.toFixed(1)), ` / ${span.toFixed(1)} s`);
+  const scrub = document.getElementById("scrub");
+  scrub.value = Math.round((at / span) * 1000);
+  scrub.style.setProperty("--p", `${(at / span) * 100}%`);
   for (const [arm] of ARMS) {
     const result = scenario[arm], all = steps(arm), over = t >= result.wall_seconds;
     const done = all.filter((s) => end(s) <= t);
@@ -585,7 +597,9 @@ function tick(now) {
 }
 function setPlaying(on) {
   playing = on;
-  document.getElementById("play").textContent = on ? "Pause" : "Play";
+  const play = document.getElementById("play");
+  play.setAttribute("aria-label", on ? "Pause" : "Play");
+  play.querySelector("use").setAttribute("href", `icons.svg#${on ? "pause" : "play"}`);
   if (!on) history.replaceState(null, "", `${link()}/${t.toFixed(1)}`);
 }
 
