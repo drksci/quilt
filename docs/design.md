@@ -269,8 +269,8 @@ A lock is a ref under `refs/quilt/locks/` pointing at a small blob that names a 
 
 Locks do not stand in the way of an edit. They are checked when a command in a view ends, as a warning, and when a branch merges, as a refusal.
 
-- **A person's lock keeps every branch out.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
-- **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours: `locks` marks it, and a fresh `assign` by another branch takes it over.
+- A person's lock keeps every branch out. `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
+- An assignment gives work to one branch. `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours: `locks` marks it, and a fresh `assign` by another branch takes it over.
 
 Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (a Python project) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
