@@ -95,3 +95,4 @@
 - The README explains quilt through mocking (stub the seams, give each agent a view, merge as each finishes) with a real request from httpx, and puts the two side-by-side pictures and the comparison table together. Status records the first real task with real agents, on which quilt was slower, and why.
 - The replay page has its first real task: the httpx request, run by four real agents under both tools, beside two of the flask scenarios.
 - The README lists the sizes a patch can be (a function, a whole class, a whole file, a config or SQL block), and a conformance test pins each.
+- The quilt icons mark the steps in the README and on How it works, and the sections of the landing page. Each icon is also written as its own file under `docs/img/icons/`.

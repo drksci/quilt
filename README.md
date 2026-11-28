@@ -48,7 +48,7 @@ quilt takes it in seven steps. Step 1 is the request, above; steps 2 to 7 follow
 
 Four agents: the client, the top-level functions, the command line, the docs. The top-level functions call `Client(proxy=...)`. The client's agent has not written that yet.
 
-**2. Outline the shared patches (stub the seams).** Before anyone starts, the shared pieces go in with their final shape and a stand-in body. quilt calls each one a patch and tracks it by its comment.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/plan-dark.svg"><img alt="" src="docs/img/icons/plan-light.svg" width="20" height="20" align="top"></picture> **2. Outline the shared patches (stub the seams).** Before anyone starts, the shared pieces go in with their final shape and a stand-in body. quilt calls each one a patch and tracks it by its comment.
 
 ```python
 # httpx/_types.py
@@ -76,11 +76,11 @@ cache:
   max_items: 0
 ```
 
-**3. Branch out, a view each.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/branch-dark.svg"><img alt="" src="docs/img/icons/branch-light.svg" width="20" height="20" align="top"></picture> **3. Branch out, a view each.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository, including its installed dependencies." src="docs/img/topology-light.svg" width="100%"></picture>
 
-**4 to 7. Each agent fills its patch; merge each fill, no checks.** Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first, the agents that call it are out of date and update, and when no patch is open the plan merges as one change.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/join-dark.svg"><img alt="" src="docs/img/icons/join-light.svg" width="20" height="20" align="top"></picture> **4 to 7. Each agent fills its patch; merge each fill, no checks.** Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first, the agents that call it are out of date and update, and when no patch is open the plan merges as one change.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 
