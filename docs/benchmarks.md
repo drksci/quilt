@@ -35,6 +35,8 @@ For each arm the log holds every step: when it started, how long it took, whethe
 - The tasks are small. They show how the two ways behave when agents overlap, and say little about large changes.
 - One harness and one model have been run.
 
+Disk is the most the tool added while the agents worked, read with `du`. For the worktrees it is read when all four exist. For quilt it is read five times a second while the plan runs, because a merge removes the branch's view. The published runs with real agents read quilt's figure once at the end. Run again with the peak reading and scripted agents, the figure is the same 1 MB: a view in which flask's 494 tests have run holds 76 KB.
+
 ## Reproduce
 
 ```bash
