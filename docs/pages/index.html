@@ -194,6 +194,8 @@ th.test .ghost .ic { width: 11px; height: 11px; }
 td { padding: 8px 12px 8px 0; vertical-align: middle; border-bottom: 1px solid var(--grid); white-space: nowrap; }
 td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 td.score { font-weight: 600; }
+td { border-bottom: none; } tr.first td { border-top: 1px solid var(--grid); } td.tool { vertical-align: top; padding-top: 9px; }
+table { border-bottom: 1px solid var(--grid); }
 td.score .badge { margin-left: 6px; font-weight: 500; }
 td.soft { color: var(--soft); }
 th.on, td.on { background: var(--panel); }
@@ -693,21 +695,24 @@ function score(sc, arm) {
 const TEST = { disjoint: "Four files", fills: "New module", collision: "Same function", signature: "Signature change" };
 function summary() {
   const tests = data.scenarios;
-  const top = $("tr", {}, $("th", { rowspan: 2 }, "Tool"), $("th", { rowspan: 2 }, "Agent"), $("th", { rowspan: 2 }, "Harness"), $("th", { rowspan: 2 }, "Run"),
+  const top = $("tr", {}, $("th", { rowspan: 2 }, "Tool"), $("th", { rowspan: 2 }, "Model"), $("th", { rowspan: 2 }, "Harness"), $("th", { rowspan: 2 }, "Run"),
     ...tests.map((sc) => {
       const play = $("button", { class: "ghost", "aria-label": `Play: ${CARD[sc.key] || sc.title}` }, icon("play"));
       play.onclick = () => { pick(sc.key); setPlaying(true); history.replaceState(null, "", link()); summary(); scrollTo({ top: 0, behavior: "smooth" }); };
       return $("th", { colspan: 2, class: "test" + (sc.key === scenario.key ? " on" : ""), title: CARD[sc.key] || sc.title }, play, TEST[sc.key] || sc.title);
     }), $("th", { rowspan: 2, class: "num" }, "Average"));
   const sub = $("tr", {}, ...tests.flatMap((sc) => [$("th", { class: "num" + (sc.key === scenario.key ? " on" : "") }, "Score"), $("th", { class: "num" + (sc.key === scenario.key ? " on" : "") }, "Time")]));
+  // one group for each tool, and under it a row for each model it was tested with
   const rows = [];
-  for (const [name, run] of Object.entries(sets)) {
-    const v = run.versions || {}, live = name === "live";
-    for (const [arm, title] of ARMS) {
+  const runs = Object.entries(sets);
+  for (const [arm] of ARMS) {
+    runs.forEach(([name, run], i) => {
+      const v = run.versions || {}, live = name === "live";
+      const model = (run.scenarios.flatMap((sc) => sc[arm].steps).find((x) => x.model) || {}).model || v.model || "";
       const scores = run.scenarios.map((sc) => score(sc, arm));
-      const row = $("tr", { class: "first" },
-        $("td", {}, $("span", { class: `chip ${arm === "quilt" ? "q" : ""}` }, icon(arm === "quilt" ? "quilt" : "branch"), arm === "quilt" ? `quilt ${(v.quilt || "").split(" ")[0]}` : `git worktree ${v.git || ""}`)),
-        $("td", {}, live ? `${(v.agent || "Claude Code").replace(/ \([^)]*\)/, "")} · ${v.model || ""}` : "script (fixed edits)"),
+      const row = $("tr", { class: i ? "" : "first" });
+      if (!i) row.append($("td", { rowspan: runs.length, class: "tool" }, $("span", { class: `chip ${arm === "quilt" ? "q" : ""}` }, icon(arm === "quilt" ? "quilt" : "branch"), arm === "quilt" ? `quilt ${(v.quilt || "").split(" ")[0]}` : `git worktree ${v.git || ""}`)));
+      row.append($("td", {}, live ? model : "no model", $("span", { class: "soft" }, live ? ` · ${(v.agent || "Claude Code").replace(/ \([^)]*\)/, "")}` : " · a script makes fixed edits")),
         $("td", {}, v.harness || "none"), $("td", { class: "num" }, v.date || ""));
       tests.forEach((sc) => {
         const mine = run.scenarios.find((x) => x.key === sc.key), on = sc.key === scenario.key ? " on" : "";
@@ -717,9 +722,9 @@ function summary() {
         row.append($("td", { class: "num score" + on, title: detail }, String(score(mine, arm)), r.main_passes ? null : $("span", { class: "badge", style: "--c: var(--bad)" }, "tests fail")),
           $("td", { class: "num soft" + on, title: detail }, `${r.wall_seconds.toFixed(live ? 0 : 1)} s`));
       });
-      row.append($("td", { class: "num score" }, String(Math.round(scores.reduce((a, b) => a + b, 0) / scores.length))));
+      row.append($("td", { class: "num score" }, String(Math.round(scores.reduce((x, y) => x + y, 0) / scores.length))));
       rows.push(row);
-    }
+    });
   }
   document.getElementById("sum").replaceChildren(top, sub, ...rows);
 }
