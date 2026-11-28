@@ -15,27 +15,27 @@ Inside, an agent edits files and uses `git` as it always does. Its work is saved
 
 ## Against a worktree per agent
 
-Four agents on flask, at once. Both ways run the same scripted edits and the same 494 tests. This is one of four scenarios, replayed at real speed:
+Four agents on flask, at once. Both ways run the same scripted edits and the same 494 tests.
+
+**What each agent sees.** With a worktree each, every agent has its own copy of everything. With quilt, each sees the one repository through its own thin layer, the plan's holes fill in side by side, and the main line gets the finished change once.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/fills-views-dark.svg"><img alt="What each agent sees. Four agents fill four holes in one file. With a worktree each: four copies of the dependencies and three conflicting merges. With quilt: one set of dependencies, fills land on the plan, and the plan lands on the main line." src="docs/benchmarks/img/fills-views-light.svg"></picture>
+
+**The same run, step by step,** replayed at real speed:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/fills-dark.svg"><img alt="Replay: four agents fill four functions in one file and add to one changelog. With a worktree each, three of four merges conflict. With quilt, none do." src="docs/benchmarks/img/fills-light.svg"></picture>
 
+**Four scenarios, from no overlap to a broken signature:**
+
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/summary-dark.svg"><img alt="Summary of four scenarios: time, disk, conflicting merges and whether the main line passes, for a worktree per agent and for quilt." src="docs/benchmarks/img/summary-light.svg"></picture>
 
-| | A worktree per agent | quilt |
-|---|---|---|
-| Disk for four workspaces | 267 MB | 1 MB |
-| Four agents on different files | 4.3 s | 2.5 s |
-| Four agents filling one file, sharing a changelog | 3 merge conflicts | none |
-| Two agents rewrite the same function | 3 merge conflicts | 1, shown by `status` beforehand |
-| One agent changes a signature another one calls | merges cleanly, **main line left failing** | caught before merging; 9.1 s against 4.3 s |
+quilt is slower in the last one (9.4 s against 4.1 s), because it runs the tests where a signature changed, and that is what keeps the main line passing. With heavier dependencies the gap is in set-up: four workspaces for ripgrep take 33 s and 1.6 GB as worktrees, and 0.3 s and 1 MB as views.
 
-quilt is slower in the last row, because it runs the tests where a signature changed. With heavier dependencies the gap is in set-up: four workspaces for ripgrep take 33 s and 1.6 GB as worktrees, and 0.3 s and 1 MB as views.
+The agents here are scripts, so this measures the mechanics around an agent and nothing about a model. No coding harness has been run yet.
 
-The agents here are scripts, so this measures the mechanics around an agent and nothing about a model. [Method, every scenario replayed, and every step](docs/benchmarks.md). Reproduce it:
-
-```bash
-scripts/bench
-```
+- [Method, every scenario and every step](docs/benchmarks.md)
+- [Interactive replay](https://drksci.github.io/quilt/pages/), where a moment can be linked, such as [the main line breaking](https://drksci.github.io/quilt/pages/#signature/4.2). It is live once GitHub Pages serves `/docs` from `main`.
+- Reproduce it with `scripts/bench`.
 
 ## How it works
 

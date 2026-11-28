@@ -69,6 +69,16 @@ def fill(name: str) -> str:
 SCENARIOS = [
     {
         "key": "disjoint",
+        "units": [
+            {"name": n, "kind": "code"}
+            for n in ("helpers.py", "config.py", "signals.py", "logging.py")
+        ],
+        "touches": {
+            "add-1": ["helpers.py"],
+            "add-2": ["config.py"],
+            "add-3": ["signals.py"],
+            "add-4": ["logging.py"],
+        },
         "title": "Disjoint work",
         "about": "Four agents each add a function to a different file. Nothing is shared.",
         "agents": [
@@ -90,6 +100,10 @@ SCENARIOS = [
     },
     {
         "key": "fills",
+        "units": [{"name": n, "kind": "code"} for n in BODIES]
+        + [{"name": "CHANGES.rst", "kind": "list"}],
+        "holes": list(BODIES),
+        "touches": {f"fill-{n}": [n, "CHANGES.rst"] for n in BODIES},
         "title": "Four holes in one file, and one changelog",
         "about": "A plan declares four functions with stand-in bodies in one new module. Four "
         "agents each fill one and add a changelog entry at the top of the same list.",
@@ -107,6 +121,14 @@ SCENARIOS = [
     },
     {
         "key": "collision",
+        "units": [{"name": n, "kind": "code"} for n in BODIES]
+        + [{"name": "CHANGES.rst", "kind": "list"}],
+        "touches": {
+            "clamp-swap": ["clamp", "CHANGES.rst"],
+            "clamp-raise": ["clamp", "CHANGES.rst"],
+            "slug-strip": ["slugify", "CHANGES.rst"],
+            "chunk-guard": ["chunks", "CHANGES.rst"],
+        },
         "title": "Two agents change the same function",
         "about": "The module exists. Two agents both rewrite `clamp`, differently. Two others "
         "change other functions. All add a changelog entry.",
@@ -155,6 +177,16 @@ SCENARIOS = [
     },
     {
         "key": "signature",
+        "units": [{"name": n, "kind": "code"} for n in BODIES]
+        + [{"name": "test_demo_helpers.py", "kind": "code"}],
+        "touches": {
+            "clamp-kwonly": ["clamp"],
+            "clamp-test": ["test_demo_helpers.py"],
+            "slug-strip": ["slugify"],
+            "chunk-guard": ["chunks"],
+        },
+        "signature": {"clamp-kwonly": "clamp"},
+        "uses": {"clamp-test": "clamp"},
         "title": "A signature changes under another agent's code",
         "about": "One agent makes `clamp`'s bounds keyword-only. Another, working at the same "
         "time, adds a test that calls `clamp` the old way. Neither touches the other's files, "
@@ -206,16 +238,18 @@ class Arm:
             command, shell=True, cwd=cwd or self.repo, capture_output=True, text=True, check=False
         )
         said = [line for line in (done.stdout + done.stderr).strip().splitlines() if line.strip()]
-        self.steps.append(
-            {
-                "phase": phase,
-                "who": who,
-                "start": round(started - self.zero, 3),
-                "seconds": round(time.perf_counter() - started, 3),
-                "ok": done.returncode == 0,
-                "said": said[-1][:200] if said else "",
-            }
-        )
+        entry = {
+            "phase": phase,
+            "who": who,
+            "start": round(started - self.zero, 3),
+            "seconds": round(time.perf_counter() - started, 3),
+            "ok": done.returncode == 0,
+            "said": said[-1][:200] if said else "",
+            "output": "\n".join(said[-12:])[-1500:],
+            "command": command[:400],
+        }
+        entry.update(snapshot(self.repo))
+        self.steps.append(entry)
         return done.returncode == 0
 
     def absorb(self, log: str) -> None:
@@ -225,7 +259,26 @@ class Arm:
             entry = json.loads(line)
             entry["start"] = round(entry["start"] + shift, 3)
             entry["said"] = entry["said"][:200]
+            entry.setdefault("command", "")
             self.steps.append(entry)
+
+
+def snapshot(repo: str) -> dict:
+    """Where every branch stands, as `git quilt plan` logs it."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", repo, *args], capture_output=True, text=True, check=False
+        ).stdout
+
+    head = git("rev-parse", "HEAD").strip()
+    names = git(
+        "for-each-ref", "--no-merged", head, "--format=%(refname:short)", "refs/heads"
+    ).split()
+    return {
+        "main": head[:8],
+        "branches": {n: int(git("rev-list", "--count", f"{head}..{n}") or 0) for n in names},
+    }
 
 
 def megabytes(*paths: str) -> int:
@@ -387,7 +440,10 @@ def main(repo: str, out: str) -> None:
         "scenarios": [],
     }
     for scenario in SCENARIOS:
-        entry = {k: scenario[k] for k in ("key", "title", "about")}
+        entry = {k: scenario[k] for k in ("key", "title", "about", "units", "touches")}
+        entry.update(
+            {k: scenario[k] for k in ("holes", "signature", "uses", "plan") if k in scenario}
+        )
         entry["agents"] = [{"branch": a["branch"], "told": a["told"]} for a in scenario["agents"]]
         for name, arm in (("worktree", worktree_arm), ("quilt", quilt_arm)):
             start(scenario, repo, base, scratch)
