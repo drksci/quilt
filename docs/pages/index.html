@@ -95,6 +95,16 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 .term .cmd .sub { display: block; color: var(--soft); padding-left: 14px; }
 .term .cmd .mono { font-weight: 600; }
 .term .good { color: var(--good); } .term .bad { color: var(--bad); font-weight: 600; }
+.term:not(.one) .user { align-items: stretch; margin-top: 4px; margin-bottom: 4px; }
+.term:not(.one) .user .who { display: none; }
+.term:not(.one) .user .bubble { max-width: none; background: none; padding: 0; display: flex; gap: 6px; align-items: baseline; color: var(--soft); }
+.term:not(.one) .user .bubble::before { content: attr(data-who) " ←"; white-space: nowrap; color: var(--text); }
+.term:not(.one) .user .clip { -webkit-line-clamp: 1; }
+.term.one .user .clip { display: block; }
+.term .e:not(.later) { animation: arrive .45s cubic-bezier(.2, .7, .2, 1); }
+@keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
+.term { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { .term .e:not(.later) { animation: none; } .term { scroll-behavior: auto; } }
 .term .tag { display: block; font-size: 10.5px; color: var(--soft); opacity: .8; }
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
@@ -147,7 +157,7 @@ td:first-child { font-weight: 600; padding-left: 8px; }
     <button id="play" aria-label="Play or pause">Pause</button>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
     <span id="clock">0.0 s</span>
-    <button id="speed" aria-label="Playback speed">4×</button>
+    <button id="speed" aria-label="Playback speed">2×</button>
   </div>
   <div class="two" id="arms"></div>
 
@@ -301,7 +311,7 @@ function turn(e) {
   const put = (...kids) => row.append(...kids.filter(Boolean));
   const tag = () => $("span", { class: "tag" }, e.who);
   const plain = (text) => String(text).replace(/\*\*|`/g, "");
-  if (e.kind === "user") put($("span", { class: "who" }, `to ${e.who}`), $("div", { class: "bubble" }, $("span", { class: "clip", title: e.text }, plain(e.text))));
+  if (e.kind === "user") put($("span", { class: "who" }, `to ${e.who}`), $("div", { class: "bubble", "data-who": e.who }, $("span", { class: "clip", title: e.text }, plain(e.text))));
   else if (e.kind === "work") {
     const count = {};
     const name = (tool) => VERB[tool.name] || tool.name;
@@ -504,6 +514,11 @@ function draw() {
       row.classList.toggle("later", !!hidden);
       row.classList.toggle("now", !hidden && t < +row.dataset.end);
       if (!hidden) lastShown = row;
+      if (!hidden && row.classList.contains("say")) {
+        const clip = row.querySelector(".clip"), full = clip.title, part = (t - +row.dataset.t) / (0.5 * speed);
+        if (part < 1 && playing) { clip.textContent = full.slice(0, Math.ceil(full.length * part)); row.dataset.typing = "1"; }
+        else if (row.dataset.typing) { clip.textContent = full; delete row.dataset.typing; }
+      }
     });
     if (playing && lastShown) term.scrollTop = term.scrollHeight;
     source(arm);
@@ -577,7 +592,7 @@ Promise.all([load("results-live.json"), load("results.json")]).then(([live, scri
   if (live) sets.live = live;
   if (scripted) sets.scripted = scripted;
   const faster = document.getElementById("speed");
-  speed = 4;
+  speed = 2;
   faster.onclick = () => { speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[speed]; faster.textContent = `${speed}×`; };
   document.getElementById("play").onclick = () => setPlaying(!playing);
   document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
