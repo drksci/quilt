@@ -13,25 +13,25 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-# role: (light, dark). The hues are those of an early adventure game's screen: cyan,
-# yellow, blue, magenta, green and red over a deep violet night.
+# role: (light, dark). These are GitHub's colours (Primer), so the page and the README's
+# pictures sit in a GitHub page as if they belonged to it. Only the quilt mark has its own.
 ROLES = {
     # what an agent is doing
-    "model": ("#0097a7", "#19a9b8"),  # a turn of the model
-    "read": ("#f0a400", "#dda01f"),  # reading and searching
-    "edit": ("#2f62e6", "#4f80f5"),  # editing; also quilt itself, where two approaches are compared
-    "run": ("#c019b2", "#d348c8"),  # running a command; setting up; a worktree per agent
+    "model": ("#8250df", "#ab7df8"),  # a turn of the model (done, purple)
+    "read": ("#9a6700", "#bb8009"),  # reading and searching (attention)
+    "edit": ("#0969da", "#4493f8"),  # editing; also quilt itself, where two tools are compared
+    "run": ("#bc4c00", "#db6d28"),  # running a command; setting up; git worktree (severe)
     # how it ended
-    "merge": ("#10b981", "#34d399"),  # merged; filled
-    "bad": ("#f04a5f", "#fb7185"),  # a conflict, a refusal, a failing test
-    "good": ("#16a34a", "#4ade80"),  # a passing test; only ever beside the word
+    "merge": ("#1a7f37", "#3fb950"),  # landed; filled (success)
+    "bad": ("#d1242f", "#f85149"),  # a conflict, a refusal, a failing test (danger)
+    "good": ("#1a7f37", "#3fb950"),  # a passing test; only ever beside the word
     # the page
-    "text": ("#17143a", "#ecebff"),
-    "soft": ("#595680", "#a09dcf"),
-    "grid": ("#d9d6f0", "#2d2960"),
-    "panel": ("#f4f3fc", "#16133a"),
-    "surface": ("#ffffff", "#0c0a24"),
-    "mark": ("#fff3b0", "#2b2466"),
+    "text": ("#1f2328", "#f0f6fc"),
+    "soft": ("#59636e", "#9198a1"),
+    "grid": ("#d1d9e0", "#3d444d"),
+    "panel": ("#f6f8fa", "#151b23"),
+    "surface": ("#ffffff", "#0d1117"),
+    "mark": ("#fff8c5", "#3a2d00"),
 }
 # older names still used by some drawings
 ALIAS = {"work": "edit", "setup": "run", "rest": "run"}

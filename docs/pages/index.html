@@ -47,7 +47,9 @@ details summary { cursor: pointer; font-size: 13px; }
 .asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
 .asks div { border: 1px solid var(--grid); border-radius: var(--r); padding: 8px 10px; font-size: 12.5px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
-.player { margin: 8px 0 12px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
+#count { position: absolute; right: 12px; bottom: 9px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#caption { padding-right: 150px; }
+.player { position: relative; margin: 8px 0 12px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
 .playback { display: flex; align-items: center; gap: 10px; padding: 5px 10px 4px 6px; }
 .track { --p: 0%; position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 7px; }
 .track::before, .track::after { content: ""; position: absolute; left: 0; top: 5px; height: 6px; border-radius: 999px; background: var(--grid); width: 100%; pointer-events: none; }
@@ -239,6 +241,7 @@ tr.on td { background: var(--panel); }
     <button id="speed" class="ghost" aria-label="Playback speed">2×</button>
   </div>
   <div id="caption" aria-live="polite"></div>
+  <span id="count"></span>
   </div>
   <div class="two" id="arms"></div>
 
@@ -496,7 +499,7 @@ function keyMoments() {
   return out.sort((a, b) => a.t - b.t);
 }
 
-let moments = [], hold = 0, directed = [];
+let moments = [], hold = 0, directed = [], hovering = false;
 const screenTo = {};
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
@@ -811,7 +814,8 @@ function choose(name, key, at) {
 
 function tick(now) {
   if (playing) {
-    if (now >= hold) {
+    if (hovering) { if (hold > now) hold += now - last; }
+    else if (now >= hold) {
       if (directed.length) { for (const arm of directed) screenTo[arm](""); directed = []; }
       const before = t;
       t += ((now - last) / 1000) * speed;
@@ -824,6 +828,9 @@ function tick(now) {
     if (t > span + 2) t = 0;
     draw();
   }
+  const left = hold - now, count = document.getElementById("count");
+  const say = !playing ? "" : hovering ? "paused while you look" : left > 0 ? `resumes in ${Math.ceil(left / 1000)}` : "";
+  if (count.textContent !== say) count.textContent = say;
   last = now;
   requestAnimationFrame(tick);
 }
@@ -844,6 +851,12 @@ Promise.all([load("results-live.json"), load("results.json"), load("leaderboard.
   speed = 2;
   faster.onclick = () => { speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[speed]; faster.textContent = `${speed}×`; };
   document.getElementById("play").onclick = () => setPlaying(!playing);
+  // the replay waits while the reader is pointing at a transcript or at the caption
+  for (const id of ["arms", "caption"]) {
+    const zone = document.getElementById(id);
+    zone.addEventListener("pointerenter", () => { hovering = true; });
+    zone.addEventListener("pointerleave", () => { hovering = false; });
+  }
   document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
   // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
   const parts = location.hash.slice(1).split("/").filter(Boolean);
