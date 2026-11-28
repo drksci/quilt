@@ -28,7 +28,7 @@ use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
 use crate::bail;
 use crate::error::{Error, Result};
@@ -551,11 +551,7 @@ fn copy_into(main: &Path, tree: &Path, tier: &str) -> Result<()> {
         let kind = info.file_type();
         if kind.is_symlink() {
             symlink(fs::read_link(&source)?, &target)?;
-            let _ = filetime::set_symlink_file_times(
-                &target,
-                filetime::FileTime::from_last_access_time(&info),
-                filetime::FileTime::from_last_modification_time(&info),
-            );
+            let _ = filetime::set_symlink_file_times(&target, accessed(&info), modified(&info));
         } else if kind.is_dir() {
             fs::create_dir(&target)?;
             for entry in fs::read_dir(&source)? {
@@ -578,13 +574,18 @@ fn copy_into(main: &Path, tree: &Path, tier: &str) -> Result<()> {
     Ok(())
 }
 
+/// A file's times as the copy should carry them. A filesystem that cannot say gives "now".
+fn accessed(info: &fs::Metadata) -> filetime::FileTime {
+    filetime::FileTime::from_system_time(info.accessed().unwrap_or_else(|_| SystemTime::now()))
+}
+
+fn modified(info: &fs::Metadata) -> filetime::FileTime {
+    filetime::FileTime::from_system_time(info.modified().unwrap_or_else(|_| SystemTime::now()))
+}
+
 fn copy_stat(source: &Path, target: &Path) -> Result<()> {
     let info = fs::metadata(source)?;
-    filetime::set_file_times(
-        target,
-        filetime::FileTime::from_last_access_time(&info),
-        filetime::FileTime::from_last_modification_time(&info),
-    )?;
+    filetime::set_file_times(target, accessed(&info), modified(&info))?;
     fs::set_permissions(target, fs::Permissions::from_mode(info.mode() & 0o7777))?;
     Ok(())
 }
@@ -646,11 +647,7 @@ fn relocate(repo: &str, main: &Path, tree: &Path) -> Result<usize> {
             replace(&fs::read(&path)?, old.as_bytes(), new.as_bytes()),
         )?;
         // caches judge by time
-        filetime::set_file_times(
-            &path,
-            filetime::FileTime::from_last_access_time(&was),
-            filetime::FileTime::from_last_modification_time(&was),
-        )?;
+        filetime::set_file_times(&path, accessed(&was), modified(&was))?;
         count += 1;
     }
     Ok(count)

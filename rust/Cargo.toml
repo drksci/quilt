@@ -10,9 +10,7 @@ name = "git-quilt"
 path = "src/main.rs"
 
 [dependencies]
-anyhow = "1"
 clap = { version = "4", features = ["derive"] }
-libc = "0.2"
 regex = "1"
 reflink-copy = "0.1"
 serde = { version = "1", features = ["derive"] }
