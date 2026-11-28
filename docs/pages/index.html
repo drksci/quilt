@@ -609,7 +609,8 @@ function build() {
       const box = { x: (x0 / widest) * W + 0.5, y: level * (fh + 2) + 0.5, width: Math.max(0.6, w - 1.4), height: fh, rx: 1.5 };
       const outline = document.createElementNS(NS, "rect"), solid = document.createElementNS(NS, "rect");
       for (const [k, v] of Object.entries({ ...box, fill: "none", stroke: tone, "stroke-width": 0.8, opacity: 0.4 })) outline.setAttribute(k, v);
-      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: 0.2 })) solid.setAttribute(k, v);
+      // as in a flame, the base is deepest and each row above it burns lighter
+      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: Math.max(0.1, 0.42 - 0.08 * level) })) solid.setAttribute(k, v);
       const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; outline.append(tip);
       root.append(outline); done.append(solid);
       const said = `${name} ${(x1 - x0).toFixed(0)} s`;
