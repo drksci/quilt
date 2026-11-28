@@ -80,7 +80,7 @@ def measure(result: dict, agents: int) -> dict:
 
 
 def row(run: dict, arm: str, live: bool) -> dict:
-    scenarios = run["scenarios"]
+    scenarios = [sc for sc in run["scenarios"] if sc.get("withheld")]
     each = {sc["key"]: measure(sc[arm], len(sc["agents"])) for sc in scenarios}
     model = next((s["model"] for sc in scenarios for s in sc[arm]["steps"] if s.get("model")), None)
     versions = run.get("versions", {})
@@ -98,8 +98,6 @@ def row(run: dict, arm: str, live: bool) -> dict:
         "method": METHOD.get(versions.get("harness") or "none", versions.get("harness")),
         "tasks": len(each),
         "resolved": sum(m["resolved"] for m in each.values()),
-        "passed": sum(m["passed"] for m in each.values()),
-        "total": sum(m["total"] for m in each.values()),
         "interference": mean("interference"),
         "slowdown": mean("slowdown"),
         "disk": mean("disk"),
@@ -120,22 +118,23 @@ def table(folder: Path) -> dict:
         run = json.loads(path.read_text())
         rows += [row(run, arm, live) for arm in SYSTEMS]
         if not about:
-            agents = len(run["scenarios"][0]["agents"])
+            real = [sc for sc in run["scenarios"] if sc.get("withheld")]
+            agents = len(real[0]["agents"])
             about = {
-                "repositories": [sc["repository"] for sc in run["scenarios"]],
+                "repositories": [sc["repository"] for sc in real],
                 "date": run.get("versions", {}).get("date"),
                 "agents": agents,
                 "pairs": agents * (agents - 1) // 2,
             }
             # in order of how much the agents' work overlapped, the least first
             ordered = sorted(
-                run["scenarios"],
+                real,
                 key=lambda sc: tuple(sc["overlap"][k] for k in ("depend", "function", "file")),
             )
             tasks = [
                 {
                     "key": sc["key"],
-                    "name": sc["repository"].rpartition("/")[2],
+                    "name": sc["kind"],
                     "title": sc["title"],
                     "language": sc.get("language"),
                     "file": sc["overlap"]["file"],

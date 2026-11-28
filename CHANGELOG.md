@@ -92,3 +92,4 @@
 - The Usage, Status and Benchmarks pages are rewritten as short sections and tables. Usage shows real output for each command. No figure changed.
 - The README opens with a table of what goes wrong with a worktree per agent and what quilt does in each case, taken from the recorded runs.
 - The README explains quilt through mocking (stub the seams, give each agent a view, merge as each finishes) with a real request from httpx, and puts the two side-by-side pictures and the comparison table together. Status records the first real task with real agents, on which quilt was slower, and why.
+- The replay page has its first real task: the httpx request, run by four real agents under both tools, beside two of the flask scenarios.

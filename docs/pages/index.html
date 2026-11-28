@@ -515,6 +515,7 @@ function pick(key, at) {
   }));
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
   document.getElementById("scene").value = scenario.key;
+  note();
   build();
   draw();
 }
@@ -539,7 +540,7 @@ function build() {
       row.addEventListener("animationend", (ev) => { if (ev.target === row) row.classList.remove("enter"); });
       term.append(row);
     }
-    const v = data.versions || {};
+    const v = scenario.versions || data.versions || {};
     const model = (steps(arm).find((s) => s.model) || {}).model || v.model || "";
     const agent = set === "live" ? `${v.agent || "Claude Code"}` : "a script that makes a fixed edit";
     const plan = scenario.plan;
@@ -758,7 +759,7 @@ function drawScores() {
     const W = 300, H = 150, left = 10, right = 46, top = 12, bottom = 24;
     const values = lines.map((r) => tasks.map((t) => r.each[t.key][field]));
     const most = fixed || Math.max(...values.flat(), 0.01) * 1.1;
-    const x = (i) => left + (i * (W - left - right)) / (tasks.length - 1), y = (v) => top + (1 - v / most) * (H - top - bottom);
+    const x = (i) => left + (i * (W - left - right)) / Math.max(1, tasks.length - 1), y = (v) => top + (1 - v / most) * (H - top - bottom);
     const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "scores", "aria-label": `${title} on each task: ${lines.map((r, n) => `${r.system} ${values[n].map(show).join(", ")}`).join("; ")}` });
     svg.append(el("line", { x1: left, x2: W - right, y1: y(0), y2: y(0), stroke: "var(--grid)", "stroke-width": 1 }));
     tasks.forEach((t, i) => svg.append(el("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === tasks.length - 1 ? "end" : "middle", class: "tick" }, t.name.replace("same ", ""))));
@@ -785,6 +786,12 @@ function drawScores() {
   document.getElementById("chart-title").textContent = `Each measure by task, from least to most overlap${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
 }
 
+function note() {
+  const v = scenario.versions || data.versions || {};
+  document.getElementById("note").textContent = `quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")} · ${v.model || ""} · ${data.system || ""}. ` + (set === "live"
+    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. An orchestrator, the same model, reads the request and assigns a part to each agent. Both tools are given the same parts, and its time and cost count against both. Where a merge conflicted or was out of date, an agent was asked to settle it, and that work is counted. The tests that judge each run were added by the real commit and withheld from the agents. One run per task, so figures vary between runs."
+    : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.");
+}
 function choose(name, key, at) {
   set = sets[name] ? name : Object.keys(sets)[0];
   data = sets[set];
@@ -798,10 +805,6 @@ function choose(name, key, at) {
   const scene = document.getElementById("scene");
   scene.replaceChildren(...data.scenarios.map((sc) => $("option", { value: sc.key }, CARD[sc.key] || sc.title)));
   scene.onchange = () => { pick(scene.value); history.replaceState(null, "", link()); summary(); };
-  const v = data.versions || {};
-  document.getElementById("note").textContent = `quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")} · ${v.model || ""} · ${data.system || ""}. ` + (set === "live"
-    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. An orchestrator, the same model, reads the request and assigns a part to each agent. Both tools are given the same parts, and its time and cost count against both. Where a merge conflicted or was out of date, an agent was asked to settle it, and that work is counted. The tests that judge each run were added by the real commit and withheld from the agents. One run per task, so figures vary between runs."
-    : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.");
   pick(key || (scenario && scenario.key) || "fills", at);
   summary();
 }

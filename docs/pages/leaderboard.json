@@ -1,39 +1,21 @@
 {
  "about": {
-  "repository": "pallets/flask",
-  "commit": "49943b5a",
+  "repositories": [
+   "encode/httpx"
+  ],
   "date": "2026-11-28",
   "agents": 4,
   "pairs": 6
  },
  "tasks": [
   {
-   "key": "disjoint",
-   "name": "independent",
+   "key": "httpx-proxy",
+   "name": "dependent",
+   "title": "httpx: a single proxy argument",
+   "language": "Python",
    "file": 0,
    "function": 0,
-   "depend": 0
-  },
-  {
-   "key": "fills",
-   "name": "same file",
-   "file": 6,
-   "function": 0,
-   "depend": 0
-  },
-  {
-   "key": "collision",
-   "name": "same function",
-   "file": 6,
-   "function": 1,
-   "depend": 0
-  },
-  {
-   "key": "signature",
-   "name": "dependent",
-   "file": 3,
-   "function": 0,
-   "depend": 1
+   "depend": 2
   }
  ],
  "rows": [
@@ -45,45 +27,23 @@
    "short": "Sonnet 5.5",
    "agent": "Claude Code 2.1.332",
    "method": "default",
-   "tasks": 4,
-   "resolved": 4,
-   "interference": 0.1875,
-   "slowdown": 1.745793826265728,
-   "disk": 1.0,
-   "dollars": 0.34695,
-   "score": 64.83133312601451,
+   "tasks": 1,
+   "resolved": 0,
+   "interference": 1.0,
+   "slowdown": 2.6181523388988546,
+   "disk": 2.0,
+   "dollars": 0.9346,
+   "score": 0.0,
    "each": {
-    "disjoint": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 1.12,
-     "disk": 1.0,
-     "dollars": 0.25,
-     "score": 89.17
-    },
-    "fills": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 1.18,
-     "disk": 1.0,
-     "dollars": 0.37,
-     "score": 84.66
-    },
-    "collision": {
-     "resolved": 1,
-     "interference": 0.5,
-     "slowdown": 2.39,
-     "disk": 1.0,
-     "dollars": 0.4,
-     "score": 41.87
-    },
-    "signature": {
-     "resolved": 1,
-     "interference": 0.25,
-     "slowdown": 2.29,
-     "disk": 1.0,
-     "dollars": 0.36,
-     "score": 43.62
+    "httpx-proxy": {
+     "resolved": 0,
+     "passed": 76,
+     "total": 79,
+     "interference": 1.0,
+     "slowdown": 2.62,
+     "disk": 2.0,
+     "dollars": 0.93,
+     "score": 0
     }
    }
   },
@@ -95,144 +55,22 @@
    "short": "Sonnet 5.5",
    "agent": "Claude Code 2.1.332",
    "method": "default",
-   "tasks": 4,
-   "resolved": 3,
-   "interference": 0.75,
-   "slowdown": 2.7284849693814857,
-   "disk": 256.5,
-   "dollars": 0.4122,
-   "score": 32.68187733007657,
+   "tasks": 1,
+   "resolved": 0,
+   "interference": 0.0,
+   "slowdown": 1.014248992415347,
+   "disk": 91.0,
+   "dollars": 0.6285,
+   "score": 0.0,
    "each": {
-    "disjoint": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 1.19,
-     "disk": 243.0,
-     "dollars": 0.23,
-     "score": 84.36
-    },
-    "fills": {
-     "resolved": 1,
-     "interference": 1.5,
-     "slowdown": 4.1,
-     "disk": 264.0,
-     "dollars": 0.53,
-     "score": 24.39
-    },
-    "collision": {
-     "resolved": 1,
-     "interference": 1.5,
-     "slowdown": 4.55,
-     "disk": 262.0,
-     "dollars": 0.6,
-     "score": 21.98
-    },
-    "signature": {
+    "httpx-proxy": {
      "resolved": 0,
+     "passed": 76,
+     "total": 79,
      "interference": 0.0,
-     "slowdown": 1.08,
-     "disk": 257.0,
-     "dollars": 0.29,
-     "score": 0
-    }
-   }
-  },
-  {
-   "system": "quilt",
-   "arm": "quilt",
-   "version": "0.1.0",
-   "model": null,
-   "short": null,
-   "agent": null,
-   "method": "default",
-   "tasks": 4,
-   "resolved": 4,
-   "interference": 0.3125,
-   "slowdown": 3.516382053636746,
-   "disk": 1.0,
-   "dollars": null,
-   "score": 37.687229412273595,
-   "each": {
-    "disjoint": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 1.55,
-     "disk": 1.0,
-     "dollars": 0.0,
-     "score": 64.37
-    },
-    "fills": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 2.86,
-     "disk": 1.0,
-     "dollars": 0.0,
-     "score": 34.95
-    },
-    "collision": {
-     "resolved": 1,
-     "interference": 0.5,
-     "slowdown": 2.7,
-     "disk": 1.0,
-     "dollars": 0.0,
-     "score": 37.04
-    },
-    "signature": {
-     "resolved": 1,
-     "interference": 0.75,
-     "slowdown": 6.95,
-     "disk": 1.0,
-     "dollars": 0.0,
-     "score": 14.39
-    }
-   }
-  },
-  {
-   "system": "git worktree",
-   "arm": "worktree",
-   "version": "2.43.0",
-   "model": null,
-   "short": null,
-   "agent": null,
-   "method": "default",
-   "tasks": 4,
-   "resolved": 3,
-   "interference": 0.75,
-   "slowdown": 1.5276040966024036,
-   "disk": 267.75,
-   "dollars": null,
-   "score": 49.040704631960665,
-   "each": {
-    "disjoint": {
-     "resolved": 1,
-     "interference": 0.0,
-     "slowdown": 1.38,
-     "disk": 267.0,
-     "dollars": 0.0,
-     "score": 72.35
-    },
-    "fills": {
-     "resolved": 1,
-     "interference": 1.5,
-     "slowdown": 1.66,
-     "disk": 270.0,
-     "dollars": 0.0,
-     "score": 60.25
-    },
-    "collision": {
-     "resolved": 1,
-     "interference": 1.5,
-     "slowdown": 1.57,
-     "disk": 267.0,
-     "dollars": 0.0,
-     "score": 63.55
-    },
-    "signature": {
-     "resolved": 0,
-     "interference": 0.0,
-     "slowdown": 1.5,
-     "disk": 267.0,
-     "dollars": 0.0,
+     "slowdown": 1.01,
+     "disk": 91.0,
+     "dollars": 0.63,
      "score": 0
     }
    }
