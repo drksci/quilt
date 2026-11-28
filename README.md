@@ -52,7 +52,20 @@ class Client:
         ...  # stand-in: takes proxy= and does nothing with it yet
 ```
 
-Now `httpx.get(url, proxy=...)` runs in every agent's view from the start. A patch is not only a function. It can be a config section, a page of docs or a whole file: anything a comment can mark.
+Now `httpx.get(url, proxy=...)` runs in every agent's view from the start. A patch is whatever size the work is. The comment goes wherever a comment can:
+
+| Patch | Where the comment goes | quilt reports it as |
+|---|---|---|
+| A function or method | in its body or doc comment | `httpx/_client.py::Client.__init__` |
+| A whole class | in the class's doc comment | `app/cache.py::Cache` |
+| A whole file | on its first line | `docs/caching.md:1` |
+| A config or SQL block | on the line above it | `deploy/config.yaml:1` |
+
+```yaml
+# quilt:patch cache-config for agent-3
+cache:
+  max_items: 0
+```
 
 **2. Give each agent a view.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
 

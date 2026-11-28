@@ -93,3 +93,4 @@
 - The README opens with a table of what goes wrong with a worktree per agent and what quilt does in each case, taken from the recorded runs.
 - The README explains quilt through mocking (stub the seams, give each agent a view, merge as each finishes) with a real request from httpx, and puts the two side-by-side pictures and the comparison table together. Status records the first real task with real agents, on which quilt was slower, and why.
 - The replay page has its first real task: the httpx request, run by four real agents under both tools, beside two of the flask scenarios.
+- The README lists the sizes a patch can be (a function, a whole class, a whole file, a config or SQL block), and a conformance test pins each.

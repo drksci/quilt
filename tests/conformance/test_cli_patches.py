@@ -169,3 +169,19 @@ def test_a_patch_marked_in_a_python_body_comment_shows_as_a_signature_change_whe
     repo.put("plan", {"g.py": STUB})
     repo.put("fill-b", {"g.py": FILLED}, "--from", "plan")
     assert repo.task("fill-b")["edges"] == ["g.py::build"]
+
+
+def test_a_patch_can_be_a_class_a_page_a_config_block_or_a_sql_file(repo):
+    files = {
+        "cache.py": f'class Cache:\n    """A cache.\n\n    {PATCH} kinds.cls for a-1\n    """\n\n'
+        "    def get(self, key):\n        raise NotImplementedError\n",
+        "guide.md": f"<!-- {PATCH} kinds.page for a-2 -->\n# Caching\n\nTo be written.\n",
+        "config.yaml": f"# {PATCH} kinds.conf for a-3\ncache:\n  max_items: 0\n",
+        "001.sql": f"-- {PATCH} kinds.table for a-4\nCREATE TABLE c (k TEXT);\n",
+    }
+    repo.put("plan", files)
+    shown = re.sub(r"\s+", " ", " ".join(patch_lines(repo)))
+    assert "patch kinds.cls cache.py::Cache, for a-1" in shown
+    assert "patch kinds.page guide.md:1, for a-2" in shown
+    assert "patch kinds.conf config.yaml:1, for a-3" in shown
+    assert "patch kinds.table 001.sql:1, for a-4" in shown
