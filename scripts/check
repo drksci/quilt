@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run every check. CI runs this same command on each pull request.
+# Run every check. Run before each push.
 set -e
 cd "$(dirname "$0")/.."
 uv run ruff check .
