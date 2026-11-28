@@ -27,7 +27,7 @@ Not verified:
 
 - The `clone` view has never run. Its test skips on ext4, and no Mac was available. The `copy` view, which shares its code apart from the copy command, runs and is tested. Run `scripts/measure-view` on macOS to exercise the clone.
 - Path rewriting beyond one case, an editable Python install in flask's virtual environment.
-- A real agent harness started inside a view, or named in a plan. Everything was driven by scripts standing in for an agent, and the benchmarks say nothing about a model.
+- Any harness other than Claude Code, and any comparison of real agents against a worktree per agent. One live run was made (below); the benchmarks themselves use scripts and say nothing about a model.
 - What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested.
 - `gh` inside a view. `git push` to a local remote was tested, and `gh` was not run.
 - Views and status on a repository with more than about 3,000 tracked files, or with many stale branches.
@@ -107,6 +107,20 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
+A live run with real agents. Flask at `49943b5a`, one run. A plan declared four functions with stand-in bodies, and four Claude Code agents (Sonnet, headless, `claude -p`) each filled one, at the same time, each started inside its own overlay view. Each was told in plain words to implement its function, add a test file, run it, add a changelog line and commit. None was told about quilt.
+
+| | |
+|---|---|
+| Whole plan, declare to final merge | 20.4 s |
+| Each agent | 14 to 16 s, 5 to 8 turns |
+| Merges | 5 of 5, none conflicting, none needing a check |
+| Changelog | four entries at the same place, all kept |
+| Main line afterwards | 515 tests pass (494 and the agents' 21); main checkout clean |
+| History | each agent's own commit, with its own message, under its merge |
+| Cost | $0.36 in total |
+
+This shows the loop works with a real agent that knows nothing of quilt. It is one run of an easy task, with no worktree arm beside it, so it compares nothing.
+
 Four agents, both ways. Flask at `49943b5a`, same machine, scripted agents, one run each. [benchmarks.md](benchmarks.md) has the method, charts and every step.
 
 | Scenario | A worktree per agent | quilt |
@@ -148,7 +162,7 @@ Read the view table with these in mind.
 ## Roadmap
 
 1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
-2. Put a real agent harness in a plan's `run` commands and in `scripts/bench`, to verify the loop with an agent and to measure what the scripts cannot.
+2. Put real agents in `scripts/bench`, in both arms and on harder scenarios, to measure what the scripts cannot: turns, tokens and time spent on conflicts.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different units, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge.

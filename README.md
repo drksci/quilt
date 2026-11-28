@@ -11,7 +11,7 @@ git quilt merge fix-login                # onto the main line
 
 Inside, an agent edits files and uses `git` as it always does. Its work is saved to its branch when it stops.
 
-> Pre-alpha. It runs and is tested on Linux. macOS and other filesystems use a slower path that is written but not yet run on a Mac. No coding harness has been run in it yet; the lines above show the intended use. [Status](docs/status.md)
+> Pre-alpha. It runs and is tested on Linux. macOS and other filesystems use a slower path that is written but not yet run on a Mac. It has been run once with real agents: four Claude Code agents filled four holes in flask in parallel and merged cleanly in 20 s. Other harnesses are untried. [Status](docs/status.md)
 
 ## Against a worktree per agent
 
@@ -31,7 +31,7 @@ Four agents on flask, at once. Both ways run the same scripted edits and the sam
 
 quilt is slower in the last one (9.4 s against 4.1 s), because it runs the tests where a signature changed, and that is what keeps the main line passing. With heavier dependencies the gap is in set-up: four workspaces for ripgrep take 33 s and 1.6 GB as worktrees, and 0.3 s and 1 MB as views.
 
-The agents here are scripts, so this measures the mechanics around an agent and nothing about a model. No coding harness has been run yet.
+The agents in these scenarios are scripts, so this measures the mechanics around an agent and nothing about a model.
 
 - [Method, every scenario and every step](docs/benchmarks.md)
 - [Interactive replay](https://drksci.github.io/quilt/pages/), where a moment can be linked, such as [the main line breaking](https://drksci.github.io/quilt/pages/#signature/4.2). It is live once GitHub Pages serves `/docs` from `main`.
