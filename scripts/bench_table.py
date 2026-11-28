@@ -18,6 +18,8 @@ What is measured for each task:
   slowdown      wall-clock time over the ideal, where the ideal is the time the slowest
                 agent took for its own task: what the run would take if working side by
                 side cost nothing
+  disk          what the agents' workspaces add on disk, in megabytes: a full copy and its own
+                install of the dependencies for a worktree, a copy-on-write layer for quilt
   cost          what the agents cost in US dollars (runs with a model)
 
 The score is success weighted by time, after "success weighted by path length" (SPL;
@@ -74,6 +76,7 @@ def measure(result: dict, agents: int) -> dict:
         "resolved": 1 if result["main_passes"] else 0,
         "interference": (clashes + redone) / agents,
         "slowdown": took / best if best else 1.0,
+        "disk": float(result.get("disk_mb") or 0),
         "dollars": result.get("cost_usd") or 0.0,
         "score": (100 * best / max(took, best) if best else 100.0) if result["main_passes"] else 0,
     }
@@ -100,6 +103,7 @@ def row(run: dict, arm: str, live: bool) -> dict:
         "resolved": sum(m["resolved"] for m in each.values()),
         "interference": mean("interference"),
         "slowdown": mean("slowdown"),
+        "disk": mean("disk"),
         "dollars": mean("dollars") if live else None,
         "score": mean("score"),
         "each": {
@@ -153,15 +157,15 @@ def markdown(board: dict) -> str:
     ]
     lines += [
         "",
-        "| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in board["rows"]:
         cost = f"${r['dollars']:.2f}" if r["dollars"] is not None else "n/a"
         lines.append(
             f"| {r['system']} | {(r['agent'] or 'script').rsplit(' ', 1)[0] if r['agent'] else 'script'} "
             f"| {r['short'] or 'none'} | {r['method']} | {r['resolved']}/{r['tasks']} | {r['interference']:.2f} "
-            f"| {r['slowdown']:.2f}× | {cost} | {r['score']:.0f} |"
+            f"| {r['slowdown']:.2f}× | {r['disk']:.0f} MB | {cost} | {r['score']:.0f} |"
         )
     return "\n".join(lines)
 

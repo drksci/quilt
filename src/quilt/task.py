@@ -34,7 +34,7 @@ IDENTITY = {  # used only where the repository has no identity configured
 def ref(task: str) -> str:
     if not NAME.fullmatch(task) or task.endswith((".lock", ".")) or ".." in task:
         raise GitError(
-            f"'{task}' cannot name a task's branch here. Use letters, digits, dots, dashes "
+            f"'{task}' cannot name a branch here. Use letters, digits, dots, dashes "
             "and underscores."
         )
     return REFS + task
@@ -78,7 +78,7 @@ def read(repo: str, task: str, path: str) -> bytes:
         return raw(repo, "cat-file", "blob", f"{at}:{_inside(path)}")
     except GitError:
         raise GitError(
-            f"{path} does not exist for task '{task}'. List its files with "
+            f"{path} does not exist on branch '{task}'. List its files with "
             f"`git ls-tree -r --name-only {at[:12]}`."
         ) from None
 
@@ -116,7 +116,7 @@ def write(repo: str, task: str, path: str, data: bytes | None) -> str:
         git(repo, "update-ref", "-m", "quilt: edit", name, commit, old or NULL)
     except GitError:
         raise GitError(
-            f"Task '{task}' moved while {path} was being written, so the edit was not "
+            f"Branch '{task}' moved while {path} was being written, so the edit was not "
             "recorded. Read the file again and repeat the edit."
         ) from None
     return commit

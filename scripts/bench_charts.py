@@ -7,6 +7,7 @@ reduced motion, they are drawn complete and still.
 
 from __future__ import annotations
 
+import re
 from html import escape
 
 from tokens import INK
@@ -25,8 +26,35 @@ LEGEND = [
     ("merge", "merge"),
     ("bad", "× refused, or settled by hand"),
 ]
-ARMS = (("worktree", "A worktree per agent"), ("quilt", "quilt"))
+ARMS = (("quilt", "quilt"), ("worktree", "git worktree"))
 FONT = "font-family=\"-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif\""
+
+
+def stubs(scenario: dict) -> list[dict]:
+    """The module's functions as the log shows them: signature, stub body, and the body once filled."""
+
+    def split(source: str) -> dict[str, list[str]]:
+        found = {}
+        for block in source.split("\n\n\n")[1:]:
+            lines = [ln for ln in block.strip().splitlines() if ln.strip()]
+            name = re.match(r"def (\w+)", lines[0])
+            if name:
+                found[name.group(1)] = lines
+        return found
+
+    first = scenario["quilt"]["steps"][0]["files"]
+    last = next(s["files"] for s in reversed(scenario["quilt"]["steps"]) if "files" in s)
+    path = next(p for p in first if p.endswith(".py"))
+    before, after = split(first[path]["text"]), split(last[path]["text"])
+    return [
+        {
+            "name": name,
+            "signature": lines[0].rstrip(":"),
+            "stub": lines[1].strip(),
+            "body": after[name][-1].strip(),
+        }
+        for name, lines in before.items()
+    ]
 
 
 def text(x, y, body, ink, size=12, anchor="start", weight="400") -> str:
@@ -129,7 +157,7 @@ def timeline(scenario: dict, mode: str) -> str:
     total = left + width + right
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {axis + 22}" width="{total}" {FONT} role="img" '
-        f'aria-label="{escape(scenario["title"])}: replay of every step, a worktree per agent above and quilt below">'
+        f'aria-label="{escape(scenario["title"])}: replay of every step, quilt above and git worktree below">'
         f"<style>{''.join(styles)}</style>{''.join(out)}</svg>\n"
     )
 
@@ -154,7 +182,7 @@ def summary(
     left, col, gap, row = 218, 150, 44, 56
     out = [text(0, 16, title, ink["text"], 13, weight="600")]
     for x, (kind, label) in zip(
-        (left + 300, left + 470), (("rest", "a worktree per agent"), ("work", "quilt")), strict=True
+        (left + 300, left + 470), (("work", "quilt"), ("rest", "git worktree")), strict=True
     ):
         out.append(f'<rect x="{x}" y="7" width="10" height="10" rx="2" fill="{ink[kind]}"/>')
         out.append(text(x + 15, 16, label, ink["soft"], 11))
@@ -177,7 +205,7 @@ def summary(
             out.append(text(0, y + 12 + j * 14, part, ink["text"], 12))
         for i, (field, _, shape) in enumerate(measures):
             top = max(max(sc[a].get(field, 0) for a, _ in ARMS) for sc in scenarios) or 1
-            for k, (arm, kind) in enumerate((("worktree", "rest"), ("quilt", "work"))):
+            for k, (arm, kind) in enumerate((("quilt", "work"), ("worktree", "rest"))):
                 value = s[arm].get(field, 0)
                 w = max(2.0, (col - 56) * value / top)
                 x, by = left + i * (col + gap), y + 2 + k * 18
@@ -209,7 +237,7 @@ def summary(
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height}" width="{total}" {FONT} role="img" '
-        f'aria-label="{escape(title)}: summary of the scenarios for a worktree per agent and for quilt">'
+        f'aria-label="{escape(title)}: summary of the scenarios for quilt and for git worktree">'
         f"<style>{style}</style>{''.join(out)}</svg>\n"
     )
 
@@ -349,6 +377,6 @@ def views(scenario: dict, mode: str) -> str:
     total = 2 * panel + 28
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height + 12}" width="{total}" {FONT} role="img" '
-        f'aria-label="What each agent sees, with a worktree per agent and with quilt">'
+        f'aria-label="What each agent sees, with quilt and with git worktree">'
         f"<style>{''.join(styles)}</style>{''.join(out)}</svg>\n"
     )

@@ -41,7 +41,7 @@ def test_status_shows_each_task_and_what_it_touches(repo):
     ]
     assert found.tasks[0].surfaces == {"m.py::a": "code"}
     assert found.overlaps == []  # the same file, and different units
-    assert "no two branches touch the same surface" in status.render(found)
+    assert "no two branches change the same file or function" in status.render(found)
 
 
 def test_status_tells_a_collision_from_an_overlap_that_stands(repo):
@@ -89,12 +89,12 @@ def test_a_lock_held_by_a_person_is_reported_and_stops_the_merge(repo):
 
 def test_a_unit_can_be_locked_for_a_task_before_it_exists(repo):
     locks.take(repo, "one", ["m.py::c", "m.py::d"])
-    with pytest.raises(GitError, match="m.py::c is reserved for 'one'"):
+    with pytest.raises(GitError, match="m.py::c is assigned to 'one'"):
         locks.take(repo, "two", ["m.py::b", "m.py::c"])
     assert "m.py::b" not in locks.held(repo)  # all or none
     grown = M.format(a=1, b=2) + "\ndef c():\n    return 3\n"
     task.write(repo, "two", "m.py", grown.encode())
-    assert "m.py::c is reserved for 'one'" in status.concerns(repo, "two")[0]
+    assert "m.py::c is assigned to 'one'" in status.concerns(repo, "two")[0]
     shown = status.render(status.status(repo))
     assert "m.py::d  not declared yet, for one" in shown
     assert "m.py::c  not declared yet, for one" in shown

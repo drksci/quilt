@@ -160,7 +160,7 @@ def test_fills_merge_into_the_plan_and_the_plan_merges_once_complete(repo):
     assert "m.py::c  being filled, for fill-c" in shown
     assert status.status(path).overlaps == []  # each fill is measured against the plan
 
-    with pytest.raises(GitError, match="'plan' still has holes that are not filled: m.py::c"):
+    with pytest.raises(GitError, match="'plan' still has stubs that are not filled: m.py::c"):
         merge.merge(path, "plan")
     assert "Merged 'fill-c' into plan" in merge.merge(path, "fill-c")
     assert "Merged 'fill-d' into plan" in merge.merge(path, "fill-d")
@@ -281,7 +281,7 @@ def test_a_hole_left_unfilled_stops_the_plan_before_the_main_line(repo, tmp_path
         GitError, match="'fill-scale' was to fill m.py::scale and has not changed it"
     ):
         merge.merge(path, "fill-scale")
-    with pytest.raises(GitError, match="'maths' still has holes that are not filled"):
+    with pytest.raises(GitError, match="'maths' still has stubs that are not filled"):
         merge.merge(path, "maths")
 
 

@@ -1,14 +1,14 @@
-"""Draw the README's recording: one scenario replayed in two consoles on one clock.
+"""Draw the README's recording: one scenario replayed with quilt and with git worktree on one clock.
 
     uv run python scripts/demo_split.py docs/pages/results-live.json docs/img/demo.svg
 
-The left console is quilt and the right is a worktree per agent. Every line is
-taken from the logged steps of a real run and appears when its step finished.
-While the agents work at the same time, each console splits into one per
-agent, showing that agent's own tool calls, and becomes one again for the merges.
-Under each console, a caption says what is happening and a flame graph shows
-where the agents' time went: by phase, by agent, by activity and by tool,
-on one scale for both consoles. Nothing is typed in by hand.
+The one file is drawn as its stubs (dashed). As each of four agents finishes, its stub
+turns into a merged body. quilt is on the left and git worktree on the right, both on the
+clock along the top, which counts the real seconds of the logged run and says how much faster
+than life it plays. Each side shows the command it ran, as a console. On the right the
+conflicts in CHANGES.rst show up, and so does the time an agent spends settling each one.
+Every line, time and name is taken from the logged steps of the run. The last frame is the
+whole picture, and it is what is drawn where the reader has asked for reduced motion.
 """
 
 from __future__ import annotations
@@ -18,380 +18,441 @@ import sys
 from html import escape
 from pathlib import Path
 
-from tokens import FLAME
+from bench_charts import stubs
 from tokens import INK as TOKENS
 
-W, PANE, GAP, PAD, LINE = 1000, 492, 16, 14, 17
-INKS = {
-    mode: {
-        **ink,
-        "bg": ink["panel"] if mode == "light" else ink["surface"],
-        "bar": ink["grid"] if mode == "light" else ink["panel"],
-        "dim": ink["soft"],
-    }
-    for mode, ink in TOKENS.items()
-}
-INK = INKS["dark"]
+W, PANE, GAP, PAD, LINE = 900, 442, 16, 12, 15
+TOP, BODY, ROW, FADE, HOLD = 40, 150, 38, 0.25, 5.0
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
 SANS = "font-family=\"-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif\""
-KIND = {
-    "Read": "read",
-    "Grep": "read",
-    "Glob": "read",
-    "Edit": "edit",
-    "Write": "edit",
-    "NotebookEdit": "edit",
-}
 
 
 def end(step: dict) -> float:
     return step["start"] + step["seconds"]
 
 
-def lines(arm: str, steps: list[dict], plan: str | None) -> list[tuple[float, str, str]]:
-    """What a console shows, as (when, text, colour), from the logged steps."""
-    steps = [s for s in steps if s["phase"] != "final check"]
-    out: list[tuple[float, str, str]] = []
-    agents = sum(s["phase"] == "fill" for s in steps)
-
-    def took(s: dict) -> str:
-        turns = f"  {s['turns']} turns" if s.get("turns") else ""
-        return f"{s['seconds']:5.1f}s{turns}"
-
-    if arm == "quilt":
-        out.append((0.0, f"$ git quilt plan {plan or 'work'}.toml", "text"))
-        for s in steps:
-            if s["phase"] == "declare":
-                out.append((end(s), f"  declare  {s['who']:<16} {took(s)}", "dim"))
-        holes = [s for s in steps if s["phase"] == "reserve"]
-        if holes:
-            out.append(
-                (end(holes[-1]), f"  reserve  {len(holes)} holes, one for each agent", "dim")
-            )
-        for s in steps:
-            if s["phase"] in ("fill", "replan"):
-                word = "fill   " if s["phase"] == "fill" else "again  "
-                out.append((end(s), f"  {word}  {s['who']:<16} {took(s)}", "dim"))
-            elif s["phase"] == "merge":
-                onto = "main" if s["who"] == plan else (plan or "main")
-                mark, colour = ("merged", "good") if s["ok"] else ("refused", "bad")
-                out.append((end(s), f"  merge    {s['who']} -> {onto:<10} {mark}", colour))
-            elif s["phase"] == "settle":
-                out.append((end(s), f"  settle   {s['who']:<16} {took(s)}", "dim"))
-    else:
-        first = min(s["start"] for s in steps)
-        out.append((first, f"$ git worktree add wt/AGENT && uv sync   # x{agents}", "text"))
-        made = [s for s in steps if s["phase"] == "workspace"]
-        if made:
-            out.append(
-                (
-                    max(end(s) for s in made),
-                    f"  {len(made)} worktrees, {len(made)} installs of the dependencies",
-                    "dim",
-                )
-            )
-        for s in steps:
-            if s["phase"] == "fill":
-                out.append((end(s), f"  agent    {s['who']:<16} {took(s)}", "dim"))
-            elif s["phase"] == "merge":
-                where = next(
-                    (
-                        ln.split(" in ")[-1]
-                        for ln in s.get("output", "").splitlines()
-                        if "CONFLICT" in ln
-                    ),
-                    "",
-                )
-                mark, colour = (
-                    ("merged", "good") if s["ok"] else (f"CONFLICT {where}".strip(), "bad")
-                )
-                out.append((end(s), f"$ git merge {s['who']:<15} {mark}", colour))
-            elif s["phase"] == "settle":
-                out.append((end(s), f"  agent    settles the conflict {took(s)}", "dim"))
-    return sorted(out, key=lambda x: x[0])
-
-
-PHASE = {
-    "workspace": ("set up", "setup"),
-    "fill": ("work", "edit"),
-    "replan": ("sent back", "run"),
-    "settle": ("settling conflicts", "bad"),
-    "merge": ("merge", "merge"),
-}
-
-
-def flame(
-    steps: list[dict], agents: list[str]
-) -> tuple[list[tuple[int, float, float, str, str]], float]:
-    """The agents' time as nested frames: (level, from, to, name, kind), and the total in seconds.
-
-    Level 0 is everything. Above it: the phase, then the agent, then what it was doing (waiting
-    on the model, reading, editing, running a command), then the individual tool. Frames are
-    sorted and merged, as in a flame graph, so the widths are totals and not moments.
-    """
-    tree: dict = {}
-
-    def add(path: list[tuple[str, str]], seconds: float) -> None:
-        node = tree
-        for name, kind in path:
-            node = node.setdefault(name, {"kind": kind, "seconds": 0.0, "under": {}})
-            node["seconds"] += seconds
-            node = node["under"]
-
-    for s in steps:
-        if s["phase"] not in PHASE or s["who"] not in agents:
-            continue
-        phase = PHASE[s["phase"]]
-        who = (s["who"], phase[1])
-        trace = s.get("trace") or []
-        add(
-            [phase, who],
-            max(
-                0.0,
-                s["seconds"]
-                - sum(t["end"] - t["start"] for t in trace)
-                - sum(tool["end"] - tool["start"] for t in trace for tool in t["tools"]),
-            ),
-        )
-        for turn in trace:
-            add([phase, who, ("model", "model")], turn["end"] - turn["start"])
-            for tool in turn["tools"]:
-                kind = KIND.get(tool["name"], "run")
-                detail = tool["detail"]
-                name = next(
-                    (
-                        w
-                        for w in (
-                            "pytest",
-                            "git commit",
-                            "git merge",
-                            "git add",
-                            "git status",
-                            "git diff",
-                        )
-                        if w in detail
-                    ),
-                    tool["name"] if kind != "run" else " ".join(detail.split()[:1]),
-                )
-                add([phase, who, (kind, kind), (name, kind)], tool["end"] - tool["start"])
-
-    frames: list[tuple[int, float, float, str, str]] = []
-    order = [v[0] for v in PHASE.values()] + agents + ["model", "read", "edit", "run"]
-
-    def lay(under: dict, level: int, x: float) -> float:
-        names = sorted(
-            under, key=lambda n: (order.index(n) if n in order else 99, -under[n]["seconds"])
-        )
-        for name in names:
-            node = under[name]
-            frames.append((level, x, x + node["seconds"], name, node["kind"]))
-            lay(node["under"], level + 1, x)
-            x += node["seconds"]
-        return x
-
-    total = lay(tree, 1, 0.0)
-    frames.insert(0, (0, 0.0, total, "all agent time", "soft"))
-    return frames, total
-
-
-def captions(arm: str, steps: list[dict], total: float) -> list[tuple[float, float, str]]:
-    steps = [s for s in steps if s["phase"] != "final check"]
-    fills = [s for s in steps if s["phase"] == "fill"]
-    start, done = min(s["start"] for s in fills), max(end(s) for s in fills)
-    finish = max(end(s) for s in steps)
-    conflicts = sum(s["phase"] == "merge" and not s["ok"] for s in steps)
-    if arm == "quilt":
-        after = (
-            f"{conflicts} merge was refused, and its agent put it right."
-            if conflicts
-            else "Each agent's work merges as it finishes. Nothing conflicts."
-        )
-        return [
-            (0, start, "The plan declares the holes and reserves one for each agent."),
-            (
-                start,
-                done,
-                "The agents work at once, each in its own thin view of the one repository.",
-            ),
-            (done, finish, after),
-            (finish, total, f"Done in {finish:.0f} s. The main line has the finished change."),
-        ]
-    after = (
-        f"{conflicts} of {len(fills)} merges conflict. An agent is asked to settle each one."
-        if conflicts
-        else "The branches merge."
-    )
-    return [
-        (0, start, "Each agent gets a worktree, and its own install of the dependencies."),
-        (start, done, "The agents work at once, each in its own copy of the repository."),
-        (done, finish, after),
-        (finish, total, f"Done in {finish:.0f} s."),
-    ]
+def clip(text: str, room: int) -> str:
+    return text if len(text) <= room else text[: room - 1] + "…"
 
 
 def draw(scenario: dict, mode: str = "dark") -> str:
-    global INK
-    INK = INKS[mode]
-    arms = (("quilt", "quilt"), ("worktree", "a worktree per agent"))
+    ink = TOKENS[mode]
     agents = [a["branch"] for a in scenario["agents"]]
-    longest = max(scenario[a]["wall_seconds"] for a, _ in arms)
-    span = longest * 1.02
-    speed = max(1.0, longest / 11)
-    cycle = span + 3.0 * speed  # in seconds of the run; played `speed` times faster
-    shown = {a: lines(a, scenario[a]["steps"], scenario.get("plan")) for a, _ in arms}
-    rows = max(11, max(len(v) for v in shown.values()) - len(agents))
-    body, foot = 44 + rows * LINE + 8, 120
-    widest = max(flame(scenario[a]["steps"], agents)[1] for a, _ in arms)
-    height = body + foot
-    out, css = [], []
+    name = {branch: f"Agent {i + 1}" for i, branch in enumerate(agents)}
+    plan = scenario["plan"]
+    funcs = stubs(scenario)
+    by_agent = {a: next(f for f in funcs if f["name"] in scenario["touches"][a]) for a in agents}
+    longest = max(scenario[a]["wall_seconds"] for a in ("quilt", "worktree"))
+    speed = max(1, round(longest / 11))
+    cycle = longest + HOLD  # seconds of the run in one loop
+    css: list[str] = []
+    out: list[str] = []
+    count = 0
 
     def pct(t: float) -> str:
-        return f"{100 * min(t, cycle) / cycle:.2f}%"
+        return f"{100 * min(max(t, 0), cycle) / cycle:.3f}%"
 
-    def play(name: str, frames: str, extra: str = "") -> None:
+    def animate(ident: str, frames: str, base: str = "") -> None:
         css.append(
-            f"@keyframes {name}{{{frames}}}#{name}{{animation:{name} {cycle / speed:.2f}s linear infinite{extra}}}"
+            f"@keyframes {ident}{{{frames}}}#{ident}{{{base}animation:{ident} {cycle / speed:.3f}s linear infinite}}"
         )
 
-    for p, (arm, title) in enumerate(arms):
+    def between(a: float, b: float | None) -> str:
+        """An id that shows from a to b (to the end if b is None), and is hidden otherwise."""
+        nonlocal count
+        count += 1
+        ident = f"e{count}"
+        if b is None:
+            animate(ident, f"0%,{pct(a)}{{opacity:0}}{pct(a + FADE)},100%{{opacity:1}}")
+        else:
+            lead = "" if a <= 0 else f"0%,{pct(a)}{{opacity:0}}{pct(a + FADE)},"
+            start = f"{lead}" if a > 0 else "0%,"
+            animate(
+                ident,
+                f"{start}{pct(b)}{{opacity:1}}{pct(b + FADE)},100%{{opacity:0}}",
+                base="opacity:0;",
+            )
+        return ident
+
+    def group(a: float, b: float | None, body: str) -> str:
+        return f'<g id="{between(a, b)}">{body}</g>'
+
+    def rect(x, y, w, h, fill="none", stroke="none", dash="", r=4, opacity=1) -> str:
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        return (
+            f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h}" rx="{r}" fill="{fill}" '
+            f'fill-opacity="{opacity}" stroke="{stroke}"{d}/>'
+        )
+
+    def label(x, y, body, colour, size=11, anchor="start", weight="400", family=MONO) -> str:
+        return (
+            f'<text x="{x:.1f}" y="{y:.1f}" fill="{colour}" font-size="{size}" font-weight="{weight}" '
+            f'text-anchor="{anchor}" xml:space="preserve" {family}>{escape(body)}</text>'
+        )
+
+    def box(x, y, w, h, state: str, sig: str, body: str) -> str:
+        """A function: a stub (dashed), in conflict (red), or merged (green)."""
+        stroke, dash, fill, tint = {
+            "stub": (ink["soft"], "4 3", "none", 1),
+            "conflict": (ink["bad"], "", ink["bad"], 0.14),
+            "merged": (ink["merge"], "", ink["merge"], 0.16),
+        }[state]
+        colour = ink["soft"] if state == "stub" else ink["text"]
+        return (
+            rect(x, y, w, h, fill, stroke, dash, opacity=tint)
+            + label(x + 8, y + 14, clip(sig, 38), ink["text"], 10.5, weight="600")
+            + label(x + 8, y + 27, clip(body, 38), colour, 10)
+        )
+
+    # ---- the clock, shared by both sides
+    track_x, track_w = 78, 560
+    scale = track_w / longest
+    out.append(label(0, 24, "clock", ink["soft"], 11, family=SANS))
+    out.append(
+        f'<line x1="{track_x}" x2="{track_x + track_w}" y1="20" y2="20" stroke="{ink["grid"]}" stroke-width="2"/>'
+    )
+    for tick in range(0, int(longest) + 1, 10):
+        x = track_x + tick * scale
+        out.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="15" y2="25" stroke="{ink["soft"]}"/>')
+        out.append(label(x, 37, f"{tick} s", ink["soft"], 9, "middle", family=SANS))
+    css.append(
+        f"@keyframes head{{0%{{transform:translateX({-longest * scale:.1f}px)}}{pct(longest)},100%{{transform:translateX(0)}}}}"
+        f"#head{{animation:head {cycle / speed:.3f}s linear infinite}}"
+    )
+    out.append(
+        f'<line id="head" x1="{track_x + longest * scale:.1f}" x2="{track_x + longest * scale:.1f}" y1="9" y2="31" stroke="{ink["text"]}" stroke-width="2"/>'
+    )
+    whole = int(longest)
+    # one number for each second of the run, each shown for the second it names
+    css.append(
+        f"@keyframes sec{{0%{{opacity:1}}{100 / cycle:.3f}%{{opacity:1}}{100 / cycle + 0.001:.3f}%,100%{{opacity:0}}}}"
+        f"@keyframes last{{0%,{pct(whole)}{{opacity:0}}{pct(whole + 0.001)},100%{{opacity:1}}}}"
+        ".sec{opacity:0}"
+    )
+    for s in range(whole + 1):
+        final = s == whole
+        anim = (
+            f"animation:last {cycle / speed:.3f}s linear infinite"
+            if final
+            else f"animation:sec {cycle / speed:.3f}s linear {s / speed:.3f}s infinite"
+        )
+        out.append(
+            f'<text class="sec" x="{track_x + track_w + 22}" y="24" fill="{ink["text"]}" font-size="14" font-weight="600" '
+            f'{MONO} style="{anim}{";opacity:1" if final else ""}">{s} s</text>'
+        )
+    out.append(
+        label(
+            W,
+            37,
+            f"the run, played {speed}× faster",
+            ink["soft"],
+            10,
+            "end",
+            family=SANS,
+        )
+    )
+
+    # ---- the two sides
+    sides = (
+        ("quilt", "quilt", ink["edit"]),
+        ("worktree", "git worktree", ink["run"]),
+    )
+    for p, (arm, title, colour) in enumerate(sides):
         ox = p * (PANE + GAP)
-        out.append(f'<rect x="{ox}" width="{PANE}" height="{height}" rx="10" fill="{INK["bg"]}"/>')
+        steps = [s for s in scenario[arm]["steps"] if s["phase"] != "final check"]
+        done = scenario[arm]["wall_seconds"]
+        refused = scenario[arm]["merges_refused"]
+        out.append(rect(ox, TOP, PANE, 30 + BODY + 24 + 4 * ROW + 24 + 40, ink["panel"], r=10))
+        out.append(rect(ox, TOP, PANE, 4, colour, r=2))
+        out.append(label(ox + PAD, TOP + 24, title, ink["text"], 14, weight="600", family=SANS))
         out.append(
-            f'<rect x="{ox}" width="{PANE}" height="34" rx="10" fill="{INK["bar"]}"/><rect x="{ox}" y="24" width="{PANE}" height="10" fill="{INK["bar"]}"/>'
-        )
-        for i, c in enumerate(("#ff5f56", "#ffbd2e", "#27c93f")):
-            out.append(f'<circle cx="{ox + PAD + 6 + i * 17}" cy="17" r="5" fill="{c}"/>')
-        out.append(
-            f'<text x="{ox + PANE / 2}" y="22" fill="{INK["dim"]}" text-anchor="middle" font-size="12" {MONO}>{escape(title)}</text>'
-        )
-        # Three stages on one clock: one console to start, one per agent while they work
-        # at the same time, and one again for the merges.
-        fills = [s for s in scenario[arm]["steps"] if s["phase"] == "fill"]
-        t1, t2 = min(s["start"] for s in fills), max(end(s) for s in fills)
-        fade = 0.06 * speed
-
-        def stage(name: str, a: float, b: float, fade: float = fade) -> None:
-            start = f"0%,{pct(a)}{{opacity:0}}" if a > 0 else "0%{opacity:1}"
-            play(
-                name,
-                f"{start}{pct(a + fade)},{pct(b - fade)}{{opacity:1}}{pct(b)},100%{{opacity:0}}",
+            group(
+                done,
+                None,
+                label(
+                    ox + PANE - PAD,
+                    TOP + 24,
+                    f"done at {done:.1f} s",
+                    ink["merge"],
+                    12,
+                    "end",
+                    "600",
+                    SANS,
+                ),
             )
+        )
 
-        def console(
-            lines_: list[tuple[float, str, str]],
-            tag: str,
-            p: int = p,
-            ox: float = ox,
-            fade: float = fade,
-        ) -> None:
-            for i, (when, line, colour) in enumerate(lines_):
-                name = f"l{p}{tag}{i}"
-                play(name, f"0%,{pct(when)}{{opacity:0}}{pct(when + fade)},100%{{opacity:1}}")
-                out.append(
-                    f'<text id="{name}" x="{ox + PAD}" y="{56 + i * LINE}" fill="{INK[colour]}" font-size="12" xml:space="preserve" {MONO}>{escape(line[:62])}</text>'
+        # the console
+        cy = TOP + 34
+        out.append(rect(ox + 6, cy, PANE - 12, BODY, ink["surface"], ink["grid"], r=6))
+        rows: list[tuple[float, str, str, str, str]] = []  # when, command, colour, result, colour
+        merged = [s for s in steps if s["phase"] == "merge"]
+        if arm == "quilt":
+            rows.append((0.0, f"$ git quilt plan {plan}.toml", "text", "", "text"))
+            rows.append(
+                (
+                    end(next(s for s in steps if s["phase"] == "declare")),
+                    f"  declared {len(funcs)} stubs in demo_helpers.py",
+                    "soft",
+                    "",
+                    "soft",
                 )
-
-        before = [x for x in shown[arm] if x[0] < t1]
-        after = [
-            x
-            for x in shown[arm]
-            if x[0] >= t2 and "fill   " not in x[1] and "  agent    f" not in x[1]
-        ]
-        stage(f"s{p}a", 0, t1)
-        out.append(f'<g id="s{p}a">')
-        console(before or [(0.0, shown[arm][0][1], "text")], "a")
-        out.append("</g>")
-        stage(f"s{p}b", t1, t2)
-        out.append(f'<g id="s{p}b">')
-        qw, qh = (PANE - 2 * PAD - 8) / 2, (body - 44 - 16) / 2
-        for n, step in enumerate(sorted(fills, key=lambda s: agents.index(s["who"]))):
-            qx, qy = ox + PAD + (n % 2) * (qw + 8), 44 + (n // 2) * (qh + 8)
-            out.append(
-                f'<rect x="{qx}" y="{qy}" width="{qw}" height="{qh}" rx="6" fill="{INK["bar"]}"/>'
             )
-            where = f"wt/{step['who']}" if arm == "worktree" else f"view of {step['who']}"
-            out.append(
-                f'<text x="{qx + 8}" y="{qy + 15}" fill="{INK["dim"]}" font-size="10" {MONO}>{escape(where)}</text>'
+            reserved = [s for s in steps if s["phase"] == "reserve"]
+            rows.append(
+                (
+                    end(reserved[-1]),
+                    f"  assigned one stub to each of {len(reserved)} agents",
+                    "soft",
+                    "",
+                    "soft",
+                )
             )
-            trace = step.get("trace") or []
-            offset = (
-                step["start"] + max(0.0, step["seconds"] - (trace[-1]["end"] if trace else 0)) / 2
-            )
-            tools = [(offset + tool["start"], tool) for turn in trace for tool in turn["tools"]]
-            room = max(1, int((qh - 24) // 13) - 1)
-            for i, (when, tool) in enumerate(tools[:room]):
-                target = (
-                    tool["detail"].split("/")[-1]
-                    if tool["name"] != "Bash"
-                    else next(
-                        (
-                            w
-                            for w in ("pytest", "git commit", "git add", "git status", "git diff")
-                            if w in tool["detail"]
-                        ),
-                        " ".join(tool["detail"].split()[:2]),
+            for s in merged:
+                who = name.get(s["who"], s["who"])
+                into = "main" if s["who"] == plan else plan
+                rows.append(
+                    (
+                        end(s),
+                        f"  {who} merged into {into}",
+                        "merge" if s["ok"] else "bad",
+                        "" if s["who"] != plan else ", no checks needed",
+                        "soft",
                     )
                 )
-                name = f"q{p}_{n}_{i}"
-                play(name, f"0%,{pct(when)}{{opacity:0}}{pct(when + fade)},100%{{opacity:1}}")
-                kind = KIND.get(tool["name"], "run")
-                out.append(
-                    f'<g id="{name}"><circle cx="{qx + 12}" cy="{qy + 26 + i * 13}" r="2.5" fill="{INK[kind]}"/>'
-                    f'<text x="{qx + 20}" y="{qy + 30 + i * 13}" fill="{INK["text"]}" font-size="10.5" {MONO}>{escape((tool["name"] + "(" + target + ")")[:34])}</text></g>'
+        else:
+            made = [s for s in steps if s["phase"] == "workspace"]
+            rows.append(
+                (
+                    max(end(s) for s in made),
+                    "$ git worktree add ../agent-N && uv sync",
+                    "text",
+                    f"  x{len(made)}",
+                    "soft",
                 )
-            name = f"q{p}_{n}_d"
-            play(name, f"0%,{pct(end(step))}{{opacity:0}}{pct(end(step) + fade)},100%{{opacity:1}}")
-            turns = f" · {step['turns']} turns" if step.get("turns") else ""
-            out.append(
-                f'<text id="{name}" x="{qx + 8}" y="{qy + qh - 8}" fill="{INK["good"]}" font-size="10.5" {MONO}>done in {step["seconds"]:.1f}s{turns}</text>'
             )
-        out.append("</g>")
-        stage(f"s{p}c", t2, cycle)
-        out.append(f'<g id="s{p}c">')
-        console(after, "c")
-        out.append("</g>")
-        # the footer: a caption, and a strip of what each agent was doing
-        out.append(
-            f'<rect x="{ox}" y="{body}" width="{PANE}" height="{foot}" fill="{INK["bar"]}"/>'
-            f'<rect x="{ox}" y="{height - 12}" width="{PANE}" height="12" rx="10" fill="{INK["bar"]}"/>'
-        )
-        for i, (a, b, said) in enumerate(captions(arm, scenario[arm]["steps"], cycle)):
-            name = f"c{p}_{i}"
-            play(
-                name,
-                f"0%,{pct(a)}{{opacity:0}}{pct(a + 0.05 * speed)},{pct(b - 0.05 * speed)}{{opacity:1}}{pct(b)},100%{{opacity:0}}",
-            )
-            out.append(
-                f'<text id="{name}" x="{ox + PAD}" y="{body + 20}" fill="{INK["text"]}" font-size="12" {SANS}>{escape(said)}</text>'
-            )
-        # a flame graph of the agents' time: widest at the bottom, one level per question
-        frames, total = flame(scenario[arm]["steps"], agents)
-        sx, sw, base_y, fh = ox + PAD, PANE - 2 * PAD, height - 34, 12
-        scale = sw / widest
-        grow = f"f{p}"
-        play(grow, f"0%,{pct(0.02 * span)}{{opacity:0}}{pct(0.1 * span)},100%{{opacity:1}}")
-        out.append(f'<g id="{grow}">')
-        for level, x0, x1, name, _kind in frames:
-            w = (x1 - x0) * scale
-            if w < 0.6:
-                continue
-            y = base_y - level * (fh + 1)
-            out.append(
-                f'<rect x="{sx + x0 * scale:.1f}" y="{y}" width="{max(0.6, w - 0.6):.1f}" height="{fh}" rx="1.5" fill="{FLAME[min(level, len(FLAME) - 1)][0]}"><title>{escape(name)} · {x1 - x0:.1f} s</title></rect>'
-            )
-            if w > len(name) * 5.2 + 8:
-                tint = FLAME[min(level, len(FLAME) - 1)][1]
-                out.append(
-                    f'<text x="{sx + x0 * scale + 4:.1f}" y="{y + 9}" fill="{tint}" font-size="8.5" {SANS}>{escape(name)}</text>'
+            for s in merged:
+                who = name.get(s["who"], s["who"])
+                branch = f"agent-{who[-1]}" if s["who"] in name else s["who"]
+                where = next(
+                    (ln.split(" in ")[-1] for ln in s["output"].splitlines() if "CONFLICT" in ln),
+                    "",
                 )
-        out.append("</g>")
+                rows.append(
+                    (
+                        end(s),
+                        f"$ git merge {branch}",
+                        "text",
+                        "  merged" if s["ok"] else f"  CONFLICT in {where}",
+                        "merge" if s["ok"] else "bad",
+                    )
+                )
+                for t in steps:
+                    if t["phase"] == "settle" and t["who"] == s["who"]:
+                        rows.append(
+                            (
+                                end(t),
+                                f"  {who} settles the conflict, {t['seconds']:.1f} s",
+                                "soft",
+                                "",
+                                "soft",
+                            )
+                        )
+        rows.sort(key=lambda r: r[0])
+        for i, (when, cmd, cc, res, rc) in enumerate(rows):
+            line = label(ox + PAD + 4, cy + 20 + i * LINE, cmd, ink[cc], 11)
+            if res:
+                line = line.replace(
+                    "</text>", f'<tspan fill="{ink[rc]}">{escape(res)}</tspan></text>'
+                )
+            out.append(group(when, None, line))
+
+        # the file: its stubs become bodies
+        fy = cy + BODY + 14
         out.append(
-            f'<text x="{sx}" y="{height - 6}" fill="{INK["dim"]}" font-size="9" {SANS}>agent time, {total:.0f} s in all: phase, agent, activity, tool</text>'
+            label(ox + PAD, fy + 4, "src/flask/demo_helpers.py", ink["text"], 11, weight="600")
         )
+        fills = {s["who"]: s for s in steps if s["phase"] == "fill"}
+        lands: dict[str, float] = {}
+        conflicts: dict[str, tuple[float, float]] = {}
+        for a in agents:
+            mine = [s for s in merged if s["who"] == a]
+            first_ok = next((s for s in mine if s["ok"]), None)
+            bad = next((s for s in mine if not s["ok"]), None)
+            settle = next((s for s in steps if s["phase"] == "settle" and s["who"] == a), None)
+            if bad and settle:
+                conflicts[a] = (end(bad), end(settle))
+                lands[a] = end(settle)
+            elif first_ok:
+                lands[a] = end(first_ok)
+        # quilt merges each branch into the plan, and the plan into main; the body is whole at the last
+        bw = 250
+        for i, a in enumerate(agents):
+            y = fy + 14 + i * ROW
+            fn = by_agent[a]
+            out.append(rect(ox + PAD, y + 6, 58, 20, ink["surface"], ink["grid"], r=10))
+            out.append(
+                label(ox + PAD + 29, y + 20, name[a], ink["text"], 10, "middle", family=SANS)
+            )
+            bx = ox + PAD + 66
+            land = lands[a]
+            # the stub, then in conflict (if it was), then merged
+            out.append(
+                group(
+                    0,
+                    land if a not in conflicts else conflicts[a][0],
+                    box(bx, y, bw, 32, "stub", fn["signature"] + ":", fn["stub"]),
+                )
+            )
+            if a in conflicts:
+                out.append(
+                    group(
+                        conflicts[a][0],
+                        conflicts[a][1],
+                        box(bx, y, bw, 32, "conflict", fn["signature"] + ":", fn["stub"]),
+                    )
+                )
+            out.append(
+                group(land, None, box(bx, y, bw, 32, "merged", fn["signature"] + ":", fn["body"]))
+            )
+            # the status column
+            sx = bx + bw + 10
+            fill = fills[a]
+            work_to = end(fill)
+            track = rect(sx, y + 12, 62, 8, ink["grid"], r=4)
+            bar_id = f"p{p}{i}"
+            css.append(
+                f"@keyframes {bar_id}{{0%,{pct(fill['start'])}{{transform:scaleX(0)}}{pct(work_to)},100%{{transform:scaleX(1)}}}}"
+                f"#{bar_id}{{transform-box:fill-box;transform-origin:left center;animation:{bar_id} {cycle / speed:.3f}s linear infinite}}"
+            )
+            bar = f'<rect id="{bar_id}" x="{sx}" y="{y + 12}" width="62" height="8" rx="4" fill="{colour}"/>'
+            until = conflicts[a][0] if a in conflicts else land
+            out.append(group(0, until, track + bar))
+            out.append(
+                group(0, work_to, label(sx, y + 6, "working", ink["soft"], 9.5, family=SANS))
+            )
+            out.append(
+                group(work_to, until, label(sx, y + 6, "finished", ink["soft"], 9.5, family=SANS))
+            )
+            if a in conflicts:
+                c0, c1 = conflicts[a]
+                settle = next(s for s in steps if s["phase"] == "settle" and s["who"] == a)
+                sid = f"s{p}{i}"
+                css.append(
+                    f"@keyframes {sid}{{0%,{pct(settle['start'])}{{transform:scaleX(0)}}{pct(c1)},100%{{transform:scaleX(1)}}}}"
+                    f"#{sid}{{transform-box:fill-box;transform-origin:left center;animation:{sid} {cycle / speed:.3f}s linear infinite}}"
+                )
+                out.append(
+                    group(
+                        c0,
+                        c1,
+                        rect(sx, y + 12, 62, 8, ink["grid"], r=4)
+                        + f'<rect id="{sid}" x="{sx}" y="{y + 12}" width="62" height="8" rx="4" fill="{ink["bad"]}"/>',
+                    )
+                )
+                out.append(
+                    group(
+                        c0,
+                        None,
+                        label(sx, y + 31, "× conflict", ink["bad"], 10, weight="600", family=SANS),
+                    )
+                )
+                out.append(
+                    group(c0, c1, label(sx, y + 6, "settling", ink["bad"], 9.5, family=SANS))
+                )
+            out.append(
+                group(
+                    land,
+                    None,
+                    label(sx, y + 18, "✓ merged", ink["merge"], 10.5, weight="600", family=SANS)
+                    + (
+                        ""
+                        if a in conflicts
+                        else label(sx, y + 31, "no checks needed", ink["soft"], 9.5, family=SANS)
+                    ),
+                )
+            )
+        # the changelog, which every agent edits
+        y = fy + 14 + 4 * ROW
+        first_bad = min((c[0] for c in conflicts.values()), default=None)
+        last_land = max(lands.values())
+        out.append(rect(ox + PAD, y, bw + 66, 22, "none", ink["grid"], r=4))
+        out.append(label(ox + PAD + 8, y + 15, "CHANGES.rst", ink["soft"], 10.5))
+        if first_bad is not None:
+            out.append(
+                group(
+                    first_bad,
+                    last_land,
+                    rect(ox + PAD, y, bw + 66, 22, ink["bad"], ink["bad"], r=4, opacity=0.14)
+                    + label(
+                        ox + PAD + 8,
+                        y + 15,
+                        "CHANGES.rst  <<<<<<< ======= >>>>>>>",
+                        ink["text"],
+                        10.5,
+                    ),
+                )
+            )
+        first_land = min(lands.values())
+        out.append(
+            group(
+                last_land if first_bad is not None else first_land,
+                None,
+                rect(ox + PAD, y, bw + 66, 22, ink["merge"], ink["merge"], r=4, opacity=0.16)
+                + label(
+                    ox + PAD + 8, y + 15, f"CHANGES.rst  +{len(agents)} lines", ink["text"], 10.5
+                ),
+            )
+        )
+        sx = ox + PAD + bw + 76
+        if refused:
+            times = sorted(c[0] for c in conflicts.values()) + [None]
+            for k, t0 in enumerate(times[:-1]):
+                word = f"{k + 1} conflict" + ("s" if k else "")
+                out.append(
+                    group(
+                        t0,
+                        times[k + 1] if k + 1 < len(conflicts) else None,
+                        label(sx, y + 15, word, ink["bad"], 10.5, weight="600", family=SANS),
+                    )
+                )
+        else:
+            out.append(
+                group(
+                    last_land,
+                    None,
+                    label(sx, y + 15, "no conflict", ink["merge"], 10.5, weight="600", family=SANS),
+                )
+            )
+        # the result
+        ry = y + 46
+        disk = scenario[arm]["disk_mb"]
+        unit = "for four worktrees" if arm == "worktree" else "for four agents"
+        out.append(
+            group(
+                done,
+                None,
+                label(
+                    ox + PAD,
+                    ry,
+                    f"{disk} MB of disk {unit}",
+                    ink["text"],
+                    11,
+                    weight="600",
+                    family=SANS,
+                ),
+            )
+        )
+    height = TOP + 30 + BODY + 24 + 4 * ROW + 24 + 40
     css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
-    label = f"{scenario['title']}: the same run replayed in two consoles, quilt on the left and a worktree per agent on the right"
+    description = (
+        f"{scenario['title']}: four agents each fill one stub of demo_helpers.py. With quilt "
+        f"({scenario['quilt']['wall_seconds']:.1f} s) all four merge with no conflict. With git worktree "
+        f"({scenario['worktree']['wall_seconds']:.1f} s) {scenario['worktree']['merges_refused']} merges conflict "
+        "in CHANGES.rst and an agent settles each."
+    )
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" role="img" aria-label="{escape(label)}">'
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {height}" width="{W}" {SANS} role="img" aria-label="{escape(description)}">'
         f"<style>{''.join(css)}</style>{''.join(out)}</svg>\n"
     )
 
@@ -400,7 +461,7 @@ if __name__ == "__main__":
     data = json.loads(Path(sys.argv[1]).read_text())
     key = sys.argv[3] if len(sys.argv) > 3 else "fills"
     scenario = next(s for s in data["scenarios"] if s["key"] == key)
-    for mode in INKS:
+    for mode in TOKENS:
         Path(sys.argv[2]).with_name(f"{Path(sys.argv[2]).stem}-{mode}.svg").write_text(
             draw(scenario, mode)
         )

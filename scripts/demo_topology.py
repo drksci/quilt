@@ -1,391 +1,342 @@
-"""Draw the shape of a repository under a worktree per agent, and under quilt.
+"""Draw the README's still pictures: the shape, the stubs, the agents' views, and the two kinds of merge.
 
     uv run python scripts/demo_topology.py docs/img
 
-A picture of the idea, not of data: with worktrees every agent has a full copy
-of the code and the dependencies, and the copies meet at merge. With quilt
-there is one copy, and each agent is a thin layer over it. It loops, and is
-drawn complete and still where the reader has asked for reduced motion.
+Each picture is one idea and does not move, because what it shows does not change over time.
+quilt is on the left wherever there is a comparison. The functions, files, figures and
+messages come from the logged run in docs/pages/results-live.json, found beside the images.
 """
 
 from __future__ import annotations
 
+import json
+import re
 import sys
 from html import escape
 from pathlib import Path
 
-from bench_charts import FONT, INK, text
+from bench_charts import FONT, INK, stubs, text
 
-W, H, CYCLE = 900, 396, 12.0
-FUNCS = ("slugify", "initials", "clamp", "chunks")
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
+W = 900
 
 
-def draw(mode: str) -> str:
-    ink = INK[mode]
-    surface = ink["surface"]
-    panel = ink["panel"]
-    out, css = [], []
+class Page:
+    """One picture's elements, with the few shapes every picture here is built from."""
 
-    def at(name: str, frames: str) -> None:
-        css.append(
-            f"@keyframes {name}{{{frames}}}.{name}{{animation:{name} {CYCLE}s ease-in-out infinite}}"
+    def __init__(self, mode: str) -> None:
+        self.ink = INK[mode]
+        self.out: list[str] = []
+
+    def box(self, x, y, w, h, tone="grid", fill="none", dash="", r=5, opacity=0.16) -> None:
+        """A rectangle. `tone` is the outline's colour; `fill` is a role to tint with, or none."""
+        ink = self.ink
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        colour = ink[fill] if fill != "none" else "none"
+        self.out.append(
+            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{r}" fill="{colour}" '
+            f'fill-opacity="{opacity}" stroke="{ink[tone]}"{d}/>'
         )
 
-    def pct(seconds: float) -> str:
-        return f"{100 * seconds / CYCLE:.1f}%"
+    def say(self, x, y, body, tone="text", size=11, anchor="start", weight="400") -> None:
+        self.out.append(text(x, y, body, self.ink[tone], size, anchor, weight))
 
-    def row(x, y, w, label, look="plain", note="", size=10) -> str:
-        """One line of a file listing: a file, a function, or the dependencies."""
-        label, note = escape(label), escape(note)
-        fill, stroke, colour, dash = surface, ink["grid"], ink["soft"], ""
-        if look == "hole":
-            fill, stroke, dash = "none", ink["soft"], ' stroke-dasharray="3 2"'
-        elif look == "mine":
-            fill, stroke, colour = ink["work"], ink["work"], "#ffffff"
-        elif look == "landed":
-            fill, stroke, colour = ink["merge"], ink["merge"], "#ffffff"
-        elif look == "bad":
-            fill, stroke, colour = ink["bad"], ink["bad"], "#ffffff"
-        elif look == "deps":
-            fill, stroke = ink["setup"], "none"
-        opacity = ' fill-opacity="0.3"' if look == "deps" else ""
-        made = f'<rect x="{x}" y="{y}" width="{w}" height="15" rx="3" fill="{fill}" stroke="{stroke}"{dash}{opacity}/>'
-        made += f'<text x="{x + 5}" y="{y + 11}" fill="{ink["text"] if look == "deps" else colour}" font-size="{size}" {MONO}>{label}</text>'
-        if note:
-            made += f'<text x="{x + w - 5}" y="{y + 11}" fill="{ink["text"] if look == "deps" else colour}" font-size="{size}" text-anchor="end" {MONO}>{note}</text>'
-        return made
+    def code(self, x, y, body, tone="text", size=10.5, weight="400", anchor="start") -> None:
+        self.out.append(
+            f'<text x="{x}" y="{y}" fill="{self.ink[tone]}" font-size="{size}" font-weight="{weight}" '
+            f'text-anchor="{anchor}" xml:space="preserve" {MONO}>{escape(body)}</text>'
+        )
 
-    def tree(x, y, w, mine=None, holes=False, deps="67 MB") -> None:
-        """A checkout: one module with four functions, the changelog, the lockfile, the dependencies."""
-        out.append(text(x, y + 9, "demo_helpers.py", ink["text"], 10))
-        for i, name in enumerate(FUNCS):
-            look = "mine" if name == mine else "hole" if holes else "plain"
-            out.append(row(x + 6, y + 15 + i * 18, w - 6, f"def {name}()", look, size=9))
-        out.append(
-            row(
-                x,
-                y + 92,
-                w,
-                "CHANGES.rst +1" if mine else "CHANGES.rst",
-                "mine" if mine else "plain",
-                size=9,
-            )
-        )
-        out.append(row(x, y + 110, w, "uv.lock", size=9))
-        out.append(row(x, y + 128, w, ".venv/", "deps", deps, size=9))
+    def chip(self, x, y, body, w=58) -> None:
+        self.box(x, y, w, 20, "grid", "surface", r=10, opacity=1)
+        self.say(x + w / 2, y + 14, body, "text", 10, "middle")
 
-    # ---- left: a worktree per agent
-    out.append(text(0, 16, "A worktree per agent", ink["text"], 14, weight="600"))
-    out.append(
-        text(
-            0, 34, "every agent gets a copy of every file, and of the dependencies", ink["soft"], 11
+    def line(self, x1, y1, x2, y2, tone="soft", dash="") -> None:
+        d = f' stroke-dasharray="{dash}"' if dash else ""
+        self.out.append(
+            f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{self.ink[tone]}"{d}/>'
         )
-    )
-    for i, name in enumerate(FUNCS):
-        x = i * 106
-        grow = f"w{i}"
-        start = 0.4 + i * 0.7
-        at(grow, f"0%,{pct(start)}{{opacity:0}}{pct(start + 0.9)},100%{{opacity:1}}")
-        out.append(f'<g class="{grow}">')
-        out.append(f'<rect x="{x}" y="46" width="100" height="168" rx="6" fill="{panel}"/>')
-        out.append(text(x + 6, 60, f"agent {i + 1}", ink["soft"], 10))
-        tree(x + 6, 64, 88, mine=name)
-        out.append("</g>")
-        line = f"m{i}"
-        at(line, f"0%,{pct(5.6 + i * 0.5)}{{opacity:0}}{pct(5.9 + i * 0.5)},100%{{opacity:1}}")
-        bad = i > 0
-        colour = ink["bad"] if bad else ink["merge"]
-        out.append(
-            f'<g class="{line}"><line x1="{x + 50}" x2="{x + 50}" y1="216" y2="240" stroke="{colour}" stroke-width="2"/>'
-        )
-        if bad:
-            out.append(text(x + 56, 232, "× conflict", ink["bad"], 10, weight="600"))
-        out.append("</g>")
-    out.append(f'<rect x="0" y="242" width="418" height="134" rx="6" fill="{panel}"/>')
-    out.append(text(6, 256, "the main checkout", ink["soft"], 10))
-    out.append(text(8, 271, "demo_helpers.py", ink["text"], 10))
-    for i, name in enumerate(FUNCS):
-        out.append(row(16, 277 + i * 18, 190, f"def {name}()"))
-        landed = f"lm{i}"
-        at(landed, f"0%,{pct(5.9 + i * 0.5)}{{opacity:0}}{pct(6.2 + i * 0.5)},100%{{opacity:1}}")
-        out.append(
-            f'<g class="{landed}">' + row(16, 277 + i * 18, 190, f"def {name}()", "landed") + "</g>"
-        )
-    out.append(row(216, 277, 194, "CHANGES.rst"))
-    clash = "clash"
-    at(clash, f"0%,{pct(6.4)}{{opacity:0}}{pct(6.7)},100%{{opacity:1}}")
-    out.append(
-        f'<g class="{clash}">'
-        + row(216, 277, 194, "CHANGES.rst", "bad", "<<<<<<< 3 times")
-        + "</g>"
-    )
-    out.append(row(216, 295, 194, "uv.lock"))
-    out.append(row(216, 313, 194, ".venv/", "deps", "214 MB"))
-    out.append(text(216, 346, "5 copies of every file", ink["soft"], 11))
-    out.append(text(216, 361, "5 sets of dependencies", ink["soft"], 11))
 
-    # ---- right: quilt
-    ox = 482
-    out.append(text(ox, 16, "quilt", ink["text"], 14, weight="600"))
-    out.append(
-        text(
-            ox,
-            34,
-            "one copy; each agent is a thin layer holding only what it changed",
-            ink["soft"],
-            11,
+    def arrow(self, x1, x2, y, tone="soft") -> None:
+        self.out.append(
+            f'<path d="M{x1} {y} L{x2 - 1} {y} m-6 -4 l6 4 l-6 4" fill="none" '
+            f'stroke="{self.ink[tone]}" stroke-width="1.5"/>'
         )
-    )
-    for i, name in enumerate(FUNCS):
-        x = ox + i * 106
-        show = f"q{i}"
-        at(show, f"0%,{pct(0.4)}{{opacity:0}}{pct(0.7)},100%{{opacity:1}}")
-        land = f"d{i}"
-        at(land, f"0%,{pct(5.6 + i * 0.3)}{{opacity:1}}{pct(6.1 + i * 0.3)},100%{{opacity:0.25}}")
-        out.append(f'<g class="{show}">')
-        out.append(
-            f'<rect x="{x}" y="46" width="100" height="168" rx="6" fill="none" stroke="{ink["soft"]}" stroke-dasharray="3 3" opacity="0.6"/>'
-        )
-        out.append(text(x + 6, 60, f"agent {i + 1}", ink["soft"], 10))
-        out.append(
-            f'<g class="{land}">'
-            + row(x + 10, 79 + i * 18, 84, f"def {name}()", "mine", size=9)
-            + row(x + 6, 156, 88, "CHANGES.rst +1", "mine", size=9)
-            + "</g>"
-        )
-        out.append(text(x + 50, 196, "the rest is the", ink["soft"], 9, "middle"))
-        out.append(text(x + 50, 207, "one copy below", ink["soft"], 9, "middle"))
-        out.append(
-            f'<line x1="{x + 50}" x2="{x + 50}" y1="216" y2="240" stroke="{ink["soft"]}" stroke-dasharray="3 3" opacity="0.7"/>'
-        )
-        out.append("</g>")
-    out.append(f'<rect x="{ox}" y="242" width="418" height="134" rx="6" fill="{panel}"/>')
-    out.append(text(ox + 6, 256, "the main checkout", ink["soft"], 10))
-    out.append(text(ox + 8, 271, "demo_helpers.py", ink["text"], 10))
-    for i, name in enumerate(FUNCS):
-        out.append(row(ox + 16, 277 + i * 18, 190, f"def {name}()", "hole", "hole"))
-        landed = f"lq{i}"
-        at(landed, f"0%,{pct(6.0 + i * 0.3)}{{opacity:0}}{pct(6.4 + i * 0.3)},100%{{opacity:1}}")
-        out.append(
-            f'<g class="{landed}">'
-            + f'<rect x="{ox + 16}" y="{277 + i * 18}" width="190" height="15" rx="3" fill="{panel}"/>'
-            + row(ox + 16, 277 + i * 18, 190, f"def {name}()", "landed", "filled")
-            + "</g>"
-        )
-    out.append(row(ox + 216, 277, 194, "CHANGES.rst"))
-    union = "union"
-    at(union, f"0%,{pct(7.4)}{{opacity:0}}{pct(7.8)},100%{{opacity:1}}")
-    out.append(
-        f'<g class="{union}">'
-        + row(ox + 216, 277, 194, "CHANGES.rst", "landed", "+4 lines")
-        + "</g>"
-    )
-    out.append(row(ox + 216, 295, 194, "uv.lock"))
-    out.append(row(ox + 216, 313, 194, ".venv/", "deps", "214 MB"))
-    out.append(text(ox + 216, 346, "1 copy of every file", ink["soft"], 11))
-    out.append(text(ox + 216, 361, "1 set of dependencies", ink["soft"], 11))
 
-    css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" {FONT} role="img" '
-        f'aria-label="A repository with a worktree per agent, and with quilt, shown as its files and functions">'
-        f"<style>{''.join(css)}</style>{''.join(out)}</svg>\n"
-    )
-
-
-def hole(mode: str) -> str:
-    """What a hole is in the code: declared with a placeholder, filled by one agent, merged."""
-    ink = INK[mode]
-    panel = ink["panel"]
-    out, css = [], []
-    cw, gap, top = 286, 21, 44
-
-    def code(x, y, line, colour=None, weight="400", size=11.5) -> str:
+    def svg(self, h: int, label: str) -> str:
         return (
-            f'<text x="{x}" y="{y}" fill="{colour or ink["text"]}" font-size="{size}" font-weight="{weight}" '
-            f'xml:space="preserve" {MONO}>{escape(line)}</text>'
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" {FONT} '
+            f'role="img" aria-label="{escape(label)}">{"".join(self.out)}</svg>\n'
         )
 
-    def card(i: int, title: str, sub: str) -> int:
-        x = i * (cw + gap)
-        out.append(text(x, 16, title, ink["text"], 13, weight="600"))
-        out.append(text(x, 33, sub, ink["soft"], 11))
-        out.append(f'<rect x="{x}" y="{top}" width="{cw}" height="150" rx="8" fill="{panel}"/>')
-        out.append(code(x + 12, top + 20, "# src/flask/demo_helpers.py", ink["soft"]))
-        return x
 
-    stub = "    raise NotImplementedError"
-    # 1: the plan declares the functions, each with a placeholder body
-    x = card(0, "1 · The plan declares the holes", "signatures now, bodies later")
-    for n, (sig, y) in enumerate((("def slugify(text):", 46), ("def initials(name):", 100))):
-        out.append(code(x + 12, top + y, sig, weight="600"))
-        out.append(
-            f'<rect x="{x + 34}" y="{top + y + 7}" width="214" height="20" rx="4" fill="none" stroke="{ink["soft"]}" stroke-dasharray="4 3"/>'
-        )
-        out.append(code(x + 12, top + y + 21, stub, ink["soft"]))
-        out.append(text(x + cw - 10, top + y, "hole" if n else "hole", ink["soft"], 10, "end"))
-    out.append(text(x, top + 172, "✓", ink["good"], 13, weight="700"))
-    out.append(
-        text(x + 16, top + 172, "the module imports, and all 494 of flask's tests", ink["text"], 11)
-    )
-    out.append(text(x + 16, top + 187, "still pass with the holes open", ink["text"], 11))
-
-    # 2: one agent fills one hole, in its own view
-    x = card(1, "2 · Each agent fills one", "at the same time, each in its own view")
-    out.append(code(x + 12, top + 46, "def slugify(text):", weight="600"))
-    out.append(
-        f'<rect x="{x + 34}" y="{top + 53}" width="244" height="20" rx="4" fill="{ink["work"]}"/>'
-    )
-    out.append(
-        code(x + 12, top + 67, '    return "-".join(text.lower().split())', "#ffffff", size=10)
-    )
-    out.append(text(x + cw - 10, top + 46, "agent 1", ink["soft"], 10, "end"))
-    out.append(code(x + 12, top + 100, "def initials(name):", weight="600"))
-    out.append(
-        f'<rect x="{x + 34}" y="{top + 107}" width="214" height="20" rx="4" fill="none" stroke="{ink["soft"]}" stroke-dasharray="4 3"/>'
-    )
-    out.append(code(x + 12, top + 121, stub, ink["soft"]))
-    out.append(text(x + cw - 10, top + 100, "agent 2 sees a hole", ink["soft"], 10, "end"))
-    out.append(
-        text(x, top + 172, "A body is all that changes. The signature others", ink["text"], 11)
-    )
-    out.append(text(x, top + 187, "were written against stays as it was.", ink["text"], 11))
-
-    # 3: the fills land; the main line gets finished code
-    x = card(2, "3 · They merge as they finish", "no signature changed, so nothing to check")
-    for sig, body, y in (
-        ("def slugify(text):", '    return "-".join(text.lower().split())', 46),
-        ("def initials(name):", '    return "".join(p[0] for p in name.split()).upper()', 100),
-    ):
-        out.append(code(x + 12, top + y, sig, weight="600"))
-        out.append(
-            f'<rect x="{x + 34}" y="{top + y + 7}" width="244" height="20" rx="4" fill="{ink["merge"]}"/>'
-        )
-        out.append(
-            f'<text x="{x + 12}" y="{top + y + 21}" fill="#ffffff" font-size="8.6" xml:space="preserve" {MONO}>{escape(body)}</text>'
-        )
-    out.append(text(x, top + 172, "The main line receives the module once every", ink["text"], 11))
-    out.append(text(x, top + 187, "hole is filled. It never holds a placeholder.", ink["text"], 11))
-    for i in (1, 2):
-        ax = i * (cw + gap) - gap / 2
-        out.append(
-            f'<path d="M{ax - 6} {top + 75} l8 0 m-4 -4 l4 4 l-4 4" fill="none" stroke="{ink["soft"]}" stroke-width="1.5"/>'
-        )
-    total = 3 * cw + 2 * gap
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {top + 198}" width="{total}" {FONT} role="img" '
-        f'aria-label="A hole in the code: declared with a placeholder body, filled by one agent, and merged">'
-        f"<style>{''.join(css)}</style>{''.join(out)}</svg>\n"
-    )
+def clip(body: str, room: int) -> str:
+    return body if len(body) <= room else body[: room - 1] + "…"
 
 
-def merging(mode: str) -> str:
-    """What merges at once, and what is checked first. Taken from the signature scenario."""
-    ink = INK[mode]
-    panel = ink["panel"]
-    out = []
+def pick(data: dict, key: str) -> dict:
+    return next(s for s in data["scenarios"] if s["key"] == key)
 
-    def box(x, y, w, h, title, lines, colour=None, dashed=False) -> None:
-        stroke = f'stroke="{colour or ink["grid"]}"' + (' stroke-dasharray="4 3"' if dashed else "")
-        out.append(
-            f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="7" fill="{panel}" {stroke}/>'
-        )
-        out.append(text(x + 10, y + 17, title, ink["soft"], 10))
-        for i, (line, tint, weight) in enumerate(lines):
-            out.append(
-                f'<text x="{x + 10}" y="{y + 36 + i * 16}" fill="{tint or ink["text"]}" font-size="11" '
-                f'font-weight="{weight}" xml:space="preserve" {MONO}>{escape(line)}</text>'
+
+def topology(data: dict, mode: str) -> str:
+    """One repository with a thin layer for each agent, against a full copy for each agent."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    funcs = [f["name"] for f in stubs(s)]
+    agents = len(s["agents"])
+    each = round(s["worktree"]["disk_mb"] / agents)
+    col, gap, right = 100, 14, 458
+    p.say(0, 16, "quilt", "text", 14, weight="600")
+    p.say(0, 34, "one repository, and a thin layer for each agent", "soft", 11)
+    p.say(right, 16, "git worktree", "text", 14, weight="600")
+    p.say(right, 34, "a full copy of the repository for each agent", "soft", 11)
+    files = ("demo_helpers.py", "CHANGES.rst", "uv.lock")
+    for i in range(agents):
+        x = i * (col + gap)
+        # quilt: the layer holds one function and one changelog line
+        p.box(x, 48, col, 52, "edit", "edit", r=6)
+        p.say(x + 8, 62, f"Agent {i + 1}", "soft", 10)
+        p.code(x + 8, 77, f"def {funcs[i]}()", "text", 9)
+        p.code(x + 8, 91, "CHANGES.rst +1", "text", 9)
+        p.line(x + col / 2, 100, x + col / 2, 124, "soft", "3 3")
+        # git worktree: a whole copy
+        x2 = right + x
+        p.box(x2, 48, col, 140, "grid", "panel", r=6, opacity=1)
+        p.say(x2 + 8, 62, f"Agent {i + 1}", "soft", 10)
+        for j, name in enumerate((*files, f".venv/ {each} MB")):
+            deps = j == 3
+            p.box(
+                x2 + 6,
+                70 + j * 28,
+                col - 12,
+                22,
+                "grid",
+                "run" if deps else "surface",
+                r=4,
+                opacity=0.2 if deps else 1,
             )
-
-    def arrow(x1, y, x2, label="", colour=None) -> None:
-        tint = colour or ink["soft"]
-        out.append(
-            f'<path d="M{x1} {y} L{x2 - 5} {y} m-5 -4 l5 4 l-5 4" fill="none" stroke="{tint}" stroke-width="1.5"/>'
+            p.code(x2 + 12, 85 + j * 28, name, "text", 9)
+    p.box(0, 124, 442, 64, "grid", "panel", r=6, opacity=1)
+    p.say(8, 139, "the one repository", "soft", 10)
+    for j, name in enumerate((*files, f".venv/ {each} MB")):
+        x = j * (col + gap)
+        deps = j == 3
+        p.box(
+            x + 6 if j == 0 else x,
+            148,
+            col - (6 if j == 0 else 0),
+            30,
+            "grid",
+            "run" if deps else "surface",
+            r=4,
+            opacity=0.2 if deps else 1,
         )
-        if label:
-            out.append(text((x1 + x2) / 2, y - 7, label, tint, 10, "middle", "600"))
-
-    # a branch that changes a body
-    out.append(text(0, 15, "A branch that changes a body", ink["text"], 13, weight="600"))
-    box(
-        0,
-        26,
-        300,
-        62,
-        "branch slug-strip",
-        [
-            ("def slugify(text):", None, "600"),
-            ('    return "-".join(text.strip()…)', ink["work"], "400"),
-        ],
+        p.code(x + 12 if j == 0 else x + 6, 167, name, "text", 9)
+    p.say(
+        0, 212, f"{s['quilt']['disk_mb']} MB of disk for {agents} agents", "text", 12, weight="600"
     )
-    arrow(308, 57, 590, "merges at once", ink["merge"])
-    box(
-        598,
-        26,
-        300,
-        62,
-        "main line",
-        [
-            ("def slugify(text):", None, "600"),
-            ('    return "-".join(text.strip()…)', ink["merge"], "400"),
-        ],
+    p.say(
+        right,
+        212,
+        f"{s['worktree']['disk_mb']} MB of disk for {agents} agents ({agents} × {each} MB)",
+        "text",
+        12,
+        weight="600",
     )
-    out.append(text(308, 80, "no other branch can depend on a body", ink["soft"], 10))
-
-    # a branch that changes a signature
-    y = 122
-    out.append(text(0, y + 15, "A branch that changes a signature", ink["text"], 13, weight="600"))
-    box(
-        0,
-        y + 26,
-        300,
-        46,
-        "branch clamp-kwonly",
-        [("def clamp(value, *, low, high):", ink["setup"], "600")],
-    )
-    arrow(308, y + 49, 440, "tests run", ink["setup"])
-    box(448, y + 26, 142, 46, "the merged result", [("503 passed", ink["good"], "600")])
-    arrow(598, y + 49, 640)
-    box(
-        648,
-        y + 26,
-        250,
-        46,
-        "main line",
-        [("def clamp(value, *, low, high):", ink["merge"], "600")],
-    )
-    box(
-        0,
-        y + 84,
-        300,
-        46,
-        "branch clamp-test, written before the change",
-        [("assert clamp(9, 0, 5) == 5", ink["bad"], "400")],
-        dashed=True,
-    )
-    arrow(308, y + 107, 440, "sent back", ink["bad"])
-    box(
-        448,
-        y + 84,
-        450,
-        46,
-        "its agent is run again, with a note that clamp's signature changed",
-        [("assert clamp(9, low=0, high=5) == 5", ink["merge"], "400")],
-    )
-    return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 {y + 134}" width="900" {FONT} role="img" '
-        f'aria-label="A branch that changes a body merges at once. A branch that changes a signature has the tests run first, '
-        f'and a branch written against the old signature is sent back">'
-        f"<style></style>{''.join(out)}</svg>\n"
+    return p.svg(
+        222,
+        "quilt keeps one repository and gives each of four agents a thin layer holding one function and one changelog line. git worktree gives each agent a full copy of the repository and its .venv directory.",
     )
 
+
+def task_of(told: str) -> str:
+    found = re.search(r"Implement it: (.*?)\. Keep", told)
+    return found.group(1) if found else told
+
+
+def stubs_picture(data: dict, mode: str) -> str:
+    """The file as quilt lays it out: each function a stub, each stub a task for one agent."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    funcs = stubs(s)
+    p.say(0, 16, "src/flask/demo_helpers.py", "text", 12, weight="600")
+    p.say(480, 16, "the task for each stub", "text", 12, weight="600")
+    for i, f in enumerate(funcs):
+        y = 28 + i * 46
+        p.box(0, y, 430, 38, "soft", "none", "4 3", r=5)
+        p.code(10, y + 15, f["signature"] + ":", "text", 11, "600")
+        p.code(10, y + 30, f["stub"], "soft", 10.5)
+        p.arrow(438, 472, y + 19)
+        p.chip(480, y + 9, f"Agent {i + 1}")
+        told = next(a["told"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
+        p.say(550, y + 23, clip(task_of(told)[0].upper() + task_of(told)[1:], 62), "text", 11.5)
+    return p.svg(
+        28 + len(funcs) * 46,
+        "demo_helpers.py as four stubs, each a function signature that raises NotImplementedError. Each stub is one task, given to one of four agents.",
+    )
+
+
+def views(data: dict, mode: str) -> str:
+    """What each agent sees while the four work at once: its own function, and the others still open."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    funcs = stubs(s)
+    n = len(s["agents"])
+    cw = (W - (n - 1) * 16) / n
+    for i, a in enumerate(s["agents"]):
+        x = i * (cw + 16)
+        took = next(
+            t for t in s["quilt"]["steps"] if t["phase"] == "fill" and t["who"] == a["branch"]
+        )
+        p.box(x, 0, cw, 196, "grid", "panel", r=8, opacity=1)
+        p.chip(x + 10, 10, f"Agent {i + 1}")
+        p.say(x + cw - 10, 24, "its own thin layer", "soft", 10, "end")
+        for j, f in enumerate(funcs):
+            y = 40 + j * 28
+            mine = j == i
+            p.box(
+                x + 10,
+                y,
+                cw - 20,
+                22,
+                "edit" if mine else "soft",
+                "edit" if mine else "none",
+                "" if mine else "3 3",
+                r=4,
+            )
+            p.code(
+                x + 18,
+                y + 15,
+                f"def {f['name']}()",
+                "text" if mine else "soft",
+                10,
+                "600" if mine else "400",
+            )
+            p.say(
+                x + cw - 18,
+                y + 15,
+                "filling" if mine else "stub",
+                "edit" if mine else "soft",
+                10,
+                "end",
+                "600" if mine else "400",
+            )
+        p.box(x + 10, 40 + 4 * 28, cw - 20, 22, "edit", "edit", r=4)
+        p.code(x + 18, 40 + 4 * 28 + 15, "CHANGES.rst", "text", 10)
+        p.say(x + cw - 18, 40 + 4 * 28 + 15, "+1 line", "edit", 10, "end", "600")
+        p.say(x + 10, 188, f"finished in {took['seconds']:.1f} s", "text", 10.5, weight="600")
+    return p.svg(
+        196,
+        "Four agents work at the same time, each in its own thin layer. Each fills one function and adds one changelog line, and sees the other three functions as stubs.",
+    )
+
+
+def bodies(data: dict, mode: str) -> str:
+    """A branch that only fills a body merges at once, with no checks."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    f = stubs(s)[0]
+    said = next(
+        t["said"] for t in s["quilt"]["steps"] if t["phase"] == "merge" and t["who"] == s["plan"]
+    )
+    note = re.search(r"\(not checked: (.*?)\)", said)
+    for x, title, tone in ((0, "Agent 1's branch", "edit"), (570, "main line", "merge")):
+        p.say(x, 14, title, "soft", 11)
+        p.box(x, 24, 330, 52, tone, tone, r=6)
+        p.code(x + 10, 44, f["signature"] + ":", "text", 11, "600")
+        p.code(x + 10, 62, "    " + f["body"], "text", 10.5)
+    p.arrow(338, 562, 50, "merge")
+    p.say(450, 42, "merges at once", "merge", 12, "middle", "600")
+    p.say(450, 68, f"no checks: {note.group(1)}" if note else "no checks", "soft", 10.5, "middle")
+    return p.svg(
+        84,
+        "A branch that only fills the body of slugify merges into the main line at once, with no checks, because no signature changed.",
+    )
+
+
+def signature(data: dict, mode: str) -> str:
+    """A branch that changes a signature has the checks run first; an agent that is out of date updates."""
+    s = pick(data, "signature")
+    p = Page(mode)
+    steps = s["quilt"]["steps"]
+    names = {a["branch"]: f"Agent {i + 1}" for i, a in enumerate(s["agents"])}
+    first = next(t for t in steps if t["phase"] == "merge" and t["who"] == "clamp-kwonly")
+    again = next(t for t in steps if t["phase"] == "replan")
+    last = next(t for t in steps if t["phase"] == "merge" and t["who"] == again["who"])
+    old, new = re.findall(r"`(clamp\([^`]*)`", again["said"])[:2]
+
+    def checks(step: dict) -> str:
+        used = re.search(r"checked with `(.*?)`", step["said"])
+        command = used.group(1).replace(".venv/bin/python -m ", "") if used else "checks"
+        return f"checks first: {command}, {step['seconds']:.1f} s"
+
+    rows = [
+        (
+            first["start"],
+            names["clamp-kwonly"],
+            f"changes the signature to {new}",
+            checks(first),
+            "merged",
+            "merge",
+        ),
+        (
+            again["start"],
+            names[again["who"]],
+            f"wrote tests that call {old}",
+            "clamp changed on main since it began",
+            "out of date",
+            "edit",
+        ),
+        (
+            again["start"],
+            names[again["who"]],
+            "updates its calls to pass low= and high=",
+            f"{again['seconds']:.1f} s",
+            "updated",
+            "edit",
+        ),
+        (
+            last["start"],
+            names[last["who"]],
+            "merges the updated tests",
+            checks(last),
+            "merged",
+            "merge",
+        ),
+    ]
+    for i, (when, who, what, note, badge, tone) in enumerate(rows):
+        y = i * 40
+        if i:
+            p.line(0, y, W, y, "grid")
+        p.code(0, y + 25, f"{when:4.1f} s", "soft", 10.5)
+        p.chip(64, y + 10, who)
+        p.code(136, y + 24, clip(what, 52), "text", 11)
+        p.say(560, y + 24, clip(note, 46), "soft", 11)
+        p.box(W - 96, y + 9, 96, 22, tone, tone, r=11)
+        p.say(W - 48, y + 24, badge, tone, 11, "middle", "600")
+    y = len(rows) * 40
+    p.line(0, y, W, y, "grid")
+    p.say(0, y + 22, "✓", "good", 13, weight="700")
+    p.say(
+        18, y + 22, f"the main line at the end: {s['quilt']['final']}", "text", 11.5, weight="600"
+    )
+    return p.svg(
+        y + 34,
+        "Agent 1 changes the signature of clamp, so the checks run before it merges. Agent 2's tests call clamp the old way, so Agent 2 is out of date, updates its calls, and merges after the checks.",
+    )
+
+
+PICTURES = {
+    "topology": topology,
+    "stubs": stubs_picture,
+    "views": views,
+    "bodies": bodies,
+    "signature": signature,
+}
 
 if __name__ == "__main__":
+    images = Path(sys.argv[1])
+    data = json.loads((images.parent / "pages" / "results-live.json").read_text())
     for mode in INK:
-        for name, drawn in (
-            ("topology", draw(mode)),
-            ("hole", hole(mode)),
-            ("merging", merging(mode)),
-        ):
-            (Path(sys.argv[1]) / f"{name}-{mode}.svg").write_text(drawn)
+        for name, draw in PICTURES.items():
+            (images / f"{name}-{mode}.svg").write_text(draw(data, mode))

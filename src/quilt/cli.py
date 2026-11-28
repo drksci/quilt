@@ -38,7 +38,9 @@ def main(argv: list[str] | None = None) -> int:
             made.add_argument("--json", action="store_true", help="print it as JSON")
         return made
 
-    command("status", "show branches in flight, locks, and where branches overlap", json_too=True)
+    command(
+        "status", "show branches in flight, locks, stubs, and where branches overlap", json_too=True
+    )
     x = command("switch", "open a shell on a branch, made if new; no checkout is switched", "task")
     x.add_argument("--from", dest="start", metavar="BRANCH", help="start a new branch there")
     x.add_argument(
@@ -53,24 +55,36 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument("--merge", action="store_true", help="merge the branch if the command succeeds")
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
     command("clean", "delete a branch's view on disk; the branch stays", "task")
-    x = command("lock", "lock units, files or directories: for yourself, or reserved for a branch")
-    x.add_argument("surface", nargs="+", help="a path, or a unit as PATH::NAME; all or none")
-    x.add_argument("--for", dest="task", metavar="BRANCH", help="reserve it for a branch to fill")
+    x = command(
+        "lock",
+        "lock a file, directory or function against every branch, or assign it to one branch",
+    )
+    x.add_argument("surface", nargs="+", help="a path, or a function as PATH::NAME; all or none")
+    x.add_argument(
+        "--for",
+        dest="task",
+        metavar="BRANCH",
+        help="assign it to a branch to fill (`git quilt assign` is the same command)",
+    )
     command("locks", "list the locks", json_too=True)
-    x = command("unlock", "release a lock, or with --for everything reserved for a branch")
+    x = command("unlock", "release a lock, or with --for everything assigned to a branch")
     x.add_argument("surface", nargs="?")
-    x.add_argument("--for", dest="task", metavar="BRANCH", help="release all reserved for it")
+    x.add_argument("--for", dest="task", metavar="BRANCH", help="release everything assigned to it")
     x = command("merge", "merge a branch into the branch it started from, or the main line", "task")
-    x.add_argument("--check", metavar="COMMAND", help="the check to use (default: the one found)")
-    x.add_argument("--always", action="store_true", help="check even if no signature changed")
-    x.add_argument("--no-check", action="store_true", help="merge without running a check")
-    x = command("plan", "run a plan file: declare holes, fill them in parallel, merge", "file")
+    x.add_argument(
+        "--check", metavar="COMMAND", help="the check command to use (default: the one found)"
+    )
+    x.add_argument(
+        "--always", action="store_true", help="run the check even if no signature changed"
+    )
+    x.add_argument("--no-check", action="store_true", help="merge without running the check")
+    x = command("plan", "run a plan file: declare stubs, fill them in parallel, merge", "file")
     x.add_argument("--log", metavar="FILE", help="write each step as a line of JSON")
     x.add_argument("--keep", action="store_true", help="do not merge the plan's branch at the end")
     command("init", "report what quilt found in this repository; writes nothing", json_too=True)
     command("brief", "print a briefing for an agent about quilt in this repository")
     command("mcp", "serve quilt as tools for an agent, over MCP on stdio")
-    s = command("survey", "measure how history collides by file, by unit and by kind of surface")
+    s = command("survey", "measure how history collides by file, by function and by kind of file")
     s.add_argument("rev", nargs="?", default="HEAD", help="where to read history from")
     s.add_argument("-n", "--commits", type=int, default=200, help="commits to read (default 200)")
     s.add_argument(
@@ -125,7 +139,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         if args.task:
             task.ref(args.task)
         locks.take(repo, holder, [surface.rstrip("/") for surface in args.surface], by)
-        print("\n".join(f"Locked {surface} for {holder}." for surface in args.surface))
+        verb = f"Assigned {{}} to {holder}." if args.task else f"Locked {{}} for {holder}."
+        print("\n".join(verb.format(surface) for surface in args.surface))
     elif name == "locks":
         found = [lock for lock, _ in locks.held(repo).values()]
         if args.json:
@@ -138,7 +153,14 @@ def _dispatch(args: argparse.Namespace) -> int:
         dropped = locks.release(repo, args.task, args.surface and args.surface.rstrip("/"))
         if not dropped:
             raise GitError("nothing matching is locked. List the locks with `git quilt locks`.")
-        print("\n".join(f"Unlocked {lock.surface}, held by {lock.holder}." for lock in dropped))
+        print(
+            "\n".join(
+                f"Released {lock.surface}, assigned to {lock.holder}."
+                if lock.by == locks.TASK
+                else f"Unlocked {lock.surface}, held by {lock.holder}."
+                for lock in dropped
+            )
+        )
     elif name == "init":
         look = statuses.first_look(repo)
         print(json.dumps(look, indent=2) if args.json else statuses.render_first_look(look))
@@ -177,10 +199,10 @@ def render(r: Report) -> str:
         "",
         f"  file collisions removed by unit locks   {removed(r.unit_pairs, r.file_pairs)}",
         f"  file collisions removed by kind rules    {removed(r.rule_pairs, r.file_pairs)}",
-        f"  commits that change an existing edge     {pct(r.edge_change_commits, r.commits)}",
-        f"  changed files split into units           {pct(r.files_resolved, r.files_changed)}",
+        f"  commits that change a signature          {pct(r.edge_change_commits, r.commits)}",
+        f"  changed files with units found           {pct(r.files_resolved, r.files_changed)}",
         "",
-        "  kind of surface   files changed   pairs sharing one   still colliding",
+        "  kind of file      files changed   pairs sharing one   still colliding",
     ]
     lines += [
         f"  {kind:<16}  {r.files_by_kind[kind]:13d}   {r.kind_pairs[kind]:17d}   "
@@ -189,7 +211,7 @@ def render(r: Report) -> str:
     ]
     lines += [
         "",
-        f"  among the {r.code_file_pairs} pairs that share a file split into units",
+        f"  among the {r.code_file_pairs} pairs that share a file with units found",
         f"    removed by unit locks                 "
         f"{removed(r.code_file_unit_pairs, r.code_file_pairs)}",
         f"    removed by kind rules                  "
@@ -203,7 +225,7 @@ def render(r: Report) -> str:
         f"    of which no rule sees a collision                              {r.unseen_uses_pairs}",
     ]
     if r.contested:
-        lines += ["", "  most contested surfaces (pairs)"]
+        lines += ["", "  most contested files and functions (pairs)"]
         lines += [f"  {n:5d}  {kind:<7}  {unit}" for unit, kind, n in r.contested]
     return "\n".join(lines)
 

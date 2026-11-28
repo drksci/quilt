@@ -46,7 +46,7 @@ def merge(
     if into is None and code != 0:
         raise GitError(
             "The main checkout is not on a branch, so there is nothing to merge into. "
-            "Check out the branch that tasks should merge to, then run this again."
+            "Check out the branch that others should merge into, then run this again."
         )
     # A branch merges into the branch it was started from, and otherwise the main line.
     branch = tasks.REFS + into if into else line.strip()
@@ -55,7 +55,7 @@ def merge(
         raise GitError(
             f"There is no branch '{task}'. See what is in flight with `git quilt status`."
         )
-    # A hole reserved for this branch that the branch has not changed is still a stand-in.
+    # A stub assigned to this branch that the branch has not changed is still a stub.
     changed = next((t.surfaces for t in statuses.status(repo, only=task).tasks), {})
     unfilled = sorted(
         lock.surface
@@ -65,7 +65,7 @@ def merge(
     if unfilled:
         raise GitError(
             f"'{task}' was to fill {', '.join(unfilled)} and has not changed "
-            f"{'it' if len(unfilled) == 1 else 'them'}. Fill what was reserved, or release it "
+            f"{'it' if len(unfilled) == 1 else 'them'}. Fill what was assigned, or release it "
             f"with `git quilt unlock --for {task}` if it is no longer wanted."
         )
     if attempt(repo, "merge-base", "--is-ancestor", tip, head)[0] == 0:
@@ -79,8 +79,8 @@ def merge(
     )
     if open_:
         raise GitError(
-            f"'{task}' still has holes that are not filled: {', '.join(open_)}. Merge the "
-            "branches that fill them first, or release them with `git quilt unlock`."
+            f"'{task}' still has stubs that are not filled: {', '.join(open_)}. Merge the "
+            "branches that fill them first, or release each with `git quilt unlock --for BRANCH`."
         )
     mine = statuses.status(repo, only=task)
     said = statuses.concerns(repo, task, mine)
@@ -130,7 +130,8 @@ def merge(
             note = f"Tests passed first (`{check}`): {reason}."
         else:
             note = (
-                f"Tests NOT run, though {reason}: no test command was found. Name one with --check."
+                f"Tests NOT run, though {reason}: no check command was found. "
+                "Name one with --check."
             )
 
     try:
