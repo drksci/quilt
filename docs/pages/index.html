@@ -34,9 +34,9 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .sc .what { display: block; font-size: 13px; background: var(--surface); border: 1px solid var(--grid); border-radius: 12px 12px 12px 3px; padding: 6px 10px; }
 .sc .at { display: flex; align-items: center; gap: 6px; padding: 9px 12px 4px; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .sc .at a { color: var(--text); font-weight: 600; text-decoration: none; }
-.sc .at a:hover { text-decoration: underline; }
+.sc .at a:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
 .sc .at span { margin-left: auto; }
-.sc .at svg { width: 14px; height: 14px; flex: none; fill: var(--text); }
+.sc .at svg { fill: var(--text); }
 #sets button { margin-left: 4px; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; }
 .facts b { font-weight: 600; }
@@ -62,19 +62,20 @@ details summary { cursor: pointer; font-size: 13px; }
 #marks button.on::after { height: 9px; top: -1px; }
 #caption { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 12px; border-top: 1px solid var(--grid); font-size: 13px; }
 #caption:empty { display: none; }
-#caption > .ic { width: 15px; height: 15px; color: var(--soft); }
+#caption .about { color: inherit; text-decoration: none; } #caption .about:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
+#caption > .ic { color: var(--soft); }
 #caption > span:last-child { min-width: 0; }
 .ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 6px; background: transparent; border: none; border-radius: var(--r); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
 .ghost:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
-.ghost .ic { width: 14px; height: 14px; }
+.ghost .ic { width: 14px; height: 14px; } /* a control, not text: a fixed size */
 #clock { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #clock b { color: var(--text); font-weight: 500; }
 input[type=range] { --p: 0%; flex: 1; min-width: 0; margin: 0; height: 16px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: transparent; }
 input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: transparent; }
 input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: transparent; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
-input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
 .out { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
 .out b { color: var(--text); font-weight: 600; }
 .out .bad b { color: var(--bad); }
@@ -95,16 +96,16 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .head .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .head h3 { margin: 0; white-space: nowrap; }
 .head .repo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-decoration: none; }
-.head .repo:hover { text-decoration: underline; }
-.head .repo svg { width: 13px; height: 13px; fill: currentColor; }
+.head .repo:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
+.head .repo svg { fill: currentColor; }
 .screens { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
-.screens .active { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; padding: 2px 9px 2px 7px; border: 1px solid var(--edit); border-radius: var(--r); white-space: nowrap; }
+.screens .active { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; padding: 0 9px 0 7px; border: 1px solid var(--edit); border-radius: var(--r); white-space: nowrap; }
 .screens .active span { border-left: 1px solid var(--grid); padding-left: 7px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
 .screens .active .mono { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .screens .others { display: inline-flex; gap: 3px; flex: none; }
 .screens button[hidden] { display: none; }
-.screens button { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 6px; background: transparent; border: 1px solid var(--grid); color: var(--soft); font-variant-numeric: tabular-nums; }
-.screens svg { width: 13px; height: 13px; flex: none; }
+.screens button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 0 6px; background: transparent; border: 1px solid var(--grid); color: var(--soft); font-variant-numeric: tabular-nums; }
+
 .screens button.busy { color: var(--text); } .screens button.busy svg { color: var(--run); }
 .cond { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--soft); margin: 4px 0 10px; }
 .cond > * + *::before { content: "·"; margin-right: 8px; opacity: .6; }
@@ -116,6 +117,13 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 @media (max-width: 520px) { .term { --c1: 104px; --c2: 112px; } }
 .term .e.later { display: none; }
 .term .clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lead .term .e:not(.ask):not(.think) { display: none; }
+.lead .screens .others button[data-who]:not([data-who=""]) { display: none; }
+.term .think { display: flex; align-items: center; gap: 8px; color: var(--soft); min-height: 30px; }
+.dots { display: inline-flex; gap: 3px; } .dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--soft); animation: beat 1.1s infinite ease-in-out; }
+.dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes beat { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .dots i { animation: none; } }
 .term .ask { display: flex; justify-content: flex-end; margin: 2px 0 10px; }
 .term .ask .bubble { background: var(--panel); border-radius: 12px 12px 3px 12px; padding: 7px 12px; max-width: 88%; }
 .term .user { display: flex; flex-direction: column; align-items: flex-end; margin-top: 14px; }
@@ -149,7 +157,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .agent summary i { grid-column: 2; margin-right: 8px; }
 .term .agent summary .act { grid-column: 3; }
 .term .agent summary::-webkit-details-marker { display: none; }
-.term .agent summary .chip { font: 500 11.5px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+.term .agent summary .chip { font: 500 12px/1 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 .term .agent summary svg { color: var(--soft); }
 .term .agent.now summary svg { color: var(--run); }
 .term .agent summary i { font-style: normal; color: var(--soft); font-size: 12px; }
@@ -168,17 +176,19 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .by .why { grid-column: 4; }
 .term .by b { font-weight: 600; white-space: nowrap; }
 .term .by .why { color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 11.5px; font-weight: 500; line-height: 1.5; padding: 1px 8px 1px 6px;
+.badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 12px; font-weight: 500; line-height: 1; padding: 0 8px 0 6px;
   border-radius: var(--r); color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
-.badge .ic { width: 12px; height: 12px; }
+
 .term .by > span.bad { color: var(--bad); } .term .by > span.good { color: var(--good); }
-.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+.chip, .badge, .screens button, .screens .active { box-sizing: border-box; height: 22px; line-height: 1; }
+.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 12px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 2px 8px 2px 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
 .chip.q { position: relative; padding-left: 10px; overflow: hidden; }
 .chip.q { box-shadow: inset 3px 0 0 var(--mark-2); }
 .chip.q::before, .chip.q::after { content: ""; position: absolute; left: 0; width: 3px; height: 34%; }
 .chip.q::before { top: 0; background: var(--mark-1); } .chip.q::after { bottom: 0; background: var(--mark-3); }
-.chip .ic { width: 17px; height: 17px; color: var(--soft); }
+.chip .ic { color: var(--soft); }
+.term .marked > .by, .term .agent.marked > summary { background: var(--mark); box-shadow: -6px 0 0 var(--mark), 6px 0 0 var(--mark); border-radius: 2px; }
 .term .folds { cursor: pointer; }
 .term .folds:not(.now):not(.open) .snip { display: none; }
 .snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -195,7 +205,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .status span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .status .gap { flex: 1; }
 .status .bad { color: var(--bad); } .status .good { color: var(--good); }
-.ic { width: 13px; height: 13px; flex: none; }
+.ic, .sc .at svg, .head .repo svg { width: 1.25em; height: 1.25em; flex: none; vertical-align: -0.25em; }
 .pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .pick button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; }
 .spent { margin-top: 8px; }
@@ -223,7 +233,7 @@ tr.on td { background: var(--panel); }
 .pair i { display: block; height: 9px; border-radius: var(--r); min-width: 2px; }
 .pair .q i { background: var(--edit); } .pair .w i { background: var(--run); }
 .pair .ok { color: var(--good); } .pair .no { color: var(--bad); font-weight: 600; }
-.pair .ic { width: 13px; height: 13px; }
+
 </style>
 </head>
 <body>
@@ -359,6 +369,7 @@ function events(arm) {
   const seen = (s) => { for (const [k, v] of Object.entries(s.files || {})) prev[k] = v.text; };
   const reserved = [], made = [];
   out.push({ t: 0, kind: "ask", text: `${CARD[scenario.key] || scenario.title}, using ${["no", "one", "two", "three", "four"][scenario.agents.length] || scenario.agents.length} parallel agents` });
+  out.push({ t: 0, kind: "think", until: 0.06 });
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
@@ -427,6 +438,7 @@ function turn(e) {
   const tag = () => $("span", { class: "tag" }, e.who);
   const plain = (text) => String(text).replace(/\*\*|`/g, "");
   if (e.kind === "ask") put($("div", { class: "bubble" }, e.text));
+  else if (e.kind === "think") { put($("span", { class: "dots", "aria-label": "Working" }, $("i"), $("i"), $("i")), "Working on it"); row.dataset.until = e.until; }
   else if (e.kind === "agent") {
     const act = $("span", { class: "act" });
     const fold = $("details", { class: "e agent later" },
@@ -499,13 +511,13 @@ function keyMoments() {
   return out.sort((a, b) => a.t - b.t);
 }
 
-let moments = [], hold = 0, directed = [], hovering = false;
+let moments = [], hold = 0, directed = [], hovering = false, led = false;
 const screenTo = {};
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
   t = Math.min(at ?? 0, span);
-  moments = keyMoments(); hold = 0;
+  moments = keyMoments(); hold = 0; led = false;
   document.getElementById("marks").replaceChildren(...moments.map((m) => {
     const b = $("button", { class: m.side, style: `left:${(m.t / span) * 100}%`, title: m.text, "aria-label": `Go to ${m.t.toFixed(0)} seconds: ${m.text}` });
     b.onclick = () => { t = m.t + 0.01; setPlaying(false); draw(); };
@@ -662,7 +674,9 @@ function draw() {
     caption.replaceChildren(...(here ? [icon("info"),
       here.side ? $("span", { class: `chip ${here.side === "quilt" ? "q" : ""}` }, icon(here.side === "quilt" ? "quilt" : "branch"), here.side === "quilt" ? "quilt" : "git worktree") : null,
       here.who ? $("span", { class: "chip" }, icon("shell"), called(here.who)) : null,
-      $("span", {}, here.text)] : []).filter(Boolean));
+      $("a", { href: `${link()}/${here.t.toFixed(1)}`, class: "about", title: "Show this in the transcript" }, here.text)] : []).filter(Boolean));
+    const go = caption.querySelector(".about");
+    if (go) go.onclick = (e) => { e.preventDefault(); t = here.t + 0.02; setPlaying(false); draw(); const row = document.querySelector(".term .marked"); if (row) row.scrollIntoView({ block: "center", behavior: "smooth" }); };
   }
   document.querySelectorAll("#marks button").forEach((b, i) => b.classList.toggle("on", moments[i] === here));
   for (const [arm] of ARMS) {
@@ -694,9 +708,11 @@ function draw() {
     let lastShown = null;
     term.classList.toggle("one", !!only[arm]);
     term.querySelectorAll(".e").forEach((row) => {
-      const hidden = t < +row.dataset.t || (only[arm] && row.dataset.who && row.dataset.who !== only[arm]);
+      const hidden = t < +row.dataset.t || (row.dataset.until && t > +row.dataset.until) || (only[arm] && row.dataset.who && row.dataset.who !== only[arm]);
       row.classList.toggle("later", !!hidden);
       row.classList.toggle("now", !hidden && t < +row.dataset.end);
+      const about = !hidden && here && (!here.side || here.side === arm) && t - here.t < 6 && Math.abs(+row.dataset.t - here.t) < (here.side ? 0.03 : 1.2);
+      row.classList.toggle("marked", !!about);
       if (!hidden) lastShown = row;
       if (!hidden && row.act) {
         const busy = t < +row.dataset.end;
@@ -815,6 +831,7 @@ function choose(name, key, at) {
 function tick(now) {
   if (playing) {
     if (hovering) { if (hold > now) hold += now - last; }
+    else if (t < 0.02 && !led) { led = true; hold = now + 1900; t = 0.02; }
     else if (now >= hold) {
       if (directed.length) { for (const arm of directed) screenTo[arm](""); directed = []; }
       const before = t;
@@ -825,11 +842,12 @@ function tick(now) {
         for (const [arm, who] of reached.focus) { screenTo[arm](who); directed.push(arm); }
       }
     }
-    if (t > span + 2) t = 0;
+    if (t > span + 2) { t = 0; led = false; }
+    document.getElementById("arms").classList.toggle("lead", led && now < hold && t < 0.05);
     draw();
   }
   const left = hold - now, count = document.getElementById("count");
-  const say = !playing ? "" : hovering ? "paused while you look" : left > 0 ? `resumes in ${Math.ceil(left / 1000)}` : "";
+  const say = !playing ? "" : hovering ? "paused while you look" : left > 0 && t > 0.05 ? `resumes in ${Math.ceil(left / 1000)}` : "";
   if (count.textContent !== say) count.textContent = say;
   last = now;
   requestAnimationFrame(tick);
