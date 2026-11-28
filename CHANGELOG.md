@@ -44,3 +44,4 @@
 - What quilt does has its own symbols in the icon set, drawn as Git draws a branch or a merge: plan, assign, join, tested, retry. On the replay page a quilt step is a chip with one short word and the mark's three colours as a stripe on its left edge. An agent going again is a retry, shown as ordinary work and not as an error.
 - The replay page's summary is a Benchmarks section: a plain table of time, conflicts and tests, with a play button on each row. Each scenario card reads as the request a person would make.
 - A reader who scrolls a transcript keeps their place while the replay plays; a bar under the transcript returns to following it.
+- Each scenario card on the replay page lists exactly what each of the four agents was asked, numbered to match Agent 1 to Agent 4, and an agent's line starts from the same words.
