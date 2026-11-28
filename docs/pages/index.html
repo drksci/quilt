@@ -511,7 +511,7 @@ function keyMoments() {
   return out.sort((a, b) => a.t - b.t);
 }
 
-let moments = [], hold = 0, directed = [], hovering = false, led = false;
+let moments = [], hold = 0, directed = [], hovering = false, led = false, stirred = -1e9;
 const screenTo = {};
 function pick(key, at) {
   scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
@@ -830,6 +830,7 @@ function choose(name, key, at) {
 
 function tick(now) {
   if (playing) {
+    hovering = now - stirred < 2500;
     if (hovering) { if (hold > now) hold += now - last; }
     else if (t < 0.02 && !led) { led = true; hold = now + 1900; t = 0.02; }
     else if (now >= hold) {
@@ -872,8 +873,8 @@ Promise.all([load("results-live.json"), load("results.json"), load("leaderboard.
   // the replay waits while the reader is pointing at a transcript or at the caption
   for (const id of ["arms", "caption"]) {
     const zone = document.getElementById(id);
-    zone.addEventListener("pointerenter", () => { hovering = true; });
-    zone.addEventListener("pointerleave", () => { hovering = false; });
+    zone.addEventListener("pointermove", () => { stirred = performance.now(); });
+    zone.addEventListener("pointerleave", () => { stirred = -1e9; });
   }
   document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
   // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
