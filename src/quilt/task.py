@@ -1,12 +1,16 @@
-"""A task's work, held as commits on a ref and never in the working tree.
+"""A task is an ordinary branch that nobody has to check out.
 
-Every edit is written with plumbing: the file becomes a blob, a private
-index turns the task's last tree plus that blob into a new tree, and the
-task's ref moves to a commit of it. The checkout, its index and HEAD are
-not read or written. A task reads its own files through the same ref, and
-falls through to HEAD for a task with no edit yet.
+Its work arrives as commits made in its view, by the agent or by quilt when a
+command there ends. The functions here write and read a task without a view,
+for a caller that has no shell: the file becomes a blob, a private index
+turns the branch's last tree plus that blob into a new tree, and the branch
+moves to a commit of it. The main checkout, its index and HEAD take no part.
 
-This is a prototype. It has no claims, so two tasks may edit one unit.
+A write is never refused. Whether two tasks have changed the same unit, or a
+task has changed something a person locked, is reported after the write and
+settled when the task merges.
+
+This is a prototype.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ import tempfile
 
 from .git import NULL, GitError, git, raw
 
-REFS = "refs/quilt/tasks/"
+REFS = "refs/heads/"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 IDENTITY = {  # used only where the repository has no identity configured
     "GIT_AUTHOR_NAME": "quilt",
@@ -30,7 +34,8 @@ IDENTITY = {  # used only where the repository has no identity configured
 def ref(task: str) -> str:
     if not NAME.fullmatch(task) or task.endswith((".lock", ".")) or ".." in task:
         raise GitError(
-            f"'{task}' cannot name a task. Use letters, digits, dots, dashes and underscores."
+            f"'{task}' cannot name a task's branch here. Use letters, digits, dots, dashes "
+            "and underscores."
         )
     return REFS + task
 

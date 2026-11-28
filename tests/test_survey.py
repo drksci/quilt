@@ -134,6 +134,26 @@ def test_binary_file_is_opaque_and_collides(repo):
     assert (r.kind_pairs["opaque"], r.kind_rule_pairs["opaque"], r.rule_pairs) == (1, 1, 1)
 
 
+def test_commits_are_sorted_by_shape(repo):
+    path, commit = repo
+    text = (path / "m.py").read_text()
+    commit(text + "\ndef fresh_helper():\n    return 3\n")  # adds a unit
+    commit(text.replace("def b():", "def b(x):"))  # changes an edge, and removes the helper
+    commit("notes\n", "notes.md")  # no code; the first commit has no tree before it to compare
+    r = survey(str(path), count=7, window=2)
+    assert r.shapes == {"no code": 1, "interiors only": 4, "adds a unit": 1, "changes an edge": 1}
+
+
+def test_using_a_unit_another_commit_added_is_counted_though_nothing_collides(repo):
+    path, commit = repo
+    text = (path / "m.py").read_text()
+    commit(text + "\ndef fresh_helper():\n    return 3\n")
+    commit("from m import fresh_helper\n\nprint(fresh_helper())\n", "other.py")
+    r = survey(str(path), count=2, window=2)
+    assert (r.file_pairs, r.rule_pairs) == (0, 0)
+    assert (r.uses_pairs, r.unseen_uses_pairs) == (1, 1)
+
+
 def test_cli_says_what_to_do_outside_a_repository(tmp_path, capsys):
     assert main(["-C", str(tmp_path), "survey"]) == 1
     assert "Run this inside one" in capsys.readouterr().err

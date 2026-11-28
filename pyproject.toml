@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "git-quilt"
 version = "0.1.0"
-description = "Many agents, one working tree: symbol-level claims and atomic lands on plain Git."
+description = "Several agents on one repository without a worktree each: a private view per branch, on plain Git."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"

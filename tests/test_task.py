@@ -31,7 +31,7 @@ def test_write_commits_to_the_task_and_leaves_the_checkout_alone(repo):
     path, git = repo
     head, index = git("rev-parse", "HEAD"), (path / ".git" / "index").read_bytes()
     commit = task.write(str(path), "t1", "a.txt", b"two\n")
-    assert git("rev-parse", "refs/quilt/tasks/t1") == commit
+    assert git("rev-parse", "refs/heads/t1") == commit
     assert git("rev-parse", commit + "^") == head
     assert (path / "a.txt").read_text() == "one\n"
     assert (git("rev-parse", "HEAD"), git("status", "--porcelain")) == (head, "")
@@ -50,7 +50,7 @@ def test_edits_stack_and_tasks_do_not_see_each_other(repo):
     task.write(str(path), "t1", "a.txt", b"two\n")
     task.write(str(path), "t1", "new/b.txt", b"b\n")
     task.write(str(path), "t2", "a.txt", b"other\n")
-    assert git("rev-list", "--count", "main..refs/quilt/tasks/t1") == "2"
+    assert git("rev-list", "--count", "main..refs/heads/t1") == "2"
     assert task.read(str(path), "t1", "new/b.txt") == b"b\n"
     assert task.read(str(path), "t2", "a.txt") == b"other\n"
     with pytest.raises(GitError, match="does not exist for task"):
@@ -60,9 +60,9 @@ def test_edits_stack_and_tasks_do_not_see_each_other(repo):
 def test_write_keeps_the_file_mode_and_can_remove(repo):
     path, git = repo
     task.write(str(path), "t1", "run.sh", b"#!/bin/sh\necho changed\n")
-    assert git("ls-tree", "refs/quilt/tasks/t1", "run.sh").startswith("100755")
+    assert git("ls-tree", "refs/heads/t1", "run.sh").startswith("100755")
     task.write(str(path), "t1", "a.txt", None)
-    assert git("ls-tree", "--name-only", "refs/quilt/tasks/t1") == ".gitignore\nrun.sh"
+    assert git("ls-tree", "--name-only", "refs/heads/t1") == ".gitignore\nrun.sh"
 
 
 def test_unchanged_content_makes_no_commit(repo):
@@ -116,7 +116,7 @@ def test_a_view_shows_the_task_with_the_dependencies(repo, tier, tmp_path_factor
     assert task.read(str(path), "t1", "a.txt") == b"three\n"  # the ref is the truth
 
 
-def test_run_with_no_command_is_a_subshell_in_the_view(repo, monkeypatch, tmp_path_factory):
+def test_switch_is_a_subshell_in_the_view(repo, monkeypatch, tmp_path_factory):
     path, git = repo
     out = tmp_path_factory.mktemp("out") / "seen.txt"
     shell = tmp_path_factory.mktemp("bin") / "shell"
@@ -124,7 +124,39 @@ def test_run_with_no_command_is_a_subshell_in_the_view(repo, monkeypatch, tmp_pa
     shell.chmod(0o755)
     monkeypatch.setenv("SHELL", str(shell))
     task.write(str(path), "t1", "a.txt", b"two\n")
-    assert main(["-C", str(path), "run", "t1"]) == 0
+    assert main(["-C", str(path), "switch", "t1"]) == 0
     assert out.read_text() == "two\n"
     assert (path / "a.txt").read_text() == "one\n"
+    view.remove(str(path), "t1")
+
+
+def test_commands_use_the_words_git_users_know(repo, capsys):
+    path, git = repo
+    assert main(["-C", str(path), "lock", "run.sh"]) == 0
+    assert main(["-C", str(path), "locks"]) == 0
+    assert "run.sh" in capsys.readouterr().out
+    assert main(["-C", str(path), "unlock", "run.sh"]) == 0
+    assert main(["-C", str(path), "unlock", "run.sh"]) == 1
+    assert "List the locks with `git quilt locks`" in capsys.readouterr().err
+    assert main(["-C", str(path), "run", "t1"]) == 1
+    assert "git quilt switch BRANCH" in capsys.readouterr().err
+
+
+def test_a_task_is_an_ordinary_branch_that_git_and_its_remotes_understand(repo, tmp_path_factory):
+    path, git = repo
+    remote = tmp_path_factory.mktemp("remote")
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    git("remote", "add", "origin", str(remote))
+    script = (
+        'test "$(git branch --show-current)" = t1 && echo more >> a.txt && git push -q origin t1'
+    )
+    assert view.run(str(path), "t1", ["sh", "-c", script]) == 0
+    assert git("branch", "--list", "t1") != ""
+    assert git("log", "--format=%s", "main..t1") == "Save work from the view"
+    # The push went before the save, so the remote has the branch as it was then.
+    assert git("ls-remote", "--heads", "origin", "t1").split()[0] == git("rev-parse", "main")
+    refused = subprocess.run(
+        ["git", "-C", str(path), "switch", "t1"], capture_output=True, text=True
+    )
+    assert refused.returncode != 0  # Git itself keeps the main checkout off a branch in use
     view.remove(str(path), "t1")

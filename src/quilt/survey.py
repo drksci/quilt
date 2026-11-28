@@ -15,6 +15,13 @@ Every touched surface has a kind, and each kind has its own rule.
 - opaque: a file that cannot be read as lines. Two changes to it collide.
   This is the coarse fallback.
 
+Two further counts bear on work that is split by signature. A commit has a
+shape: it touches no code unit, fills interiors only, adds a unit, or
+changes an edge. And a later commit may use a unit that an earlier one
+added, which orders the two although no rule sees them collide. A unit
+counts as added when its name appears nowhere in the tree before it, and as
+used when a later commit's added lines mention that name.
+
 History is a proxy: neighbouring commits are often one person building on
 their own last change, which overstates collisions. The comparison between
 the levels is still fair, because all of them see the same commits.
@@ -26,11 +33,13 @@ import re
 from collections import Counter
 from dataclasses import asdict, dataclass, field
 
-from .git import Blobs, Commit, history, marked_generated
+from .git import Blobs, Commit, GitError, git, history, marked_generated
 from .units import TOP, Unit, lines, units
 
 CODE, LIST, DERIVED, OPAQUE = "code", "list", "derived", "opaque"
 KINDS = (CODE, LIST, DERIVED, OPAQUE)
+SHAPES = ("no code", "interiors only", "adds a unit", "changes an edge")
+WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
 
 # A derived file is recognised by what the repository says about it: the
 # `linguist-generated` attribute, a generator's own notice in the first
@@ -58,6 +67,9 @@ class Touched:
     unit_file: dict[str, str] = field(default_factory=dict)
     delta: dict[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     edge_changed: set[str] = field(default_factory=set)
+    added: set[str] = field(default_factory=set)  # names of units this commit added
+    mentions: set[str] = field(default_factory=set)  # words in the lines this commit added
+    code: bool = False
 
 
 @dataclass
@@ -82,6 +94,13 @@ class Report:
     code_file_pairs: int = 0
     code_file_unit_pairs: int = 0
     code_file_rule_pairs: int = 0
+    # Each commit has one shape, the last that applies: no code unit touched,
+    # interiors only, a unit added, an edge changed or removed.
+    shapes: dict[str, int] = field(default_factory=lambda: dict.fromkeys(SHAPES, 0))
+    # Pairs where the later commit uses a unit the earlier one added, and those of
+    # them that no kind rule sees as a collision.
+    uses_pairs: int = 0
+    unseen_uses_pairs: int = 0
     contested: list[tuple[str, str, int]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
@@ -98,6 +117,10 @@ def survey(repo: str, rev: str = "HEAD", count: int = 200, window: int = 8) -> R
         touched = [_touched(c, blobs, cache, generated, report) for c in commits]
     finally:
         blobs.close()
+    for commit, t in zip(commits, touched, strict=True):
+        t.added = {name for name in t.added if _new_to_tree(repo, commit.sha, name)}
+        shape = 3 if t.edge_changed else 2 if t.added else 1 if t.code else 0
+        report.shapes[SHAPES[shape]] += 1
 
     contested: Counter[tuple[str, str]] = Counter()
     for j, later in enumerate(touched):
@@ -119,6 +142,9 @@ def survey(repo: str, rev: str = "HEAD", count: int = 200, window: int = 8) -> R
             if left:
                 report.rule_pairs += 1
                 by_rule = True
+            if earlier.added & later.mentions:
+                report.uses_pairs += 1
+                report.unseen_uses_pairs += not left
             code_files = later.code_files & earlier.code_files
             report.code_file_pairs += bool(code_files)
             report.code_file_unit_pairs += any(later.unit_file[u] in code_files for u in shared)
@@ -152,6 +178,8 @@ def _touched(commit: Commit, blobs: Blobs, cache: dict, generated: set[str], r: 
         old = _read(path, change.old, blobs, cache)
         new = _read(path, change.new, blobs, cache)
         sides = [side for side in (old, new) if side is not None]
+        fresh = ((new and new.lines) or frozenset()) - ((old and old.lines) or frozenset())
+        out.mentions.update(word for line in fresh for word in WORD.findall(line))
 
         def touch(unit: str, kind: str, before=None, after=None, path=path) -> None:
             out.units[unit] = kind
@@ -190,9 +218,35 @@ def _touched(commit: Commit, blobs: Blobs, cache: dict, generated: set[str], r: 
                 touch(unit, LIST, before and before.lines, after and after.lines)
                 continue
             touch(unit, CODE)
-            if before is not None and (after is None or after.edge != before.edge):
+            out.code = True
+            if before is None:
+                out.added.update(WORD.findall(name.rpartition(".")[2].partition("#")[0])[-1:])
+            elif after is None or after.edge != before.edge:
                 out.edge_changed.add(unit)
     return out
+
+
+def file_kind(path: str, versions: list[bytes]) -> str:
+    """The kind of a whole file, judged from the versions of it in hand."""
+    if LOCK_NAME.search(path.rpartition("/")[2]):
+        return DERIVED
+    head = b"\n".join(versions[-1][:2000].split(b"\n")[:NOTICE_LINES])
+    if NOTICE.search(head):
+        return DERIVED
+    for data in versions:
+        found = units(path, data)
+        if found and found.keys() - {TOP}:
+            return CODE
+    return OPAQUE if any(lines(data) is None for data in versions) else LIST
+
+
+def _new_to_tree(repo: str, commit: str, name: str) -> bool:
+    """Whether a name appears nowhere in the tree a commit was made on."""
+    try:
+        git(repo, "grep", "-q", "-w", "-F", "-e", name, f"{commit}^", "--")
+    except GitError as error:
+        return not str(error)  # silence is no match; a message means there is no parent
+    return False
 
 
 def _read(path: str, sha: str | None, blobs: Blobs, cache: dict) -> Read | None:
