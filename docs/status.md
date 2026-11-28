@@ -15,7 +15,7 @@ The whole loop runs and is tested on Linux: work on a branch in a view, save, me
 - A view is made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it. `checkout` (no dependencies) is used only when asked for. `git quilt clean BRANCH` deletes a view and leaves the branch.
 - When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works.
 - `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with holes still reserved beneath it is refused. `run --merge` merges when the command succeeds.
-- `git quilt plan FILE` runs a plan as a fixed procedure: declare the holes on a plan branch, reserve them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. `--log` writes each step as a line of JSON.
+- `git quilt plan FILE` runs a plan as a fixed procedure: declare the holes on a plan branch, reserve them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. A fill that changes a signature merges first, and the fills that mention the changed unit are run again with a note, for up to three rounds. A fill that fails or leaves its hole unfilled stops the plan. `--log` writes each step as a line of JSON.
 - `git quilt status` draws the branches in flight, the surfaces each touches by kind, the overlaps marked as colliding or as able to stand, the holes and their state, and what a person has locked. `--json` gives the same as data.
 - `git quilt lock`, `locks` and `unlock`: a person's lock on a unit, file or directory stops any branch that changes it from merging; `--task` reserves surfaces for a branch, all or none, whether or not they exist yet.
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
@@ -45,7 +45,7 @@ Not verified:
 - Merging the loose text of a code file (an import block) as a set. Only whole list files are.
 - Saving at intervals during a long session. Work is saved when the command ends.
 - A check that a branch filling a hole changed only what was reserved for it.
-- Resuming a plan part-way.
+- Resuming a plan part-way, and adding or dropping holes while a plan runs.
 - A way for a planning loop to wait for a merge or a released lock without polling.
 - Replay and live-run benchmarks.
 - Anything for more than one repository.
@@ -119,7 +119,19 @@ A live run with real agents. Flask at `49943b5a`, one run. A plan declared four 
 | History | each agent's own commit, with its own message, under its merge |
 | Cost | $0.36 in total |
 
-This shows the loop works with a real agent that knows nothing of quilt. It is one run of an easy task, with no worktree arm beside it, so it compares nothing.
+A second live run, of a plan that changes under an agent. Two Sonnet agents: one was told its stub `scale(n)` needed a factor and to make it `scale(n, k)`; the other was told to write `double(n)` by calling `scale` as the file declared it. One run.
+
+| | |
+|---|---|
+| First round | `double` committed `return scale(n)`; `scale` committed the new signature |
+| What quilt did | merged `scale` first, then sent `double` back with a note naming the changed signature |
+| Second round | the agent changed its call to `scale(n, 2)` in 11 s and 4 turns |
+| Main line afterwards | 499 tests pass; main checkout clean |
+| Whole plan | 45.0 s, $0.26 |
+
+An earlier attempt at this run found a fault, now fixed and tested: a fill whose command failed was treated as having nothing to merge, and the plan reached the main line with a stand-in still in it.
+
+These show the loop works with a real agent that knows nothing of quilt. They are single runs of easy tasks, with no worktree arm beside them, so they compare nothing.
 
 Four agents, both ways. Flask at `49943b5a`, same machine, scripted agents, one run each. [benchmarks.md](benchmarks.md) has the method, charts and every step.
 

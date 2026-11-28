@@ -204,3 +204,76 @@ run = "{fill.format("d")} && echo '- add d' >> CHANGES.md"
     assert {"- add c", "- add d"} <= set(git("show", "main:CHANGES.md").splitlines())
     assert status.status(path).tasks == [] and locks.held(path) == {}
     assert "Every step succeeded." in plan.render(log)
+
+
+def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back(repo, tmp_path_factory):
+    from quilt import plan
+
+    path, git = repo
+    work = tmp_path_factory.mktemp("plan")
+    stubs = (
+        "\\n\\ndef scale(n):\\n    raise NotImplementedError\\n"
+        "\\n\\ndef double(n):\\n    raise NotImplementedError\\n"
+    )
+    # scale's fill finds it needs a factor, and changes the signature it was given.
+    scale = (
+        "sed -i 's/def scale(n):/def scale(n, k):/; /def scale/{n;s/raise .*/return n * k/}' m.py"
+    )
+    # double's fill calls scale the way the plan first said, until it is told otherwise.
+    (work / "double.sh").write_text(
+        "call='scale(n)'; [ -n \"$QUILT_NOTE\" ] && call='scale(n, 2)'\n"
+        'sed -i "/def double/{n;s/raise .*/return $call/;s/return scale(n)/return $call/}" m.py\n'
+        "git commit -qam 'Fill double' 2>/dev/null; true\n"
+    )
+    (work / "plan.toml").write_text(
+        f"""
+name = "maths"
+declare = "printf '{stubs}' >> m.py"
+
+[[fill]]
+branch = "fill-double"
+holes = ["m.py::double"]
+run = "sh {work}/double.sh"
+
+[[fill]]
+branch = "fill-scale"
+holes = ["m.py::scale"]
+run = "{scale}"
+"""
+    )
+    log = plan.run(path, str(work / "plan.toml"))
+    assert [(s["phase"], s["who"]) for s in log.steps if s["phase"] in ("merge", "replan")] == [
+        ("merge", "fill-scale"),  # the change to the plan goes first
+        ("replan", "fill-double"),  # and the fill that used the old signature is sent back
+        ("merge", "fill-double"),
+        ("merge", "maths"),
+    ]
+    assert all(s["ok"] for s in log.steps)
+    merged = git("show", "main:m.py")
+    assert "def scale(n, k):" in merged and "return scale(n, 2)" in merged
+    assert status.status(path).tasks == [] and locks.held(path) == {}
+
+
+def test_a_hole_left_unfilled_stops_the_plan_before_the_main_line(repo, tmp_path_factory):
+    from quilt import plan
+
+    path, git = repo
+    work = tmp_path_factory.mktemp("plan")
+    stub = "\\n\\ndef scale(n):\\n    raise NotImplementedError\\n"
+    text = 'name = "maths"\ndeclare = "printf \'{}\' >> m.py"\n\n[[fill]]\nbranch = "fill-scale"\n'
+    text += 'holes = ["m.py::scale"]\nrun = "{}"\n'
+    (work / "fails.toml").write_text(text.format(stub, "exit 3"))
+    log = plan.run(path, str(work / "fails.toml"))
+    assert [(s["phase"], s["ok"]) for s in log.steps] == [
+        ("declare", True),
+        ("reserve", True),
+        ("fill", False),
+    ]
+    assert "def scale" not in git("show", "main:m.py")
+    # A fill that runs and changes nothing is caught at its merge.
+    with pytest.raises(
+        GitError, match="'fill-scale' was to fill m.py::scale and has not changed it"
+    ):
+        merge.merge(path, "fill-scale")
+    with pytest.raises(GitError, match="'maths' still has holes that are not filled"):
+        merge.merge(path, "maths")

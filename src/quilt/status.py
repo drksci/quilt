@@ -152,6 +152,15 @@ def status(repo: str, only: str | None = None) -> Status:
     return out
 
 
+def words_added(repo: str, old: str, new: str) -> set[str]:
+    """The words in the lines added between two commits: what the change mentions."""
+    blobs = Blobs(repo)
+    try:
+        return _touched(Commit(new, changes(repo, old, new)), blobs, {}, set(), Report()).mentions
+    finally:
+        blobs.close()
+
+
 def edges_between(repo: str, old: str, new: str) -> list[str]:
     """The units whose signature changed or went away between two commits."""
     if old == new:

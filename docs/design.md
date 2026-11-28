@@ -87,10 +87,10 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 
 `git quilt merge BRANCH`, or `--merge` on `run` to do it when the command succeeds. A branch merges into the branch it was started from, and otherwise into the main line.
 
-1. Refuses if the branch changes something locked, or still has holes reserved beneath it that are not filled.
+1. Refuses if the branch changes something locked, has not changed a hole reserved for it, or still has holes reserved beneath it that are not filled.
 2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
 3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
-4. Decides whether a check is needed. It is when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+4. Decides whether a check is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with holes still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
 6. If the target is the main line, brings the main checkout's files up to it. Removes the task's view, locks and branch.
 
@@ -133,14 +133,24 @@ Deciding how to cut a change into holes belongs to a person, an agent or the met
 1. Run the declare command on the plan's branch.
 2. Reserve every hole, all or none.
 3. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
-4. Merge the fills into the plan's branch, in the order the file lists them.
+4. Merge the fills into the plan's branch, in the order the file lists them, sending back any fill the plan changed under (below).
 5. Merge the plan's branch into the main line, if every fill merged.
 
 Nothing in it is chosen at run time. Each step is logged as a line of JSON: when it started, how long it took, whether it succeeded and the last thing it said. A refusal stops the plan before the final merge and says what to do. The commands are where an agent goes, and quilt does not know which one it is.
 
 The same procedure without a plan branch runs unrelated branches side by side and merges them into the main line.
 
-Not built: resuming a plan part-way, re-planning when a fill needs a different signature, and a check that a fill changed only what was reserved for it.
+**When the plan turns out wrong.** An agent that finds its hole has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
+
+- The fill that changed a signature merges first.
+- Every other fill whose added lines mention the changed unit is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
+- This repeats for up to three rounds, since a fill that is sent back may change a signature in turn. After that the plan stops and says so.
+
+A fill whose command fails, or that leaves what was reserved for it unchanged, stops the plan before anything reaches the main line. A hole that was reserved and not filled is never merged past.
+
+"Mentions" is textual: the unit's name appears in the lines the fill added. A fill that depends on the changed unit without naming it is not sent back.
+
+Not built: resuming a plan part-way, adding or dropping holes while a plan runs, and a check that a fill changed only what was reserved for it.
 
 ### Holes and plugs
 

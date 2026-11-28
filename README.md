@@ -11,7 +11,7 @@ git quilt merge fix-login                # onto the main line
 
 Inside, an agent edits files and uses `git` as it always does. Its work is saved to its branch when it stops.
 
-> Pre-alpha. It runs and is tested on Linux. macOS and other filesystems use a slower path that is written but not yet run on a Mac. It has been run once with real agents: four Claude Code agents filled four holes in flask in parallel and merged cleanly in 20 s. Other harnesses are untried. [Status](docs/status.md)
+> Pre-alpha. It runs and is tested on Linux. macOS and other filesystems use a slower path that is written but not yet run on a Mac. It has been run once with real agents: four Claude Code agents filled four holes in flask in parallel and merged cleanly in 20 s, and in a second run a fill was sent back after another changed a signature it used. Other harnesses are untried. [Status](docs/status.md)
 
 ## Against a worktree per agent
 
@@ -71,7 +71,7 @@ run = "claude -p 'Fill in query in src/search.py'"
 git quilt plan search.toml
 ```
 
-Fills merge into the plan's branch, and the plan merges into the main line when no hole is left open. The main line never carries a stand-in.
+Fills merge into the plan's branch, and the plan merges into the main line when no hole is left open. The main line never carries a stand-in. If a fill finds its signature wrong and changes it, that lands first and the fills that use it are sent back with a note.
 
 ## Install
 

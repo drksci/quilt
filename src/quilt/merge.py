@@ -55,6 +55,19 @@ def merge(
         raise GitError(
             f"There is no branch '{task}'. See what is in flight with `git quilt status`."
         )
+    # A hole reserved for this branch that the branch has not changed is still a stand-in.
+    changed = next((t.surfaces for t in statuses.status(repo, only=task).tasks), {})
+    unfilled = sorted(
+        lock.surface
+        for lock, _ in locks.held(repo).values()
+        if lock.by == locks.TASK and lock.holder == task and lock.surface not in changed
+    )
+    if unfilled:
+        raise GitError(
+            f"'{task}' was to fill {', '.join(unfilled)} and has not changed "
+            f"{'it' if len(unfilled) == 1 else 'them'}. Fill what was reserved, or release it "
+            f"with `git quilt unlock --task {task}` if it is no longer wanted."
+        )
     if attempt(repo, "merge-base", "--is-ancestor", tip, head)[0] == 0:
         _finish(repo, task)
         return f"Task '{task}' was already in {_short(branch)}. Nothing to do."
@@ -104,6 +117,10 @@ def merge(
     )
     if not checked:
         note = "not checked, as asked"
+    elif into and not always:
+        # A plan with holes still open cannot pass a check. The rule is applied to the
+        # plan as a whole when it merges into the main line.
+        note = f"not checked: '{into}' is not the main line"
     elif not (edges or moved or always):
         note = "not checked: no signature changed"
     else:
