@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "git-quilt"
 version = "0.1.0"
-description = "Many agents, one working tree: symbol-level claims and atomic lands on plain Git."
+description = "Several agents on one repository without a worktree each: a private view per branch, on plain Git."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -30,6 +30,11 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# The benchmark and demo scripts hold shell commands and SVG markup as long literal lines.
+"scripts/bench_*.py" = ["E501"]
+"scripts/demo_*.py" = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

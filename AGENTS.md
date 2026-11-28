@@ -1,6 +1,6 @@
 # quilt
 
-Git subcommands that let several agents share one working tree. Python, `src/quilt/`. Pre-alpha: only `survey` is built.
+Git subcommands that let several agents work on one repository at once, each on its own branch in a private view. Python, `src/quilt/`. Alpha: the loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux.
 
 - Read [docs/design.md](docs/design.md) for the model and [docs/status.md](docs/status.md) for what exists and the step marked **next**.
 - Run `scripts/check` before every commit.

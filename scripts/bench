@@ -1,0 +1,26 @@
+#!/bin/sh
+# Run the benchmark and emit its results as JSON. Needs git and uv, and Linux for the overlay figures.
+#   scripts/bench                 clone flask at the pinned commit; scripted agents
+#   scripts/bench PATH            use a flask checkout that already has `uv sync` run in it
+#   scripts/bench PATH sonnet     real agents, through the `claude` command. This spends tokens,
+#                                 about 3 US dollars for all four scenarios both ways.
+# The results go to docs/pages/, where the page draws them. Nothing else needs regenerating
+# except the README's three pictures, which this also draws.
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+cd "$here" && uv sync -q
+repo=$1
+if [ -z "$repo" ]; then
+  work=$(mktemp -d)
+  repo=$work/flask
+  git clone -q https://github.com/pallets/flask "$repo"
+  git -C "$repo" checkout -q 49943b5a
+  (cd "$repo" && uv sync -q)
+fi
+git -C "$repo" config user.name bench
+git -C "$repo" config user.email bench@localhost
+out=docs/pages/results.json
+[ -n "$2" ] && out=docs/pages/results-live.json
+.venv/bin/python scripts/bench_scenarios.py "$repo" "$out" $2
+.venv/bin/python scripts/bench_report.py docs/pages docs/img
+echo "wrote $out"

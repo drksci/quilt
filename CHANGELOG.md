@@ -2,4 +2,16 @@
 
 ## Unreleased
 
-- Added `git quilt survey`, which measures file-level against unit-level collisions in a repository's history.
+- Added `git quilt survey`, which measures collisions in a repository's history by file, by unit and under a rule per kind of shared surface (code, list, derived, opaque), the shape of each commit, and how often a later commit uses a unit an earlier one added.
+- Fixed the coverage figure in `survey`: a file with a grammar but no named unit (Markdown, TOML) no longer counts as split into units. On flask the figure moves from 93.6% to 49.5%.
+- `survey` finds units with a tree-sitter query, not a walk from Python.
+- Added `git quilt switch BRANCH` and `git quilt run BRANCH -- COMMAND`: a shell or a command on an ordinary branch, in a private view of the repository made as an overlay mount, a copy-on-write clone or a plain copy, with recorded paths rewritten in the last two. `--from` starts a branch from another. What the command writes is committed to the branch when it ends. `git quilt clean` deletes a view.
+- Added `git quilt merge`, and `run --merge`. A branch merges into the branch it was started from. Where no signature changed on either side it merges without a check; otherwise the repository's check is run on the result first. A conflicting list file is merged as the union of both sides.
+- Added `git quilt plan`, which runs a plan file as a fixed procedure: declare holes, reserve them, fill them in parallel, merge the fills, merge the plan. A fill that changes a signature changes the plan: it merges first and the fills that use it are run again with a note. A hole left unfilled stops the plan.
+- Added `git quilt status`, which draws the branches in flight, marks where two overlap and whether they collide, and lists holes and what a person has locked.
+- Added locks as refs with `git quilt lock`, `locks` and `unlock`: a person's lock stops a branch that changes it from merging, and `--for` reserves units for the branch that will fill them.
+- Added `git quilt init`, a first look at a repository that writes nothing, and `git quilt brief`, a briefing for an agent built from what the repository already has.
+- Added `git quilt mcp`, which serves quilt as tools for an agent over the Model Context Protocol.
+- Added `docs/agents.md`, a page an agent can be pointed at to start using quilt.
+- Added `scripts/bench`, which runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents, and writes the results as JSON. `docs/pages/` draws the summary and replays of every step from that JSON. `scripts/demo` records the README's terminal recording from a real run. Added `scripts/bench-setup` and `scripts/measure-view`.
+- Rewrote the design around snapshot isolation, holes and plugs, with the platform facts and related work checked against their sources.

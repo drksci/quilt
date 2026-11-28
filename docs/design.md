@@ -1,95 +1,316 @@
 # Design
 
-This page describes the model. Only `survey` exists in code; everything else here is a design, and [status.md](status.md) says which is which.
+This page describes the model. The loop it describes runs today as a prototype: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
 
 ## Problem
 
-Agents working in parallel collide on shared files. The usual answer is a worktree per agent, which has four costs.
+Several agents working on one repository collide. The usual answer is a worktree per agent, which has four costs.
 
-1. Each worktree duplicates dependencies and build caches.
+1. Each worktree duplicates dependencies and build caches, or pays to install and build them again.
 2. Checkouts drift from each other and from the main branch.
 3. Work sitting in a worktree nobody returns to is lost.
 4. Conflicts surface late, at merge, when the context that produced them is gone.
 
-## Model
+quilt aims to remove those costs on any existing repository, in any language, and to go unnoticed while doing it.
 
-HEAD is the truth and the working tree is a shared scratchpad. Every agent edits the same checkout in place. The tree may be half-edited at any moment, and that is allowed, because nothing is judged from the tree.
+## The idea
 
-### Unit
+Treat the repository as a database under snapshot isolation.
 
-A unit is the smallest thing that can be claimed. It is found by one rule: a syntax node with a name and a body. Tree-sitter grammars share those field names across most languages, so the rule needs no per-language code. A unit has an edge (the text before the body: name, parameters, return type) and an interior (the body, with nested units cut out). Text in no unit, such as imports, belongs to the file's own unit. A file with no grammar is a single unit.
+| Database | quilt |
+|---|---|
+| Committed state | the main line: the branch the main checkout is on |
+| Transaction | a task, which is an ordinary branch |
+| Snapshot the transaction reads and writes | a view: the whole repository at its own path, private to the task |
+| Write | an ordinary file edit inside the view |
+| Commit | `git quilt merge`: merge onto the current main line, check, move the branch atomically |
+| First committer wins | the first branch to merge wins; a later one that truly conflicts brings itself up to date |
+| Row | a unit: a function, method or class |
+| Schema | the edges: the signatures that units show each other |
+| Constraint | a lock held by a person |
 
-Units are addressed as `path::Outer.inner`.
+The work itself is organised as holes and plugs. A unit has an edge (its name and signature) and an interior (its body). The edge is a contract that other code is written against, and the interior is a hole that someone fills. A hole can be held open by a stand-in body, in the way a polyfill stands in for a missing feature, so that everything written against the edge already runs. Filling a hole changes one interior and nothing that anyone else relies on.
 
-### Claim
+This is not test-driven development and asks for no tests. Safety between agents comes from the shape of a change, which quilt reads from the syntax, and not from a test suite run at every step.
 
-A claim is a lease on a unit, stored as a ref under `refs/quilt/claims/`. Creating a ref is atomic in Git, so the ref is the lock and no server is involved. A second claim on the same unit is refused with the holder's name. Claims expire, so a crashed agent does not hold a unit forever.
+Four properties follow, and they are the design.
 
-Changing an edge widens the claim to the units that call it. Only agents in that neighbourhood wait.
+- **A plug needs no gate.** A branch that only fills bodies, adds units or adds list entries cannot undo what another branch relies on, so it merges at once. In two real histories that is about four commits in five. The repository's check is spent only where a signature changes.
 
-### Branch first
+- **An agent learns nothing.** Inside its view it edits files with its usual tools, runs the tests, and uses `git` and `gh` as always. There is no special way to write a file.
+- **Nothing is refused and nothing is lost.** Every write succeeds. What a command wrote is committed to the branch when it ends. Conflicts are found when a branch merges, and reported early as warnings.
+- **Nothing is left behind.** quilt adds no file, hook or setting to the repository or to a harness. Its state is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
 
-Every task has a branch from its first edit, under `refs/quilt/tasks/`. quilt writes it with plumbing (a private index, `commit-tree`, `update-ref`): the task's commit is the current head with that task's claimed units spliced in. The branch is never checked out, so the working tree never switches.
+A person or an agent needs three commands: `run` (or `switch`), `status` and `merge`. A planned change needs one: `plan`.
 
-This is what removes the lost-work failure. In-progress work is a commit on a named ref from the start. It can be listed, diffed, pushed, opened as a pull request, or picked up by another agent.
+## How it works
 
-### Land
+### A task is a branch
 
-A land takes the task branch and:
+`git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch if it is new: from the main line, or with `--from OTHER` from another branch, which Git then records as its upstream. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while tasks work.
 
-1. re-splices its units onto the current head, which is clean by construction because nobody else could hold those units;
-2. materialises that tree in a throwaway copy-on-write snapshot (APFS clone, reflink), so dependencies and build output come along at no cost;
-3. runs the repository's own check command there;
-4. moves the main branch with a compare-and-swap and releases the claims.
+Because the task is an ordinary branch, checked out in its view, everything that understands branches works without quilt's help: `git log main..BRANCH`, `git diff`, `git push`, `gh pr create`. Git itself refuses to check the branch out a second time in the main checkout.
 
-Other agents' unfinished edits cannot affect the verdict, because they are not in HEAD. A lost swap repeats from step 1.
+Unfinished work is therefore always a commit on a named branch. This removes the lost-work failure.
 
-### Agents
+### A view is the repository, privately
 
-A harness hook claims the enclosing unit when an agent edits, and lands when the task ends. The agent types nothing new. For a person it is small commits on one branch.
+Tests and builds are native processes that need real files. A view is the branch's tree on disk together with the main checkout's untracked files, which is where the dependencies and build output are. It is a linked Git worktree whose files are borrowed, not checked out. There are four tiers, finest first.
 
-## Kinds of shared surface
+| Tier | Where | How the files arrive | Cost to make |
+|---|---|---|---|
+| overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 20 ms measured, independent of size |
+| clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file | one clone per file; not measured |
+| copy | any filesystem | plain copy | 3.0 s and 223 MB for flask, measured |
+| checkout | anywhere, only when asked for | `git worktree add` | a checkout, then installing or building the dependencies |
 
-The first survey (see the README) showed that most contention in real history is not on code units. Three kinds are visible so far.
+quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
 
-| Kind | Examples | Rule |
+The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several tasks each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
+
+A clone or a copy sits at a path of its own, and dependencies often record the absolute path they were installed at. So the main checkout's path, wherever a text file among the copied dependencies records it, is rewritten to the view's path. With that, a copied view of flask imports its own code through an editable install and passes the 494 tests. Paths inside binary files are not rewritten.
+
+No other mechanism was found that needs nothing from the platform. A sandbox for WebAssembly cannot run native build and test tools. A filesystem of quilt's own would need FUSE or an NFS mount, which is more to install and more that differs between systems, and on macOS it still could not put two views at one path.
+
+The branch is the truth and a view is a cache of it. Views live under `.git/quilt/views/`, and `git quilt clean BRANCH` deletes one without losing anything committed.
+
+### Saving
+
+Around every command in a view, quilt does two things.
+
+- On the way in, the tracked files are made to match the branch. The branch may have moved while nobody was in the view, and in an overlay the files beneath may have changed when something was merged. A view that was cut off mid-command, or left in the middle of a `git merge`, is recognised and left exactly as it is.
+- On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself are simply there, with their own messages.
+
+Ignored files (dependencies, build output) stay in the view and are never committed. A formatter's changes and a regenerated lockfile are tracked files, so they are saved like any edit.
+
+### Merging
+
+`git quilt merge BRANCH`, or `--merge` on `run` to do it when the command succeeds. A branch merges into the branch it was started from, and otherwise into the main line.
+
+1. Refuses if the branch changes something locked, has not changed a hole reserved for it, or still has holes reserved beneath it that are not filled.
+2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
+3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
+4. Decides whether a check is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with holes still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
+6. If the target is the main line, brings the main checkout's files up to it. Removes the task's view, locks and branch.
+
+Other tasks' unfinished work cannot affect the verdict, because it is not on the main line.
+
+A team that merges through pull requests does not need this command. Its agents push and open pull requests from inside their views, and the host's merge queue plays the same part.
+
+### Kinds of shared surface
+
+A unit is found by one rule: a syntax node with a name and a body. Tree-sitter grammars share those field names across most languages, so the rule needs no per-language code. A unit has an edge (the text before the body) and an interior. Text in no unit, such as imports, is the file's loose text. A file with no grammar is a single surface. Units are addressed as `path::Outer.inner`.
+
+Most contention in real history is not on code units, so each kind of surface has its own rule.
+
+| Kind | Examples | Rule | Where the rule is applied today |
+|---|---|---|---|
+| Code unit | function, method, class | two changes collide | survey, status |
+| List | changelog, manifest, workflow file, import block | entries commute; merge as a set of lines | survey, status; merge, for whole files |
+| Derived file | lockfile, generated code | never merged; regenerated | survey, status. Merge does not regenerate yet |
+| Opaque | binary, very large file | two changes collide | survey, status |
+
+In the survey, file-level collisions fall by 77% (flask) and 90% (ripgrep) under these rules, against 8% for unit locks alone. Those are upper bounds: the list rule ignores the position of a line and the derived rule assumes regeneration works.
+
+`git quilt status` applies the same rules to the branches in flight, so an overlap is marked as colliding (`!`) or as able to stand (`~`) before anyone merges.
+
+### Locks
+
+A lock is a ref under `refs/quilt/locks/` pointing at a small blob that names a surface and its holder. `git update-ref` with an all-zero old value creates a ref only if it does not exist, so the ref is the lock and no server is involved. The word and the commands follow `git lfs lock`.
+
+Locks do not stand in the way of an edit. They are checked when a command in a view ends, as a warning, and when a branch merges, as a refusal.
+
+- **A person's lock is a constraint.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
+- **A task's lock is a reservation.** `git quilt lock --for BRANCH SURFACE…` reserves several surfaces at once, all or none, and they need not exist yet. It is how a hole is given to the branch that will fill it. It lapses after eight idle hours.
+
+Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
+
+### A plan is a procedure
+
+Deciding how to cut a change into holes belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the holes, and for each fill its branch, its holes and the command that fills them.
+
+1. Run the declare command on the plan's branch.
+2. Reserve every hole, all or none.
+3. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
+4. Merge the fills into the plan's branch, in the order the file lists them, sending back any fill the plan changed under (below).
+5. Merge the plan's branch into the main line, if every fill merged.
+
+Nothing in it is chosen at run time. Each step is logged as a line of JSON: when it started, how long it took, whether it succeeded and the last thing it said. A refusal stops the plan before the final merge and says what to do. The commands are where an agent goes, and quilt does not know which one it is.
+
+The same procedure without a plan branch runs unrelated branches side by side and merges them into the main line.
+
+**When the plan turns out wrong.** An agent that finds its hole has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
+
+- The fill that changed a signature merges first.
+- Every other fill whose added lines mention the changed unit is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
+- This repeats for up to three rounds, since a fill that is sent back may change a signature in turn. After that the plan stops and says so.
+
+A fill whose command fails, or that leaves what was reserved for it unchanged, stops the plan before anything reaches the main line. A hole that was reserved and not filled is never merged past.
+
+"Mentions" is textual: the unit's name appears in the lines the fill added. A fill that depends on the changed unit without naming it is not sent back.
+
+Not built: resuming a plan part-way, adding or dropping holes while a plan runs, and a check that a fill changed only what was reserved for it.
+
+### Holes and plugs
+
+A hole is a unit that the main line already has, with a stand-in body, reserved for the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the reservation.
+
+1. **Declare.** A plan branch adds the units with their signatures and stand-in bodies. It is not merged yet.
+2. **Reserve.** `git quilt lock --for BRANCH PATH::UNIT…` reserves each hole for a branch, all or none.
+3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes an interior only, so it merges into the plan branch unchecked and cannot collide with another fill.
+4. **Close.** Merging a fill releases its reservation. When none is left, the plan branch merges into the main line, as one change.
+
+So there are two levels of merge. Fills land on the plan in any order, and the plan lands on the main line once. The main line never carries a stand-in, and a plan with a hole still open is refused.
+
+`git quilt status` lists each hole as not declared yet, open, or being filled.
+
+The survey says how much of real work has this shape.
+
+| In 500 commits | flask | ripgrep |
 |---|---|---|
-| Code unit | function, method, class | claim |
-| Append-only list | changelog, registry of types, import block | entries commute; merge as a set, no claim |
-| Derived file | lockfile, generated code | never merged; regenerated at land |
+| Touch no code unit | 52.4% | 55.8% |
+| Fill interiors only | 23.8% | 21.8% |
+| Add a unit new to the tree | 3.6% | 8.4% |
+| Change or remove an edge | 20.2% | 14.0% |
+| Pairs where the later commit uses a unit the earlier one added | 4 of 3,472 | 2 of 3,472 |
 
-The second and third rows are conjectures drawn from which files were contested. They have not been measured.
+Between 80% and 86% of commits change no signature. The last row is small because these are maintenance histories, where work is rarely planned as declare-then-fill. It says the paradigm has to be chosen by whoever plans the work, and does not arise by itself.
+
+What a plug's merge does not promise: that the body is right. A wrong body is wrong about itself, and is found the way it would be in any workflow. It does not invalidate another branch's work, which is the only thing quilt's gate is for. Where a repository's check command is a proof checker, a signature can carry a proof obligation and the gate is proof; quilt does nothing special to get it.
+
+Not built: a check that a branch filling a hole changed only what was reserved for it, and anything that re-plans when a fill turns out to need a different signature. Today that case is a signature change, which takes the checked path.
+
+### Fitting in
+
+quilt sits below the agent, at the level of files and processes. It has no opinion on prompts, plans, specifications or roles, and carries no knowledge of any particular method or tool.
+
+- `git quilt brief` prints a briefing for an agent. It lists what the repository already has (rule files, tool directories, pipelines, check commands) and tells the agent to keep following it. Inside a view it says so and tells the agent to work as usual; outside, it says how to start work on a branch. The agent does the fitting in.
+- The check command comes from the repository: an executable `check` or `test` script, a Makefile target, or a command quoted in a rule file. Where none is found, `merge` says the result was not checked.
+- `git quilt init` reports what was found and writes nothing.
+- `git quilt mcp` serves the same functions as tools over the Model Context Protocol, for an agent with no shell. It is an adapter and holds no state. Other agent protocols would be further adapters of the same size; none has been looked at.
+- quilt needs no install: `uvx --from git+https://github.com/drksci/quilt git-quilt …` runs any command from a cache.
+
+### What an agent cannot do from where it is
+
+A process cannot be moved into a view after it has started. The overlay exists only for processes started inside it.
+
+- An agent started with `git quilt run BRANCH -- AGENT` is inside, and needs nothing else.
+- An agent that is already running, or a subagent that shares its parent's process, is outside. It changes a branch through commands (`git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE`) or through the tool server, and must not edit the checkout with its own file tools. A view with a real path (`--tier clone` or `--tier copy`) is the other way: its directory can be edited directly.
+
+This is the main limit of the approach. Whether harnesses can be made to start each subagent as its own process inside a view has not been looked at.
+
+A WebAssembly sandbox was considered for isolation and rejected: build and test tools are native processes and cannot run in one. It may suit packaging the unit splitter.
+
+### More than one repository
+
+Not designed. The model is per repository. A task that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
 
 ## Two rules for building it
 
 Derive, do not hand-write. Language detection, grammars and the definition of a unit all come from tree-sitter. Check commands come from the repository. A new language costs nothing.
 
-Start coarse and refine on evidence. Every capability has a fallback that is correct and merely less parallel: a whole file as one unit, a temporary worktree where copy-on-write is missing, a full check where affected tests are unknown. The finer tier is built when a measurement shows the coarse one is the bottleneck. There is no parse cache on disk yet for that reason.
+Start coarse and refine on evidence. Every capability has a fallback that is correct and merely less parallel: a whole file as one surface, a plain copy where copy-on-write is missing, Git's own merge where a finer one is unbuilt, a full check where affected tests are unknown. The finer tier is built when a measurement shows the coarse one is the bottleneck.
+
+Two things in earlier drafts were dropped on that rule. A splice that lifts single units between trees is not built, because Git's three-way merge already combines changes to different functions in one file, and nothing yet shows where it falls short. Locks before every edit are not built, for the reasons under Locks.
+
+## Speed
+
+The measurements are in [status.md](status.md).
+
+- A view costs about 20 ms to make. A command in it takes about as long as in the main checkout, plus the save on the way out.
+- Merging a branch into flask takes 0.2 to 0.4 s when no signature changed, against 0.01 s for a plain `git merge`. When a check is needed it adds the check: 1.3 to 1.9 s for the 494 tests.
+- Surveying 500 commits takes 7.6 s for the collision counts, of which 5.6 s is tree-sitter parsing and querying in native code. Rewriting quilt in a compiled language would save at most the remaining 2 s there.
+- Starting the command takes 65 ms, against 15 ms for an empty Python process. That is paid once per command run through quilt, and not per file edit, since edits inside a view do not pass through quilt at all.
 
 ## Measuring it
 
 Three layers, cheapest first.
 
-1. **Survey** (built). Reads history; reports file against unit collisions and the edge-change rate.
-2. **Replay** (not built). Takes real commits, breaks them into unit edits and pushes them through `claim` and `land` concurrently in shuffled orders. It passes when the final tree matches history and the check is green after every land. This tests the mechanism and is not a benchmark.
-3. **Live runs** (not built). A scenario is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never landed, and time the branch spent red. Results are reported with the run count and the raw traces kept.
+1. **Survey** (built). Reads history and reports collisions by file, by unit and by kind of surface, and the edge-change rate.
+2. **Replay** (not built). Takes real commits, breaks them into unit edits and pushes them through views and `merge` concurrently in shuffled orders. It passes when the final tree matches history and the check is green after every merge. It would also show where Git's merge refuses changes that touch different units, which is the evidence a finer merge would need. This tests the mechanism and is not a benchmark.
+3. **Live runs** (not built). A scenario is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never merged, and time the branch spent red. Results are reported with the run count and the raw traces kept.
 
 Scenarios come in three shapes: disjoint work, a shared surface, and a forced edge change.
 
 ## Known risks
 
-- The splice has to lift a unit out of a dirty file and place it on a different head. Everything rests on this and it is untested.
-- One full check per land serialises the agents. Batching lands, or selecting affected tests, will probably be needed.
-- An agent reading the shared tree sees edits that may never land.
-- Build caches that record absolute paths may not survive a snapshot.
+- The kernel documentation says that changing the lower layer of a mounted overlay is not allowed and that the result is undefined. The lower layer is the main checkout, and a merge into the main line updates its files. An idle view is put right the next time it is entered. A view with a command running at that moment is exposed, and the effect has not been tested.
+- A long agent session holds its mount for the whole session, which widens that window, and saves only when it ends. A crash before then leaves the work in the view's files, where the next command finds and saves it. Saving at intervals during a session is not built.
+- Outside Linux a view has a path of its own. Rewriting recorded paths fixed the one case tried (an editable Python install). Paths inside binary files, and caches keyed on a hash of the path, are not fixed, and such a cache is rebuilt in the view.
+- An APFS clone is made per file. A dependency tree of 100,000 files needs 100,000 clones, and the time has not been measured.
+- Inside the overlay's namespace the command runs as user 0. Some tools refuse to run as root.
+- Unprivileged user namespaces can be switched off by a distribution or a container runtime. Where they are, the overlay tier is unavailable and the coarser tiers apply. How common that is has not been checked.
+- A check that passes with the main checkout's dependencies may be wrong when the branch changes the dependencies themselves. The view shares what is installed, and a branch that edits a manifest has to install inside its view.
+- A merge that changes a signature runs one full check, and such merges are serialised by it. Batching them, or selecting affected tests, may be needed.
+- Reading a change's shape from syntax misses what syntax does not show: a body that changes behaviour others rely on, or a signature in a language whose grammar yields no units. Such a change merges unchecked.
+- Every unmerged local branch counts as in flight, so a repository with many stale branches gets a noisy and slow `status`.
 - Unit identity is by name, so a rename reads as a removal and an addition.
+- Windows has not been considered beyond the checkout tier.
+
+## Platform facts
+
+Checked against the sources on 2026-11-28.
+
+- **Unprivileged overlayfs.** Linux 5.11 allows overlayfs to be mounted by a process holding `CAP_SYS_ADMIN` in the user namespace that owns its mount namespace ([Linux 5.11](https://kernelnewbies.org/Linux_5.11), [user_namespaces(7)](https://man7.org/linux/man-pages/man7/user_namespaces.7.html)). The `userxattr` option stores overlay metadata in `user.overlay.` attributes, for unprivileged mounts. Lower layers may be shared between mounts; an upper or work directory may not ([overlayfs](https://docs.kernel.org/filesystems/overlayfs.html)). Observed here on Linux 6.18, as root and as an unprivileged user.
+- **Changes beneath an overlay.** "Changes to the underlying filesystems while part of a mounted overlay filesystem are not allowed." The behaviour is undefined, though it will not crash or deadlock (same page).
+- **fuse-overlayfs** is an overlay implementation in FUSE for rootless containers, maintained under the `containers` organisation, for kernel 4.18 or later ([repository](https://github.com/containers/fuse-overlayfs)). It is a possible tier for older kernels and is not built.
+- **Reflinks on Linux.** `FICLONE` needs both files on one filesystem and fails where the filesystem lacks support ([ioctl_ficlone(2)](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html)). Btrfs supports it ([Btrfs](https://btrfs.readthedocs.io/en/latest/Reflink.html)) and XFS enables it by default ([mkfs.xfs(8)](https://man7.org/linux/man-pages/man8/mkfs.xfs.8.html)). No primary source was read for ext4. Observed here: `cp --reflink=always` on ext4 fails with "Operation not supported".
+- **APFS clones.** `clonefile(2)` appeared in OS X 10.12 and needs source and destination on one filesystem. Its manual says "Cloning directories with these functions is strongly discouraged. Use copyfile(3) to clone directories instead" ([clonefile(2)](https://keith.github.io/xcode-man-pages/clonefile.2.html)). `copyfile(3)` with `COPYFILE_CLONE` and `COPYFILE_RECURSIVE` clones each entry, and not atomically ([copyfile(3)](https://keith.github.io/xcode-man-pages/copyfile.3.html)). `cp -c` uses `clonefile(2)` and falls back to copying ([cp(1)](https://keith.github.io/xcode-man-pages/cp.1.html)). There is no supported clone of a whole tree in one call. Nothing here has been run on macOS.
+- **Git.** `git update-ref` stores a new value only after verifying that the ref holds the old one, and an all-zero old value requires that the ref does not exist ([git-update-ref](https://git-scm.com/docs/git-update-ref)). Linked worktrees share refs and objects and keep their own HEAD and index ([git-worktree](https://git-scm.com/docs/git-worktree)). `GIT_INDEX_FILE` names an alternate index ([git](https://git-scm.com/docs/git)).
 
 ## Related work
 
-Listed from memory and not yet checked against the sources.
+Each entry was read at the linked page on 2026-11-28. Absence of a feature means it was not found on the pages read.
 
-- Merge queues and bors: test against the current head, land serially.
-- Mergiraf: a syntax-aware merge driver for Git built on tree-sitter.
-- Jujutsu: the working copy is a commit; rebases are automatic.
-- Darcs and Pijul: patches that commute.
-- Typed holes and Lean's `sorry`: a program that checks while parts are unfilled.
+### A directory per agent
+
+- [`git worktree`](https://git-scm.com/docs/git-worktree): several working trees on one object store. The mechanism under most of what follows.
+- [Claude Code worktrees](https://code.claude.com/docs/en/worktrees): `claude --worktree` makes a worktree and a branch. "A worktree is a fresh checkout, so initialize your development environment there"; a `.worktreeinclude` file copies ignored files.
+- [Cursor worktrees](https://cursor.com/docs/configuration/worktrees): setup commands per worktree; the page advises against symlinking dependencies in. Keeps the newest 25.
+- [Codex app worktrees](https://learn.chatgpt.com/docs/environments/git-worktrees): keeps the 15 most recent and saves a snapshot of the work before deleting one.
+- [treehouse](https://github.com/kunchenguid/treehouse): a pool of reusable worktrees per repository, so a returned slot keeps its dependencies and build cache. An opt-in APFS mode clones large tracked files and does not share dependency directories. A [fork](https://github.com/remo5000/treehouse) leases worktrees from several repositories into one workspace directory, which is the only multi-repository support found.
+- [treehouse-worktree](https://github.com/mark-hingston/treehouse-worktree): a different project of a similar name. Worktree per agent with expiring locks, and an MCP server.
+- [Worktrunk](https://worktrunk.dev/): worktree per branch, with dependency and build directories shared by copy-on-write on APFS, Btrfs and XFS, and a merge command.
+- [git-worktree-runner](https://github.com/coderabbitai/git-worktree-runner): copies files by pattern and runs a hook such as `npm install`. Archived in November 2026.
+- [claude-squad](https://github.com/smtg-ai/claude-squad), [Sculptor](https://github.com/imbue-ai/sculptor), [Conductor](https://www.conductor.build/docs/), [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) (sunsetting): applications that run agents side by side, each in its own workspace and branch.
+- [Jujutsu workspaces](https://docs.jj-vcs.dev/latest/working-copy/): several working copies on one repository, each a directory.
+- [container-use](https://github.com/dagger/container-use): a container and a branch per agent.
+
+### One tree
+
+- [GitButler](https://docs.gitbutler.com/ai-agents/parallel-agents): several branches applied to one working directory, with each agent's commits sorted onto its branch. Closest to quilt in dropping the directory per agent. Its page states that agents "share one filesystem, dependency install, generated files, and app state" and that this "is not runtime isolation".
+
+### Copy-on-write filesystems
+
+- [AgentFS](https://docs.turso.tech/agentfs/guides/overlay): the host directory as a read-only base with a SQLite file as the written layer, over FUSE on Linux and NFS on macOS. The written layer is outside Git, and changes are applied back by hand or script.
+- [BranchFS](https://github.com/multikernel/branchfs): a FUSE filesystem with copy-on-write branches over a directory. No relation to Git is stated.
+
+### Landing and merging
+
+- [GitHub merge queue](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/configuring-pull-request-merges/managing-a-merge-queue): tests each pull request with the latest base and the requests ahead of it, and merges in order.
+- [bors-ng](https://github.com/bors-ng/bors-ng): tests a merge on a staging branch, in batches, then fast-forwards. Archived in April 2024.
+- [Mergiraf](https://mergiraf.org/): a merge driver for Git that parses the revisions with tree-sitter.
+- [Jujutsu](https://github.com/jj-vcs/jj): the working copy is a commit, descendants are rebased automatically, and conflicts are recorded in commits.
+- [Pijul](https://pijul.org/): independent changes apply in any order with the same result. [Darcs](https://darcs.net/Features) is patch-based; its claim to commuting patches was not confirmed at a page that loaded.
+
+### Programs with holes, and specifications
+
+- [Hazel](https://hazel.org/): incomplete programs type-check and run.
+- [GHC typed holes](https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/typed_holes.html): a hole is an error unless `-fdefer-typed-holes` is given.
+- [Bend 2](https://github.com/bendlang/bend): a young proof-checked language (its README says to expect bugs). A person states laws in `LAWS.bend`, "each an open claim: the human writes it, the AI does not touch it", and an agent proves them in `PROOF.bend`. `?TODO` leaves a goal open, a law left open in one file may be filled in another, and `bend PROOF.bend` is the gate that passes only when every law holds. Read from its README and guide; nothing was run.
+- Lean's `sorry` was listed here before. Its definition was not read, so it is left out.
+
+How these bear on quilt is in "Holes and plugs" above. quilt cannot depend on any one such language, because it has to work on existing repositories in any language. They show what a strong check command buys, and quilt's part is to run it at the right moment.
+
+### What was not found
+
+On the pages read, no tool:
+
+1. gives each agent the repository at its own path, as an overlay over the main checkout's dependencies, with the work saved to a branch and the directory disposable;
+2. pairs a kernel overlay on Linux with clones on macOS;
+3. judges overlaps between branches in flight below the level of the file, with a rule per kind of surface.
+
+This is absence in what was read, and several tools were not read: par, uzi, ccmanager, Nimbalyst, Superset, Emdash, boq, Sapling's virtual filesystem, git-branchless and Graphite. boq is reported to use overlayfs and should be read before any claim of novelty for points 1 and 2.
+
+The parts that others already do well are worth noting. Worktrunk shares dependency directories by copy-on-write without a mount, and treehouse's pool keeps warm worktrees. On macOS, where quilt has no overlay, a quilt clone view is close to what those tools make. GitButler is the nearest in spirit, and differs in sharing one filesystem between agents where quilt gives each its own.

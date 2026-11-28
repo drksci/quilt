@@ -1,0 +1,38 @@
+#!/bin/sh
+# Compare the cost of giving N agents a ready workspace: a worktree each, against quilt views.
+#   scripts/bench-setup REPO N 'INSTALL COMMAND' 'CHECK COMMAND'
+# The repository must have its dependencies installed in its main checkout.
+# It makes branches named bench-* and removes them, their worktrees and their views.
+set -e
+quilt="$(cd "$(dirname "$0")/.." && pwd)/.venv/bin/git-quilt"
+repo=$(cd "$1" && pwd); n=$2; install=$3; check=$4
+scratch=$(mktemp -d "$repo/../bench-XXXXXX")
+now() { date +%s.%N; }
+took() { echo "$1 $(now)" | awk '{printf "%.1f", $2 - $1}'; }
+size() { du -sm "$@" 2>/dev/null | awk '{s += $1} END {print s + 0}'; }
+cd "$repo"
+
+start=$(now)
+for i in $(seq "$n"); do
+  ( git worktree add -q "$scratch/wt$i" -b "bench-wt-$i" \
+    && cd "$scratch/wt$i" && sh -c "$install" && sh -c "$check" ) >"$scratch/wt$i.log" 2>&1 &
+done
+wait
+echo "worktree per agent   ready and checked in $(took "$start") s   $(size "$scratch"/wt[0-9]*/) MB on disk"
+for i in $(seq "$n"); do
+  tail -1 "$scratch/wt$i.log" | sed "s/^/  agent $i: /"
+  git worktree remove --force "$scratch/wt$i"; git branch -q -D "bench-wt-$i"
+done
+
+start=$(now)
+for i in $(seq "$n"); do
+  "$quilt" run "bench-q-$i" -- sh -c "$check" >"$scratch/q$i.log" 2>&1 &
+done
+wait
+echo "quilt view per agent ready and checked in $(took "$start") s   $(size .git/quilt/views) MB on disk"
+for i in $(seq "$n"); do
+  tail -1 "$scratch/q$i.log" | sed "s/^/  agent $i: /"
+  "$quilt" clean "bench-q-$i"; git branch -q -D "bench-q-$i" 2>/dev/null || true
+done
+rm -rf "$scratch"
+echo "main checkout: $(git status --porcelain | wc -l | tr -d ' ') files changed"

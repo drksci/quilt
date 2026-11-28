@@ -1,0 +1,1912 @@
+{
+ "agents": "scripts",
+ "repository": "pallets/flask",
+ "commit": "49943b5a",
+ "system": "Linux 6.18.44, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "scenarios": [
+  {
+   "key": "disjoint",
+   "title": "Disjoint work",
+   "about": "Four agents each add a function to a different file. Nothing is shared.",
+   "units": [
+    {
+     "name": "helpers.py",
+     "kind": "code"
+    },
+    {
+     "name": "config.py",
+     "kind": "code"
+    },
+    {
+     "name": "signals.py",
+     "kind": "code"
+    },
+    {
+     "name": "logging.py",
+     "kind": "code"
+    }
+   ],
+   "touches": {
+    "add-1": [
+     "helpers.py"
+    ],
+    "add-2": [
+     "config.py"
+    ],
+    "add-3": [
+     "signals.py"
+    ],
+    "add-4": [
+     "logging.py"
+    ]
+   },
+   "agents": [
+    {
+     "branch": "add-1",
+     "told": "Add `_demo_1()` to `src/flask/helpers.py`."
+    },
+    {
+     "branch": "add-2",
+     "told": "Add `_demo_2()` to `src/flask/config.py`."
+    },
+    {
+     "branch": "add-3",
+     "told": "Add `_demo_3()` to `src/flask/signals.py`."
+    },
+    {
+     "branch": "add-4",
+     "told": "Add `_demo_4()` to `src/flask/logging.py`."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "add-1",
+      "start": 0.001,
+      "seconds": 0.409,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-1 -b add-1  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-1 && uv sync -q",
+      "main": "49943b5a",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "add-3",
+      "start": 0.002,
+      "seconds": 0.41,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-3 -b add-3  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-3 && uv sync -q",
+      "main": "49943b5a",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "add-2",
+      "start": 0.001,
+      "seconds": 0.413,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-2 -b add-2  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-2 && uv sync -q",
+      "main": "49943b5a",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "add-4",
+      "start": 0.002,
+      "seconds": 0.421,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-4 -b add-4  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-disjoint/add-4 && uv sync -q",
+      "main": "49943b5a",
+      "branches": {}
+     },
+     {
+      "phase": "fill",
+      "who": "add-3",
+      "start": 0.417,
+      "seconds": 3.131,
+      "ok": true,
+      "said": "<class 'OSError'>: [Errno 39] Directory not empty: '/tmp/pytest-of-root/garbage-fe89a2d5-1d8c-448a-8f22-5b77a5cad59c'",
+      "output": "<class 'OSError'>: [Errno 39] Directory not empty: '/tmp/pytest-of-root/garbage-fe89a2d5-1d8c-448a-8f22-5b77a5cad59c'",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/disjoint-add-3.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "add-3": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "add-2",
+      "start": 0.418,
+      "seconds": 3.211,
+      "ok": true,
+      "said": "494 passed in 2.29s",
+      "output": "494 passed in 2.29s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/disjoint-add-2.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "add-2": 1,
+       "add-3": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "add-4",
+      "start": 0.427,
+      "seconds": 3.225,
+      "ok": true,
+      "said": "494 passed in 2.13s",
+      "output": "494 passed in 2.13s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/disjoint-add-4.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "add-1": 1,
+       "add-2": 1,
+       "add-3": 1,
+       "add-4": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "add-1",
+      "start": 0.414,
+      "seconds": 3.236,
+      "ok": true,
+      "said": "494 passed in 2.27s",
+      "output": "494 passed in 2.27s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/disjoint-add-1.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "add-1": 1,
+       "add-2": 1,
+       "add-3": 1,
+       "add-4": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "add-1",
+      "start": 3.786,
+      "seconds": 0.009,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit add-1",
+      "main": "e402e8f4",
+      "branches": {
+       "add-2": 1,
+       "add-3": 1,
+       "add-4": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "add-2",
+      "start": 3.84,
+      "seconds": 0.077,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit add-2",
+      "main": "cdbd7e87",
+      "branches": {
+       "add-3": 1,
+       "add-4": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "add-3",
+      "start": 3.969,
+      "seconds": 0.069,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit add-3",
+      "main": "5eab7b49",
+      "branches": {
+       "add-4": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "add-4",
+      "start": 4.08,
+      "seconds": 0.101,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit add-4",
+      "main": "6bb95f83",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.224,
+      "seconds": 1.732,
+      "ok": true,
+      "said": "494 passed in 1.32s",
+      "output": "494 passed in 1.32s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "6bb95f83",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 4.18,
+    "disk_mb": 267,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.32s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "add-2",
+      "start": 0.001,
+      "seconds": 1.769,
+      "ok": true,
+      "said": "494 passed in 1.31s",
+      "output": "494 passed in 1.31s",
+      "main": "49943b5a",
+      "branches": {
+       "add-2": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "add-3",
+      "start": 0.001,
+      "seconds": 1.934,
+      "ok": true,
+      "said": "494 passed in 1.39s",
+      "output": "494 passed in 1.39s",
+      "main": "49943b5a",
+      "branches": {
+       "add-2": 1,
+       "add-3": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "add-1",
+      "start": 0.0,
+      "seconds": 2.081,
+      "ok": true,
+      "said": "494 passed in 1.47s",
+      "output": "494 passed in 1.47s",
+      "main": "49943b5a",
+      "branches": {
+       "add-1": 1,
+       "add-2": 1,
+       "add-3": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "add-4",
+      "start": 0.001,
+      "seconds": 2.302,
+      "ok": true,
+      "said": "494 passed in 1.63s",
+      "output": "494 passed in 1.63s",
+      "main": "49943b5a",
+      "branches": {
+       "add-1": 1,
+       "add-2": 1,
+       "add-3": 1,
+       "add-4": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-1",
+      "start": 2.455,
+      "seconds": 0.199,
+      "ok": true,
+      "said": "Merged 'add-1' into main as 3b9bb3cf (not checked: no signature changed).",
+      "output": "Merged 'add-1' into main as 3b9bb3cf (not checked: no signature changed).",
+      "main": "3b9bb3cf",
+      "branches": {
+       "add-2": 1,
+       "add-3": 1,
+       "add-4": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-2",
+      "start": 2.71,
+      "seconds": 0.191,
+      "ok": true,
+      "said": "Merged 'add-2' into main as b73a9c59 (not checked: no signature changed).",
+      "output": "Merged 'add-2' into main as b73a9c59 (not checked: no signature changed).",
+      "main": "b73a9c59",
+      "branches": {
+       "add-3": 1,
+       "add-4": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-3",
+      "start": 2.955,
+      "seconds": 0.203,
+      "ok": true,
+      "said": "Merged 'add-3' into main as 8f0fb313 (not checked: no signature changed).",
+      "output": "Merged 'add-3' into main as 8f0fb313 (not checked: no signature changed).",
+      "main": "8f0fb313",
+      "branches": {
+       "add-4": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-4",
+      "start": 3.224,
+      "seconds": 0.22,
+      "ok": true,
+      "said": "Merged 'add-4' into main as 79099e8a (not checked: no signature changed).",
+      "output": "Merged 'add-4' into main as 79099e8a (not checked: no signature changed).",
+      "main": "79099e8a",
+      "branches": {},
+      "command": ""
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 3.446,
+      "seconds": 1.846,
+      "ok": true,
+      "said": "494 passed in 1.48s",
+      "output": "494 passed in 1.48s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "79099e8a",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 3.44,
+    "disk_mb": 1,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.48s"
+   }
+  },
+  {
+   "key": "fills",
+   "title": "Four holes in one file, and one changelog",
+   "about": "A plan declares four functions with stand-in bodies in one new module. Four agents each fill one and add a changelog entry at the top of the same list.",
+   "units": [
+    {
+     "name": "slugify",
+     "kind": "code"
+    },
+    {
+     "name": "initials",
+     "kind": "code"
+    },
+    {
+     "name": "clamp",
+     "kind": "code"
+    },
+    {
+     "name": "chunks",
+     "kind": "code"
+    },
+    {
+     "name": "CHANGES.rst",
+     "kind": "list"
+    }
+   ],
+   "touches": {
+    "fill-slugify": [
+     "slugify",
+     "CHANGES.rst"
+    ],
+    "fill-initials": [
+     "initials",
+     "CHANGES.rst"
+    ],
+    "fill-clamp": [
+     "clamp",
+     "CHANGES.rst"
+    ],
+    "fill-chunks": [
+     "chunks",
+     "CHANGES.rst"
+    ]
+   },
+   "holes": [
+    "slugify",
+    "initials",
+    "clamp",
+    "chunks"
+   ],
+   "plan": "helpers",
+   "agents": [
+    {
+     "branch": "fill-slugify",
+     "told": "Fill in `slugify` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-initials",
+     "told": "Fill in `initials` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-clamp",
+     "told": "Fill in `clamp` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-chunks",
+     "told": "Fill in `chunks` in `src/flask/demo_helpers.py` and add a changelog entry."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "declare",
+      "who": "helpers",
+      "start": 0.0,
+      "seconds": 0.17,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/helpers -b helpers && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/helpers && python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/fills-declare.py && g",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-slugify",
+      "start": 0.222,
+      "seconds": 0.54,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-slugify -b fill-slugify helpers && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-slugify && uv sync -q",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-clamp",
+      "start": 0.223,
+      "seconds": 0.635,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-clamp -b fill-clamp helpers && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-clamp && uv sync -q",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-initials",
+      "start": 0.223,
+      "seconds": 0.657,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-initials -b fill-initials helpers && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-initials && uv sync -q",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-chunks",
+      "start": 0.223,
+      "seconds": 0.681,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-chunks -b fill-chunks helpers && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-fills/fill-chunks && uv sync -q",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "fill-chunks",
+      "start": 0.957,
+      "seconds": 2.941,
+      "ok": true,
+      "said": "494 passed in 1.97s",
+      "output": "494 passed in 1.97s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/fills-fill-chunks.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "fill-clamp",
+      "start": 0.914,
+      "seconds": 3.202,
+      "ok": true,
+      "said": "494 passed in 2.05s",
+      "output": "494 passed in 2.05s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/fills-fill-clamp.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 1,
+       "fill-slugify": 2,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "fill-slugify",
+      "start": 0.857,
+      "seconds": 3.312,
+      "ok": true,
+      "said": "494 passed in 2.11s",
+      "output": "494 passed in 2.11s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/fills-fill-slugify.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 2,
+       "fill-slugify": 2,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "fill-initials",
+      "start": 0.939,
+      "seconds": 3.262,
+      "ok": true,
+      "said": "494 passed in 2.19s",
+      "output": "494 passed in 2.19s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/fills-fill-initials.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 2,
+       "fill-slugify": 2,
+       "helpers": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "helpers",
+      "start": 4.322,
+      "seconds": 0.009,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit helpers",
+      "main": "ba8b52de",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1,
+       "fill-slugify": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "fill-slugify",
+      "start": 4.381,
+      "seconds": 0.009,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit fill-slugify",
+      "main": "a81da44e",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "fill-initials",
+      "start": 4.435,
+      "seconds": 0.012,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit fill-initials",
+      "main": "a81da44e",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1,
+       "fill-initials": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "fill-initials",
+      "start": 4.489,
+      "seconds": 0.075,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "cccaeeb6",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "fill-clamp",
+      "start": 4.611,
+      "seconds": 0.015,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit fill-clamp",
+      "main": "cccaeeb6",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "fill-clamp",
+      "start": 4.68,
+      "seconds": 0.074,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "c50eaf0e",
+      "branches": {
+       "fill-chunks": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "fill-chunks",
+      "start": 4.8,
+      "seconds": 0.027,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit fill-chunks",
+      "main": "c50eaf0e",
+      "branches": {
+       "fill-chunks": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "fill-chunks",
+      "start": 4.871,
+      "seconds": 0.082,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "d26d4f01",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.994,
+      "seconds": 1.6,
+      "ok": true,
+      "said": "494 passed in 1.26s",
+      "output": "494 passed in 1.26s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "d26d4f01",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 4.95,
+    "disk_mb": 270,
+    "merges_refused": 3,
+    "settled_by_hand": 3,
+    "main_passes": true,
+    "final": "494 passed in 1.26s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "declare",
+      "who": "helpers",
+      "start": 0.0,
+      "seconds": 0.131,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-slugify",
+      "start": 0.179,
+      "seconds": 0.006,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-initials",
+      "start": 0.231,
+      "seconds": 0.008,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-clamp",
+      "start": 0.28,
+      "seconds": 0.008,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-chunks",
+      "start": 0.336,
+      "seconds": 0.008,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-clamp",
+      "start": 0.392,
+      "seconds": 1.81,
+      "ok": true,
+      "said": "494 passed in 1.22s",
+      "output": "494 passed in 1.22s",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 1,
+       "fill-clamp": 2,
+       "fill-initials": 1,
+       "fill-slugify": 1,
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-slugify",
+      "start": 0.391,
+      "seconds": 1.878,
+      "ok": true,
+      "said": "494 passed in 1.45s",
+      "output": "494 passed in 1.45s",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 2,
+       "fill-slugify": 2,
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-chunks",
+      "start": 0.393,
+      "seconds": 1.868,
+      "ok": true,
+      "said": "494 passed in 1.30s",
+      "output": "494 passed in 1.30s",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 1,
+       "fill-slugify": 2,
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-initials",
+      "start": 0.392,
+      "seconds": 1.93,
+      "ok": true,
+      "said": "494 passed in 1.40s",
+      "output": "494 passed in 1.40s",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 2,
+       "fill-slugify": 2,
+       "helpers": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-slugify",
+      "start": 2.878,
+      "seconds": 0.394,
+      "ok": true,
+      "said": "Merged 'fill-slugify' into helpers as 9c02883d (not checked: 'helpers' is not the main line).",
+      "output": "Merged 'fill-slugify' into helpers as 9c02883d (not checked: 'helpers' is not the main line).",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "fill-initials": 2,
+       "helpers": 3
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-initials",
+      "start": 3.335,
+      "seconds": 0.57,
+      "ok": true,
+      "said": "Merged 'fill-initials' into helpers as 7a2216ea (not checked: 'helpers' is not the main line).",
+      "output": "Merged 'fill-initials' into helpers as 7a2216ea (not checked: 'helpers' is not the main line).",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "fill-clamp": 2,
+       "helpers": 5
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-clamp",
+      "start": 3.959,
+      "seconds": 0.548,
+      "ok": true,
+      "said": "Merged 'fill-clamp' into helpers as 932d7d8f (not checked: 'helpers' is not the main line).",
+      "output": "Merged 'fill-clamp' into helpers as 932d7d8f (not checked: 'helpers' is not the main line).",
+      "main": "49943b5a",
+      "branches": {
+       "fill-chunks": 2,
+       "helpers": 7
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-chunks",
+      "start": 4.558,
+      "seconds": 0.509,
+      "ok": true,
+      "said": "Merged 'fill-chunks' into helpers as 96ddb14f (not checked: 'helpers' is not the main line).",
+      "output": "Merged 'fill-chunks' into helpers as 96ddb14f (not checked: 'helpers' is not the main line).",
+      "main": "49943b5a",
+      "branches": {
+       "helpers": 9
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "helpers",
+      "start": 5.108,
+      "seconds": 0.293,
+      "ok": true,
+      "said": "Merged 'helpers' into main as 9158bd7e (not checked: no signature changed).",
+      "output": "Merged 'helpers' into main as 9158bd7e (not checked: no signature changed).",
+      "main": "9158bd7e",
+      "branches": {},
+      "command": ""
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 5.403,
+      "seconds": 1.568,
+      "ok": true,
+      "said": "494 passed in 1.21s",
+      "output": "494 passed in 1.21s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "9158bd7e",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 5.4,
+    "disk_mb": 1,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.21s"
+   }
+  },
+  {
+   "key": "collision",
+   "title": "Two agents change the same function",
+   "about": "The module exists. Two agents both rewrite `clamp`, differently. Two others change other functions. All add a changelog entry.",
+   "units": [
+    {
+     "name": "slugify",
+     "kind": "code"
+    },
+    {
+     "name": "initials",
+     "kind": "code"
+    },
+    {
+     "name": "clamp",
+     "kind": "code"
+    },
+    {
+     "name": "chunks",
+     "kind": "code"
+    },
+    {
+     "name": "CHANGES.rst",
+     "kind": "list"
+    }
+   ],
+   "touches": {
+    "clamp-swap": [
+     "clamp",
+     "CHANGES.rst"
+    ],
+    "clamp-raise": [
+     "clamp",
+     "CHANGES.rst"
+    ],
+    "slug-strip": [
+     "slugify",
+     "CHANGES.rst"
+    ],
+    "chunk-guard": [
+     "chunks",
+     "CHANGES.rst"
+    ]
+   },
+   "agents": [
+    {
+     "branch": "clamp-swap",
+     "told": "Make `clamp` tolerate low > high by swapping them."
+    },
+    {
+     "branch": "clamp-raise",
+     "told": "Make `clamp` raise ValueError when low > high."
+    },
+    {
+     "branch": "slug-strip",
+     "told": "Make `slugify` strip surrounding whitespace."
+    },
+    {
+     "branch": "chunk-guard",
+     "told": "Make `chunks` return [] for an empty list."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "clamp-swap",
+      "start": 0.001,
+      "seconds": 0.756,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/clamp-swap -b clamp-swap  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/clamp-swap && uv sync -q",
+      "main": "6f044901",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-raise",
+      "start": 0.001,
+      "seconds": 0.765,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/clamp-raise -b clamp-raise  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/clamp-raise && uv sync -q",
+      "main": "6f044901",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 0.781,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/slug-strip -b slug-strip  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/slug-strip && uv sync -q",
+      "main": "6f044901",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "chunk-guard",
+      "start": 0.002,
+      "seconds": 0.783,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/chunk-guard -b chunk-guard  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-collision/chunk-guard && uv sync -q",
+      "main": "6f044901",
+      "branches": {}
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.79,
+      "seconds": 2.869,
+      "ok": true,
+      "said": "494 passed in 1.82s",
+      "output": "494 passed in 1.82s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/collision-chunk-guard.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "6f044901",
+      "branches": {
+       "chunk-guard": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.787,
+      "seconds": 2.877,
+      "ok": true,
+      "said": "494 passed in 1.87s",
+      "output": "494 passed in 1.87s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/collision-slug-strip.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "6f044901",
+      "branches": {
+       "chunk-guard": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-raise",
+      "start": 0.771,
+      "seconds": 2.903,
+      "ok": true,
+      "said": "494 passed in 1.86s",
+      "output": "494 passed in 1.86s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/collision-clamp-raise.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "6f044901",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-swap",
+      "start": 0.762,
+      "seconds": 2.935,
+      "ok": true,
+      "said": "494 passed in 1.81s",
+      "output": "494 passed in 1.81s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/collision-clamp-swap.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "6f044901",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "clamp-swap": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-swap",
+      "start": 3.822,
+      "seconds": 0.01,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit clamp-swap",
+      "main": "54765742",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 3.871,
+      "seconds": 0.016,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nCONFLICT (content): Merge conflict in src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit clamp-raise",
+      "main": "54765742",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-raise",
+      "start": 3.933,
+      "seconds": 0.075,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "c9e008c7",
+      "branches": {
+       "chunk-guard": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.056,
+      "seconds": 0.014,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit slug-strip",
+      "main": "c9e008c7",
+      "branches": {
+       "chunk-guard": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "slug-strip",
+      "start": 4.113,
+      "seconds": 0.074,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "809348fd",
+      "branches": {
+       "chunk-guard": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 4.229,
+      "seconds": 0.014,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "git merge -q --no-edit chunk-guard",
+      "main": "809348fd",
+      "branches": {
+       "chunk-guard": 1
+      }
+     },
+     {
+      "phase": "settle",
+      "who": "chunk-guard",
+      "start": 4.287,
+      "seconds": 0.081,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+      "main": "f2f219c1",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.407,
+      "seconds": 1.723,
+      "ok": true,
+      "said": "494 passed in 1.38s",
+      "output": "494 passed in 1.38s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "f2f219c1",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 4.37,
+    "disk_mb": 267,
+    "merges_refused": 3,
+    "settled_by_hand": 3,
+    "main_passes": true,
+    "final": "494 passed in 1.38s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "clamp-swap",
+      "start": 0.001,
+      "seconds": 1.929,
+      "ok": true,
+      "said": "494 passed in 1.34s",
+      "output": "494 passed in 1.34s",
+      "main": "9599880f",
+      "branches": {
+       "clamp-swap": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 2.006,
+      "ok": true,
+      "said": "494 passed in 1.41s",
+      "output": "494 passed in 1.41s",
+      "main": "9599880f",
+      "branches": {
+       "clamp-swap": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.005,
+      "seconds": 2.064,
+      "ok": true,
+      "said": "494 passed in 1.43s",
+      "output": "494 passed in 1.43s",
+      "main": "9599880f",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "clamp-swap": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-raise",
+      "start": 0.001,
+      "seconds": 2.052,
+      "ok": true,
+      "said": "494 passed in 1.38s",
+      "output": "494 passed in 1.38s",
+      "main": "9599880f",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "clamp-swap": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-swap",
+      "start": 2.736,
+      "seconds": 0.342,
+      "ok": true,
+      "said": "Merged 'clamp-swap' into main as 133606f3 (not checked: no signature changed).",
+      "output": "Merged 'clamp-swap' into main as 133606f3 (not checked: no signature changed).",
+      "main": "133606f3",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 3.135,
+      "seconds": 0.427,
+      "ok": false,
+      "said": "Bring the branch up to date with `git quilt run clamp-raise -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.",
+      "output": "'clamp-raise' and main both changed: src/flask/demo_helpers.py.\nBring the branch up to date with `git quilt run clamp-raise -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.",
+      "main": "133606f3",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 3.613,
+      "seconds": 0.58,
+      "ok": true,
+      "said": "Merged 'slug-strip' into main as 200b3036 (not checked: no signature changed).",
+      "output": "Merged 'slug-strip' into main as 200b3036 (not checked: no signature changed).",
+      "main": "200b3036",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-raise": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 4.257,
+      "seconds": 0.526,
+      "ok": true,
+      "said": "Merged 'chunk-guard' into main as c3b0766b (not checked: no signature changed).",
+      "output": "Merged 'chunk-guard' into main as c3b0766b (not checked: no signature changed).",
+      "main": "c3b0766b",
+      "branches": {
+       "clamp-raise": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-raise",
+      "start": 4.785,
+      "seconds": 0.481,
+      "ok": true,
+      "said": "Automatic merge failed; fix conflicts and then commit the result.",
+      "output": "Auto-merging CHANGES.rst\nCONFLICT (content): Merge conflict in CHANGES.rst\nAuto-merging src/flask/demo_helpers.py\nCONFLICT (content): Merge conflict in src/flask/demo_helpers.py\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "command": "/home/user/quilt/.venv/bin/git-quilt run clamp-raise -- sh -c \"git merge -q --no-edit main; git checkout --ours src/flask/demo_helpers.py 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'\"",
+      "main": "c3b0766b",
+      "branches": {
+       "clamp-raise": 2
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 5.312,
+      "seconds": 0.515,
+      "ok": true,
+      "said": "Merged 'clamp-raise' into main as 56a39d3d (not checked: no signature changed).",
+      "output": "Merged 'clamp-raise' into main as 56a39d3d (not checked: no signature changed).",
+      "command": "/home/user/quilt/.venv/bin/git-quilt merge clamp-raise --check '.venv/bin/python -m pytest -q -x'",
+      "main": "56a39d3d",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 5.831,
+      "seconds": 1.616,
+      "ok": true,
+      "said": "494 passed in 1.20s",
+      "output": "494 passed in 1.20s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "56a39d3d",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 5.83,
+    "disk_mb": 1,
+    "merges_refused": 1,
+    "settled_by_hand": 1,
+    "main_passes": true,
+    "final": "494 passed in 1.20s"
+   }
+  },
+  {
+   "key": "signature",
+   "title": "A signature changes under another agent's code",
+   "about": "One agent makes `clamp`'s bounds keyword-only. Another, working at the same time, adds a test that calls `clamp` the old way. Neither touches the other's files, so the two merge without a textual conflict.",
+   "units": [
+    {
+     "name": "slugify",
+     "kind": "code"
+    },
+    {
+     "name": "initials",
+     "kind": "code"
+    },
+    {
+     "name": "clamp",
+     "kind": "code"
+    },
+    {
+     "name": "chunks",
+     "kind": "code"
+    },
+    {
+     "name": "test_demo_helpers.py",
+     "kind": "code"
+    }
+   ],
+   "touches": {
+    "clamp-kwonly": [
+     "clamp"
+    ],
+    "clamp-test": [
+     "test_demo_helpers.py"
+    ],
+    "slug-strip": [
+     "slugify"
+    ],
+    "chunk-guard": [
+     "chunks"
+    ]
+   },
+   "signature": {
+    "clamp-kwonly": "clamp"
+   },
+   "uses": {
+    "clamp-test": "clamp"
+   },
+   "agents": [
+    {
+     "branch": "clamp-kwonly",
+     "told": "Make `low` and `high` keyword-only in `clamp`."
+    },
+    {
+     "branch": "clamp-test",
+     "told": "Add a test for `clamp`."
+    },
+    {
+     "branch": "slug-strip",
+     "told": "Make `slugify` strip surrounding whitespace."
+    },
+    {
+     "branch": "chunk-guard",
+     "told": "Make `chunks` return [] for an empty list."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "chunk-guard",
+      "start": 0.003,
+      "seconds": 0.76,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/chunk-guard -b chunk-guard  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/chunk-guard && uv sync -q",
+      "main": "b916b1c9",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-test",
+      "start": 0.001,
+      "seconds": 0.79,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/clamp-test -b clamp-test  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/clamp-test && uv sync -q",
+      "main": "b916b1c9",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-kwonly",
+      "start": 0.001,
+      "seconds": 0.803,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/clamp-kwonly -b clamp-kwonly  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/clamp-kwonly && uv sync -q",
+      "main": "b916b1c9",
+      "branches": {}
+     },
+     {
+      "phase": "workspace",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 0.804,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git worktree add -q /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/slug-strip -b slug-strip  && cd /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/wt-signature/slug-strip && uv sync -q",
+      "main": "b916b1c9",
+      "branches": {}
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.771,
+      "seconds": 2.88,
+      "ok": true,
+      "said": "494 passed in 1.80s",
+      "output": "494 passed in 1.80s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/signature-chunk-guard.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "b916b1c9",
+      "branches": {
+       "chunk-guard": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.81,
+      "seconds": 2.854,
+      "ok": true,
+      "said": "494 passed in 1.91s",
+      "output": "494 passed in 1.91s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/signature-slug-strip.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "b916b1c9",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-test",
+      "start": 0.795,
+      "seconds": 2.873,
+      "ok": true,
+      "said": "495 passed in 1.87s",
+      "output": "495 passed in 1.87s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/signature-clamp-test.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "b916b1c9",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-kwonly",
+      "start": 0.809,
+      "seconds": 2.946,
+      "ok": true,
+      "said": "494 passed in 1.97s",
+      "output": "494 passed in 1.97s",
+      "command": "python3 /tmp/claude-0/-home-user-quilt/1f6b033f-5ddd-5b6a-b696-ae7428264b0f/scratchpad/repos/bench-scratch/signature-clamp-kwonly.py && .venv/bin/python -m pytest -q -x 2>&1 | tail -1; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+      "main": "b916b1c9",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-kwonly": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-kwonly",
+      "start": 3.882,
+      "seconds": 0.009,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit clamp-kwonly",
+      "main": "9565e0c1",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 3.944,
+      "seconds": 0.074,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "git merge -q --no-edit clamp-test",
+      "main": "b98faee8",
+      "branches": {
+       "chunk-guard": 1,
+       "slug-strip": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.064,
+      "seconds": 0.07,
+      "ok": true,
+      "said": "Auto-merging src/flask/demo_helpers.py",
+      "output": "Auto-merging src/flask/demo_helpers.py",
+      "command": "git merge -q --no-edit slug-strip",
+      "main": "d7c69fa2",
+      "branches": {
+       "chunk-guard": 1
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 4.175,
+      "seconds": 0.064,
+      "ok": true,
+      "said": "Auto-merging src/flask/demo_helpers.py",
+      "output": "Auto-merging src/flask/demo_helpers.py",
+      "command": "git merge -q --no-edit chunk-guard",
+      "main": "efb0931f",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.277,
+      "seconds": 1.207,
+      "ok": true,
+      "said": "1 failed, 296 passed in 0.88s",
+      "output": "1 failed, 296 passed in 0.88s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "efb0931f",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 4.24,
+    "disk_mb": 267,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": false,
+    "final": "1 failed, 296 passed in 0.88s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "clamp-test",
+      "start": 0.001,
+      "seconds": 1.932,
+      "ok": true,
+      "said": "495 passed in 1.36s",
+      "output": "495 passed in 1.36s",
+      "main": "a266298e",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 1.943,
+      "ok": true,
+      "said": "494 passed in 1.44s",
+      "output": "494 passed in 1.44s",
+      "main": "a266298e",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.004,
+      "seconds": 1.934,
+      "ok": true,
+      "said": "494 passed in 1.29s",
+      "output": "494 passed in 1.29s",
+      "main": "a266298e",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-kwonly",
+      "start": 0.001,
+      "seconds": 2.061,
+      "ok": true,
+      "said": "494 passed in 1.46s",
+      "output": "494 passed in 1.46s",
+      "main": "a266298e",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-kwonly": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-kwonly",
+      "start": 2.161,
+      "seconds": 1.951,
+      "ok": true,
+      "said": "Merged 'clamp-kwonly' into main as 4eee99d7 (checked with `.venv/bin/python -m pytest -q -x`, because it changes src/flask/demo_helpers.py::clamp).",
+      "output": "Merged 'clamp-kwonly' into main as 4eee99d7 (checked with `.venv/bin/python -m pytest -q -x`, because it changes src/flask/demo_helpers.py::clamp).",
+      "main": "4eee99d7",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1,
+       "slug-strip": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.18,
+      "seconds": 2.054,
+      "ok": true,
+      "said": "Merged 'slug-strip' into main as 7f56d4e0 (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "output": "Merged 'slug-strip' into main as 7f56d4e0 (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "main": "7f56d4e0",
+      "branches": {
+       "chunk-guard": 1,
+       "clamp-test": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 6.284,
+      "seconds": 1.89,
+      "ok": true,
+      "said": "Merged 'chunk-guard' into main as c3eab3ab (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "output": "Merged 'chunk-guard' into main as c3eab3ab (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "main": "c3eab3ab",
+      "branches": {
+       "clamp-test": 1
+      },
+      "command": ""
+     },
+     {
+      "phase": "replan",
+      "who": "clamp-test",
+      "start": 8.367,
+      "seconds": 1.214,
+      "ok": true,
+      "said": "1 failed, 296 passed in 0.84s",
+      "output": "1 failed, 296 passed in 0.84s",
+      "main": "c3eab3ab",
+      "branches": {
+       "clamp-test": 2
+      },
+      "command": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 9.647,
+      "seconds": 1.565,
+      "ok": false,
+      "said": "Fix it on the branch: bring it up to date with `git quilt run clamp-test -- git merge main`, run the check there, and merge again.",
+      "output": "=================================== FAILURES ===================================\n__________________________________ test_clamp __________________________________\n    def test_clamp():\n>       assert clamp(9, 0, 5) == 5\n               ^^^^^^^^^^^^^^\nE       TypeError: clamp() takes 1 positional argument but 3 were given\ntests/test_demo_helpers.py:5: TypeError\n=========================== short test summary info ============================\nFAILED tests/test_demo_helpers.py::test_clamp - TypeError: clamp() takes 1 po...\n!!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 1 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!\n1 failed, 296 passed in 0.87s\nFix it on the branch: bring it up to date with `git quilt run clamp-test -- git merge main`, run the check there, and merge again.",
+      "main": "c3eab3ab",
+      "branches": {
+       "clamp-test": 2
+      },
+      "command": ""
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-test",
+      "start": 11.214,
+      "seconds": 0.365,
+      "ok": true,
+      "said": "",
+      "output": "",
+      "command": "/home/user/quilt/.venv/bin/git-quilt run clamp-test -- sh -c \"git merge -q --no-edit main; git merge -q --no-edit main; sed -i 's/clamp(9, 0, 5)/clamp(9, low=0, high=5)/' tests/test_demo_helpers.py; git add -A; git commit -qm 'Call clamp with keywords' 2>/dev/null; true\"",
+      "main": "c3eab3ab",
+      "branches": {
+       "clamp-test": 3
+      }
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 11.614,
+      "seconds": 1.97,
+      "ok": true,
+      "said": "Merged 'clamp-test' into main as a88a7367 (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "output": "Merged 'clamp-test' into main as a88a7367 (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began).",
+      "command": "/home/user/quilt/.venv/bin/git-quilt merge clamp-test --check '.venv/bin/python -m pytest -q -x'",
+      "main": "a88a7367",
+      "branches": {}
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 13.588,
+      "seconds": 1.595,
+      "ok": true,
+      "said": "495 passed in 1.26s",
+      "output": "495 passed in 1.26s",
+      "command": ".venv/bin/python -m pytest -q -x 2>&1 | tail -1",
+      "main": "a88a7367",
+      "branches": {}
+     }
+    ],
+    "wall_seconds": 13.58,
+    "disk_mb": 1,
+    "merges_refused": 1,
+    "settled_by_hand": 1,
+    "main_passes": true,
+    "final": "495 passed in 1.26s"
+   }
+  }
+ ]
+}
