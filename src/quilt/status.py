@@ -17,7 +17,7 @@ from . import locks, patches, view
 from . import task as tasks
 from .git import Blobs, Commit, GitError, changes, git, raw
 from .locks import PERSON, Lock
-from .survey import DERIVED, LIST, Report, Touched, _collides, _touched
+from .survey import CODE, DERIVED, LIST, Report, Touched, _collides, _touched, file_kind
 from .units import units
 
 
@@ -173,10 +173,19 @@ def status(repo: str, only: str | None = None) -> Status:
 
 
 def words_added(repo: str, old: str, new: str) -> set[str]:
-    """The words in the lines added between two commits: what the change mentions."""
+    """The words in the code lines added between two commits: what the change mentions.
+
+    Only files that hold functions count. A word such as `get` or `request` in a changelog or a
+    document is prose, and would send a fill back for nothing.
+    """
     blobs = Blobs(repo)
     try:
-        return _touched(Commit(new, changes(repo, old, new)), blobs, {}, set(), Report()).mentions
+        code = [
+            c
+            for c in changes(repo, old, new)
+            if file_kind(c.path, [blobs.read(sha) for sha in (c.old, c.new) if sha]) == CODE
+        ]
+        return _touched(Commit(new, code), blobs, {}, set(), Report()).mentions
     finally:
         blobs.close()
 
@@ -276,7 +285,13 @@ def _locks_section(s: Status, written: set[str]) -> list[str]:
 def render_locks(found: list[Lock]) -> str:
     lines = []
     for lock in found:
-        who = lock.holder if lock.by == PERSON else f"for {lock.holder}"
+        who = (
+            lock.holder
+            if lock.by == PERSON
+            else "released, for no one"
+            if lock.by == "released"
+            else f"for {lock.holder}"
+        )
         lines.append(f"  {lock.surface}  {who}, {_age(max(0, int(time.time()) - lock.since))}")
     return "\n".join(lines)
 

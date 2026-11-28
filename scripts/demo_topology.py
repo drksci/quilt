@@ -4,7 +4,8 @@
 
 Each picture is one idea and does not move, because what it shows does not change over time.
 quilt is on the left wherever there is a comparison. The functions, files, figures and
-messages come from the logged run in docs/pages/results-live.json, found beside the images.
+messages come from the logged run in docs/pages/results-live.json, found beside the images. The hero is the exception: it comes from
+the httpx run in results-real.json.
 """
 
 from __future__ import annotations
@@ -758,7 +759,242 @@ def tracked(data: dict, mode: str) -> str:
     )
 
 
+HERO_CYCLE, HERO_FADE, HERO_CUT = 15.0, 0.25, 0.01
+
+
+def hero(data: dict, mode: str) -> str:
+    """The README's opening picture: one request, four agents, a worktree each against quilt.
+
+    It plays once through and loops: copies and an outline appear, the agents work, the
+    merges arrive, and the last frame holds for three seconds. Only figures from the logged
+    httpx run are shown, and no times. With motion off the picture is the last frame.
+    """
+    s = pick(data["real"], "httpx-proxy")
+    p = Page(mode)
+    n = len(s["agents"])
+    assert n == 4
+    wt_mb, q_mb = s["worktree"]["disk_mb"], s["quilt"]["disk_mb"]
+    # the request's four parts (client, top-level functions, command line, docs) and the file each edits
+    names = ["_client.py", "_api.py", "_main.py", "advanced.md"]
+    left, right, col, pitch = 0, 458, 100, 114
+    top, bottom = 64, 210
+    css: list[str] = []
+    count = 0
+
+    def pct(t: float) -> str:
+        return f"{100 * min(max(t, 0), HERO_CYCLE) / HERO_CYCLE:.3f}%"
+
+    def layer(a: float, b: float | None, draw) -> None:
+        """What `draw` adds, shown from a. With b it is hidden again at b; without, it stays."""
+        nonlocal count
+        start = len(p.out)
+        draw()
+        items = p.out[start:]
+        del p.out[start:]
+        count += 1
+        ident = f"h{count}"
+        if b is None:
+            frames = f"0%,{pct(a)}{{opacity:0}}{pct(a + HERO_FADE)},100%{{opacity:1}}"
+            base = ""
+        else:
+            frames = (
+                f"0%,{pct(a)}{{opacity:0}}{pct(a + HERO_FADE)},{pct(b)}{{opacity:1}}"
+                f"{pct(b + HERO_CUT)},100%{{opacity:0}}"
+            )
+            base = "opacity:0;"
+        css.append(
+            f"@keyframes {ident}{{{frames}}}"
+            f"#{ident}{{{base}animation:{ident} {HERO_CYCLE}s linear infinite}}"
+        )
+        p.out.append(f'<g id="{ident}">{"".join(items)}</g>')
+
+    # the request, and the two columns' names: always there
+    p.box(0, 0, W, 30, "grid", "surface", r=6, opacity=1)
+    p.chip(8, 5, "Request", 64)
+    p.code(84, 19, "add a proxy= argument everywhere proxies= is accepted", "text", 11.5)
+    p.say(
+        W - 10,
+        19,
+        "four agents: client, top-level functions, command line, docs",
+        "soft",
+        10.5,
+        "end",
+    )
+    p.say(left, 54, "git worktree", "text", 14, weight="600")
+    p.say(right, 54, "quilt", "text", 14, weight="600")
+    p.line(450, 44, 450, 326, "grid")
+    stage = len(p.out)
+
+    # when each agent finishes (Agent 2 waits on Agent 1 in the worktree column)
+    merged_quilt = {3: 8.0, 1: 8.8, 2: 9.6, 0: 10.5}
+    merged_tree = {3: 8.2, 2: 9.3, 0: 10.5, 1: 11.2}
+    work = 5.0
+
+    # --- left: a full copy each ---
+    for i in range(n):
+        x = left + i * pitch
+        t = 0.6 + 0.35 * i
+
+        def card(x=x, i=i) -> None:
+            p.box(x, top, col, bottom - top, "grid", "panel", r=6, opacity=1)
+            p.say(x + 8, top + 16, f"Agent {i + 1}", "soft", 10)
+            for j, name in enumerate((names[i], "httpx/", "docs/")):
+                p.box(x + 6, top + 26 + j * 28, col - 12, 22, "grid", "surface", r=4, opacity=1)
+                p.code(x + 12, top + 41 + j * 28, name, "text", 10)
+
+        layer(t, None, card)
+
+        def deps(x=x) -> None:
+            p.box(x + 6, top + 26 + 3 * 28, col - 12, 22, "grid", "run", r=4, opacity=0.2)
+            p.code(x + 12, top + 41 + 3 * 28, ".venv/", "text", 10)
+
+        layer(2.2 + 0.3 * i, None, deps)
+
+        def row(tone: str, x=x) -> None:
+            p.box(x + 6, top + 26, col - 12, 22, tone, tone, r=4)
+
+        def file_name(x=x, i=i) -> None:
+            p.code(x + 12, top + 41, names[i], "text", 10)
+
+        done = merged_tree[i]
+        if i == 1:
+            layer(work, 5.8, lambda r=row: r("thread"))
+            layer(5.8, done, lambda r=row: r("bad"))
+        else:
+            layer(work, done, lambda r=row: r("thread"))
+        layer(done, None, lambda r=row: r("merge"))
+
+        def chip_word(word: str, tone: str, x=x) -> None:
+            badge(p, x + 4, 218, word, tone, 92)
+
+        if i == 1:
+            layer(work, 5.8, lambda c=chip_word: c("working", "thread"))
+            layer(5.8, done, lambda c=chip_word: c("can\u2019t build", "bad"))
+        else:
+            layer(work, done, lambda c=chip_word: c("working", "thread"))
+        layer(done, None, lambda c=chip_word: c("merged", "merge"))
+
+    def tree_disk() -> None:
+        p.say(left, 270, f"{wt_mb} MB", "text", 20, weight="600")
+        p.say(left + 78, 270, f"on disk for {n} agents", "soft", 11)
+
+    layer(3.6, None, tree_disk)
+
+    # --- right: one outline, a thin view each ---
+    box_h = 84
+
+    def outline_text() -> None:
+        p.say(right + 10, top + 15, "the outline, written once", "soft", 10)
+        p.code(right + 10, top + 33, 'ProxyTypes = Union[URLTypes, "Proxy"]', "text", 10.5)
+        p.code(right + 10, top + 49, "Client.__init__(proxy=...)", "text", 10.5, "600")
+
+    layer(0.5, None, outline_text)
+    layer(0.5, 10.5, lambda: p.box(right, top, 442, box_h, "soft", "none", "4 3", r=6))
+    layer(10.5, None, lambda: p.box(right, top, 442, box_h, "merge", "merge", r=6))
+    layer(
+        0.5,
+        work,
+        lambda: p.code(
+            right + 10, top + 63, "    # quilt:patch client-proxy for Agent 1", "stitch", 10.5
+        ),
+    )
+    layer(
+        0.5,
+        work,
+        lambda: p.code(right + 10, top + 77, "    ...  # stand-in", "soft", 10.5),
+    )
+    layer(
+        work,
+        10.5,
+        lambda: p.code(
+            right + 10, top + 63, "    self._get_proxy_map(proxy, proxies)", "thread", 10.5
+        ),
+    )
+    layer(
+        10.5,
+        None,
+        lambda: p.code(
+            right + 10, top + 63, "    self._get_proxy_map(proxy, proxies)", "merge", 10.5
+        ),
+    )
+
+    view_top = 170
+    for i in range(n):
+        x = right + i * pitch
+        t = 3.0 + 0.3 * i
+
+        def fan(x=x) -> None:
+            p.line(right + 221, top + box_h, x + col / 2, view_top, "soft", "3 3")
+
+        layer(t - 0.2, None, fan)
+
+        def view_text(x=x, i=i) -> None:
+            p.say(x + 8, view_top + 15, f"Agent {i + 1}", "soft", 10)
+            p.code(x + 8, view_top + 32, names[i], "text", 10)
+
+        layer(t, None, view_text)
+
+        def view_box(tone: str, x=x) -> None:
+            p.box(x, view_top, col, bottom - view_top, tone, tone, r=6)
+
+        done = merged_quilt[i]
+        layer(t, work, lambda v=view_box: v("quilt"))
+        layer(work, done, lambda v=view_box: v("thread"))
+        layer(done, None, lambda v=view_box: v("merge"))
+
+        def chip_word(word: str, tone: str, x=x) -> None:
+            badge(p, x + 4, 218, word, tone, 92)
+
+        layer(work, done, lambda c=chip_word: c("filling", "thread"))
+        layer(done, None, lambda c=chip_word: c("merged", "merge"))
+
+    def quilt_disk() -> None:
+        p.say(right, 270, f"{q_mb} MB", "text", 20, weight="600")
+        p.say(right + 78, 270, f"on disk for {n} agents", "soft", 11)
+
+    layer(4.6, None, quilt_disk)
+
+    # --- captions: five words at most, one at a time in each column ---
+    def caption(x: float, words: str, tone: str = "text") -> None:
+        p.say(x, 314, words, tone, 13, weight="600")
+
+    for a, b, words, tone in (
+        (0.5, 2.2, "A full copy each", "text"),
+        (2.2, work + 0.5, "Dependencies installed again", "text"),
+        (work + 0.5, merged_tree[1], "Agent 2 can\u2019t build", "bad"),
+        (merged_tree[1], None, "Merged, Agent 2 last", "text"),
+    ):
+        layer(a, b, lambda w=words, t=tone: caption(left, w, t))
+    for a, b, words in (
+        (0.5, 2.8, "Outline it once"),
+        (2.8, work, "A thin view each"),
+        (work, merged_quilt[3], "Each fills its patch"),
+        (merged_quilt[3], None, "Each merges when done"),
+    ):
+        layer(a, b, lambda w=words: caption(right, w))
+
+    # the stage fades out at the end of the loop, and everything restarts from blank
+    items = p.out[stage:]
+    del p.out[stage:]
+    p.out.append(f'<g id="stage">{"".join(items)}</g>')
+    css.append(
+        f"@keyframes stage{{0%,{pct(HERO_CYCLE - 0.5)}{{opacity:1}}100%{{opacity:0}}}}"
+        f"#stage{{animation:stage {HERO_CYCLE}s linear infinite}}"
+    )
+    css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
+    p.out.insert(0, f"<style>{''.join(css)}</style>")
+    return p.svg(
+        330,
+        f"The same request, add a proxy= argument everywhere proxies= is accepted, given to four agents. "
+        f"With a git worktree each, four full copies appear with their dependencies installed again, {wt_mb} MB in all, "
+        f"Agent 2 cannot build because Client(proxy=) is not written yet, and the merges arrive one at a time. "
+        f"With quilt the outline is written once, four thin views fan out from it, {q_mb} MB in all, "
+        f"each agent fills its patch, and each merges as it finishes.",
+    )
+
+
 PICTURES = {
+    "hero": hero,
     "request": request,
     "flow": flow,
     "flow-tall": flow_tall,
@@ -775,6 +1011,7 @@ PICTURES = {
 if __name__ == "__main__":
     images = Path(sys.argv[1])
     data = json.loads((images.parent / "pages" / "results-live.json").read_text())
+    data["real"] = json.loads((images.parent / "pages" / "results-real.json").read_text())
     for mode in INK:
         for name, draw in PICTURES.items():
             (images / f"{name}-{mode}.svg").write_text(draw(data, mode))

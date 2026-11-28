@@ -1,0 +1,29 @@
+[package]
+name = "quilt"
+version = "0.1.0"
+edition = "2024"
+description = "Git subcommands that let several agents work on one repository at once"
+license = "MIT"
+
+[[bin]]
+name = "git-quilt"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+regex = "1"
+reflink-copy = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha1 = "0.10"
+tree-sitter = "0.27"
+streaming-iterator = "0.1"
+tree-sitter-language-pack = "1.28.0"
+tempfile = "3"
+toml = "0.9"
+indexmap = "2"
+filetime = "0.2"
+
+[profile.release]
+lto = true
+strip = true

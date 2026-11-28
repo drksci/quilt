@@ -115,13 +115,16 @@ def test_a_plan_declares_fills_in_parallel_merges_them_and_merges_the_plan(repo,
     assert {s for s in steps[2:5]} == {
         ("reserve", f"search-{n}") for n in ("index", "query", "rank")
     }
-    assert {s for s in steps[5:8]} == {("fill", f"search-{n}") for n in ("index", "query", "rank")}
-    assert steps[8:] == [  # fills merge into the plan in the order the file lists them
+    # Each fill merges as soon as it is done, in whatever order they finish, and the plan last.
+    for n in ("index", "query", "rank"):
+        assert steps.index(("fill", f"search-{n}")) < steps.index(("merge", f"search-{n}"))
+    assert sorted(s for s in steps[5:] if s[0] == "merge") == [
+        ("merge", "search"),
         ("merge", "search-index"),
         ("merge", "search-query"),
         ("merge", "search-rank"),
-        ("merge", "search"),
     ]
+    assert steps[-1] == ("merge", "search")
     for file, text in FILLS.items():
         assert repo.blob("main", file) == text
     assert repo.git("grep", "-c", PATCH, "main", check=False) == ""
@@ -186,8 +189,8 @@ def test_a_fill_whose_command_fails_stops_the_plan_and_nothing_is_merged(repo, t
     done = repo.quilt("plan", search_plan(tmp_path, {"rank": "exit 3\n"}))
     assert done.code == 1
     assert (True, "fill", "search-rank") in rows(done)
-    assert not [p for p in phases(rows(done)) if p[0] == "merge"]
-    assert repo.git("rev-parse", "main") == head
+    assert ("merge", "search") not in phases(rows(done))  # nothing reaches the main line
+    assert repo.git("rev-parse", "main") == head and "search" in repo.branches()
 
 
 def test_a_declare_step_that_fails_stops_the_plan_at_once(repo, tmp_path):
@@ -242,14 +245,30 @@ def test_the_older_holes_key_still_works_with_no_markers(repo, tmp_path):
     assert repo.blob("main", "gamma.py") == filled and repo.lock_refs() == []
 
 
-def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back_with_a_note(
-    repo, tmp_path
+def waits_for(repo, branch, name, text):
+    """Shell that waits until a file on a branch holds some text: until a fill has merged."""
+    show = f'git -C {repo.path} show {branch}:{name} 2>/dev/null | grep -q "{text}"'
+    return (
+        f"for i in $(seq 1 300); do if {show}; then break; fi; sleep 0.1; done\n{show} || exit 9\n"
+    )
+
+
+@pytest.mark.parametrize("order", ["double first", "scale first", "either"])
+def test_a_fill_that_uses_a_signature_another_fill_changes_is_run_again_whichever_merges_first(
+    repo, tmp_path, order
 ):
+    """Which fill finishes first decides only when double is run again, not whether.
+
+    `double first` merges before the signature changes, so it is sent back after it merged.
+    `scale first` finishes after, so it is sent back before it merges. `either` leaves it to timing.
+    """
     stubs = {
         "scale.py": py_stub("scale", "maths.scale"),
         "double.py": py_stub("double", "maths.double"),
     }
     scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
+    if order == "double first":  # scale waits until double is on the plan's branch
+        scale = waits_for(repo, "maths", "double.py", "scale(n)") + scale
     double = f"""
         echo "$QUILT_NOTE" > {tmp_path}/note-in-env.txt
         echo "$1" > {tmp_path}/note-in-text.txt
@@ -257,19 +276,20 @@ def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back_with_a
         if [ -n "$QUILT_NOTE" ]; then call='scale(n, 2)'; fi
         printf 'def double(n):\\n    return %s\\n' "$call" > double.py
     """
+    if order == "scale first":  # double finishes only once the new signature has merged
+        double = waits_for(repo, "maths", "scale.py", "scale(n, k)") + double
     fills = [
         fill("fill-double", double, ["maths.double"], args="'{note}'"),
         fill("fill-scale", scale, ["maths.scale"]),
     ]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
     assert done.code == 0, done.both
-    steps = [s for s in phases(rows(done)) if s[0] in ("merge", "replan")]
-    assert steps == [
-        ("merge", "fill-scale"),  # the change to the plan goes first
-        ("replan", "fill-double"),  # and the fill that used the old signature is sent back
-        ("merge", "fill-double"),
-        ("merge", "maths"),
-    ]
+    steps = phases(rows(done))
+    assert steps.count(("replan", "fill-double")) == 1  # sent back once, never twice
+    assert ("replan", "fill-scale") not in steps
+    # What must hold: the signature change merged, and double's last merge came after it.
+    last_double = max(i for i, s in enumerate(steps) if s == ("merge", "fill-double"))
+    assert steps.index(("merge", "fill-scale")) < last_double < steps.index(("merge", "maths"))
     assert repo.blob("main", "double.py") == "def double(n):\n    return scale(n, 2)\n"
     assert repo.blob("main", "scale.py") == "def scale(n, k):\n    return n * k\n"
     note = (tmp_path / "note-in-env.txt").read_text().strip()
@@ -281,40 +301,35 @@ def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back_with_a
 def test_a_fill_sent_back_three_times_stops_the_plan_and_says_to_settle_the_signatures(
     repo, tmp_path
 ):
-    """Four fills: b and c change a signature only when sent back, and d uses all three."""
+    """Four fills each change a signature, one after another, and the fifth uses all four.
 
-    def source(n, params, uses):
-        return f"def calc_{n}({params}):\n    return {uses}\n"
-
-    def choose(test, then, otherwise):
-        return f"{test}\n{writes(then)}else\n{writes(otherwise)}fi\n"
-
-    stubs = {f"calc_{n}.py": py_stub(f"calc_{n}", f"calc.{n}") for n in "abcd"}
-    first = {"calc_a.py": source("a", "n, k", "n * k")}
-    note = 'if [ -n "$QUILT_NOTE" ]; then'
-    b = choose(
-        note,
-        {"calc_b.py": source("b", "n, k", "calc_a(n, k)")},
-        {"calc_b.py": source("b", "n", "calc_a(n)")},
-    )
-    c_new = {"calc_c.py": source("c", "n, k", "calc_a(n, k)")}
-    c_sent = {"calc_c.py": source("c", "n", "calc_a(n, 1) + calc_b(n, 1)")}
-    c_first = {"calc_c.py": source("c", "n", "calc_a(n)")}
-    c = (  # sent back once it uses calc_a, and again once it uses calc_b
-        f'case "$QUILT_NOTE" in\n*calc_b*)\n{writes(c_new)};;\n'
-        f'"")\n{writes(c_first)};;\n*)\n{writes(c_sent)};;\nesac\n'
-    )
-    every = "calc_a(n, 1) + calc_b(n, 1) + calc_c(n, 1)"
-    d = choose(
-        note, {"calc_d.py": source("d", "n", every)}, {"calc_d.py": source("d", "n", "calc_a(n)")}
-    )
-    bodies = (writes(first), b, c, d)
-    fills = [fill(f"fill-{n}", t, [f"calc.{n}"]) for n, t in zip("abcd", bodies, strict=True)]
+    Each change merges while the fifth is being run again, so that it is sent back each time.
+    """
+    stubs = {f"calc_{n}.py": py_stub(f"calc_{n}", f"calc.{n}") for n in "1234"}
+    stubs["d.py"] = py_stub("d", "calc.d")
+    uses = " + ".join(f"calc_{n}(n, 1)" for n in "1234")
+    d = f"""
+        n=$(( $(cat {tmp_path}/d.runs 2>/dev/null || echo 0) + 1 ))
+        echo $n > {tmp_path}/d.runs
+        touch {tmp_path}/d.run.$n
+        {waits_for(repo, "calc", "calc_$n.py", "def calc_$n(n, k)")}
+        printf 'def d(n):\\n    return {uses}\\n' > d.py
+    """
+    fills = [fill("fill-d", d, ["calc.d"])]
+    for k in "1234":
+        seen = f"{tmp_path}/d.run.{k}"
+        earlier = (
+            ""
+            if k == "1"
+            else f"for i in $(seq 1 300); do [ -e {seen} ] && break; sleep 0.1; done\n"
+        )
+        body = earlier + writes({f"calc_{k}.py": f"def calc_{k}(n, k):\n    return n * k\n"})
+        fills.append(fill(f"fill-{k}", body, [f"calc.{k}"]))
     head = repo.git("rev-parse", "main")
     done = repo.quilt("plan", write_plan(tmp_path, fills, name="calc", declare=writes(stubs)))
     assert done.code == 1, done.both
     found = rows(done)
-    assert (True, "merge", "fill-d") in found and ("merge", "calc") not in phases(found)
+    assert (True, "merge", "fill-d") in found and ("merge", "calc") not in phases(found), done.both
     assert [who for _, phase, who in found if phase == "replan"].count("fill-d") == 3
     assert "was updated 3 times and the plan was still changing under it" in done.out
     assert "Settle the signatures by hand" in done.out
@@ -328,7 +343,7 @@ def test_a_plan_with_no_branch_name_merges_unrelated_fills_into_the_main_line(re
     ]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name=None))
     assert done.code == 0, done.both
-    assert phases(rows(done))[-2:] == [("merge", "fill-x"), ("merge", "fill-y")]
+    assert sorted(phases(rows(done))[-2:]) == [("merge", "fill-x"), ("merge", "fill-y")]
     assert "x + 100" in repo.blob("main", "lib.py") and "- y" in repo.blob("main", "CHANGES.md")
 
 
@@ -346,3 +361,384 @@ def test_a_plan_whose_check_fails_merges_nothing(repo, tmp_path):
     done = repo.quilt("plan", write_plan(tmp_path, fills, name=None, check="exit 1"))
     assert done.code == 1 and "run the check there, and merge again" in done.out
     assert repo.git("rev-parse", "main") == head and "fill-x" in repo.branches()
+
+
+# --- a fill merges as soon as it is done ---------------------------------------------------
+
+
+def test_a_fill_that_is_done_merges_without_waiting_for_one_that_is_still_running(repo, tmp_path):
+    slow = waits_for(repo, "plan", "fast.txt", "fast") + "echo slow > slow.txt\n"
+    fills = [fill("slow", slow), fill("fast", "echo fast > fast.txt\n")]
+    done = repo.quilt(
+        "plan", write_plan(tmp_path, fills, name="plan", declare="echo plan > plan.txt\n")
+    )
+    assert done.code == 0, done.both
+    steps = phases(rows(done))
+    # slow could only finish once fast was on the plan's branch, though slow is listed first.
+    assert steps.index(("merge", "fast")) < steps.index(("fill", "slow"))
+    assert repo.blob("main", "slow.txt") == "slow\n" and repo.blob("main", "fast.txt") == "fast\n"
+
+
+def test_a_fill_being_sent_back_does_not_hold_up_a_fill_that_is_done(repo, tmp_path):
+    """double is sent back and its second run waits for `other`, which needs double's second run."""
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "double.py": py_stub("double", "maths.double"),
+    }
+    scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
+    double = (
+        waits_for(repo, "maths", "scale.py", "scale(n, k)")
+        + f"""
+        if [ -n "$QUILT_NOTE" ]; then
+            touch {tmp_path}/double.again
+            {waits_for(repo, "maths", "other.txt", "other")}
+            printf 'def double(n):\\n    return scale(n, 2)\\n' > double.py
+        else
+            printf 'def double(n):\\n    return scale(n)\\n' > double.py
+        fi
+    """
+    )
+    other = f"for i in $(seq 1 300); do [ -e {tmp_path}/double.again ] && break; sleep 0.1; done\n"
+    other += f"[ -e {tmp_path}/double.again ] || exit 9\necho other > other.txt\n"
+    fills = [
+        fill("fill-double", double, ["maths.double"]),
+        fill("fill-scale", scale, ["maths.scale"]),
+        fill("fill-other", other),
+    ]
+    done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
+    assert done.code == 0, done.both
+    steps = phases(rows(done))
+    assert steps.index(("merge", "fill-other")) < steps.index(("merge", "fill-double"))
+    assert repo.blob("main", "other.txt") == "other\n"
+
+
+def test_a_refused_merge_does_not_stop_the_fills_that_finish_after_it(repo, tmp_path):
+    head = repo.git("rev-parse", "main")
+    first = "sed -i 's/x + 1/x + 100/' lib.py\n"
+    wait = waits_for(repo, "plan", "lib.py", "x + 100")
+    second = wait + "sed -i 's/x + 1/x + 200/' lib.py\n"
+    third = wait + "echo '- third' >> CHANGES.md\n"
+    fills = [fill("one", first), fill("two", second), fill("three", third)]
+    plan = write_plan(tmp_path, fills, name="plan", declare="echo plan > plan.txt\n")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1
+    assert (True, "merge", "two") in rows(done) and (False, "merge", "three") in rows(done)
+    assert ("merge", "plan") not in phases(rows(done)) and repo.git("rev-parse", "main") == head
+    assert "- third" in repo.blob("plan", "CHANGES.md") and "two" in repo.branches()
+
+
+# --- the outline is committed first, and checked before any fill starts --------------------
+
+
+def outline_files(by_marker=True):
+    """The seams of the search plan with working stand-ins, each marked for the fill it is for."""
+    files = {}
+    for who, (file, patch) in {
+        "index": ("search_index.py", "search.index"),
+        "query": ("search_query.js", "search.query"),
+    }.items():
+        mark = f"{patch} for search-{who}" if by_marker else patch
+        files[file] = STUBS[file].replace(patch, mark)
+    return files
+
+
+def outline_plan(repo, tmp_path, files=None, by_marker=True, check=None, branch="search", **kw):
+    """The outline committed to the plan's branch by an agent, and a plan file that names it."""
+    repo.put(branch, files or outline_files(by_marker))
+    fills = []
+    for who, (file, patch) in {
+        "index": ("search_index.py", "search.index"),
+        "query": ("search_query.js", "search.query"),
+    }.items():
+        body = f"[ -e {tmp_path}/checked ] || exit 9\n" + writes({file: FILLS[file]})
+        fills.append(fill(f"search-{who}", body, None if by_marker else [patch]))
+    return write_plan(tmp_path, fills, name=branch, check=check, **kw)
+
+
+def test_an_outline_already_on_the_plans_branch_is_checked_and_then_the_fills_run(repo, tmp_path):
+    plan = outline_plan(repo, tmp_path, check=f"touch {tmp_path}/checked")
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both  # each fill exits 9 if the check had not run before it
+    steps = phases(rows(done))
+    assert steps[:2] == [("outline", "search"), ("check", "search")]
+    assert ("declare", "search") not in steps
+    assert steps.index(("check", "search")) < steps.index(("fill", "search-index"))
+    for file in ("search_index.py", "search_query.js"):
+        assert repo.blob("main", file) == FILLS[file]
+    assert repo.git("grep", "-c", PATCH, "main", check=False) == ""
+    assert repo.branches() == ["main"] and repo.views() == []
+
+
+def test_a_patch_can_be_given_to_a_fill_by_the_plan_file_in_place_of_a_marker(repo, tmp_path):
+    plan = outline_plan(repo, tmp_path, by_marker=False, check=f"touch {tmp_path}/checked")
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both
+    assert ("reserve", "search-index") in phases(rows(done))
+
+
+def test_a_check_that_fails_on_the_outline_starts_no_fill_and_says_what_to_do(repo, tmp_path):
+    head = repo.git("rev-parse", "main")
+    plan = outline_plan(repo, tmp_path, check="echo broken stand-in; exit 1")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1
+    assert (True, "check", "search") in rows(done)
+    assert "fill" not in {phase for phase, _ in phases(rows(done))}
+    assert "fails on the outline in 'search', so no fill was started" in done.out
+    assert "git quilt run search -- COMMAND" in done.out and "run the plan again" in done.out
+    assert repo.git("rev-parse", "main") == head and repo.lock_refs() == []
+
+
+def test_the_outline_check_is_run_on_the_outline_and_changes_nothing_on_the_branch(repo, tmp_path):
+    seen = tmp_path / "seen.txt"
+    plan = outline_plan(
+        repo, tmp_path, check=f"cat search_index.py > {seen}; touch {tmp_path}/checked; touch junk"
+    )
+    before = repo.git("rev-parse", "search")
+    assert repo.quilt("plan", plan, "--keep").code == 0
+    assert "NotImplementedError" in seen.read_text()  # it saw the stand-in, not a fill
+    assert "junk" not in repo.tracked("search")
+    assert repo.git("rev-parse", "search") != before  # the fills merged into it
+
+
+def test_a_patch_a_fill_lists_that_the_outline_does_not_mark_is_refused_before_any_fill(
+    repo, tmp_path
+):
+    plan = outline_plan(repo, tmp_path, by_marker=False, check=f"touch {tmp_path}/checked")
+    text = (tmp_path / "plan.toml").read_text().replace('["search.query"]', '["search.nothere"]')
+    (tmp_path / "plan.toml").write_text(text)
+    done = repo.quilt("plan", plan)
+    assert done.code == 1 and (True, "outline", "search") in rows(done)
+    assert "have no marker on search: search.nothere" in done.out
+    assert f"Add `{PATCH} ID for BRANCH` to each stand-in" in done.out
+    assert "fill" not in {phase for phase, _ in phases(rows(done))}
+
+
+def test_a_patch_with_no_fill_or_for_a_branch_that_is_no_fill_is_refused_before_any_fill(
+    repo, tmp_path
+):
+    files = outline_files()
+    files["search_rank.rs"] = STUBS["search_rank.rs"]  # a patch no fill is for
+    files["search_other.py"] = py_stub("other", "search.other for elsewhere")
+    plan = outline_plan(repo, tmp_path, files=files, check=f"touch {tmp_path}/checked")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1 and (True, "outline", "search") in rows(done)
+    assert "marked for a branch that is not a fill: search.other" in done.out
+    assert "with no fill: search.rank" in done.out
+    assert "Give each a fill" in done.out and "fill" not in {p for p, _ in phases(rows(done))}
+
+
+@pytest.mark.parametrize("exists", [False, True])
+def test_a_plan_branch_with_no_outline_is_refused_and_says_how_to_make_one(repo, tmp_path, exists):
+    if exists:
+        repo.git("branch", "search")
+    plan = write_plan(tmp_path, [fill("search-index", "true\n")], name="search")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1 and (True, "outline", "search") in rows(done)
+    assert "The plan branch 'search' has no outline" in done.out
+    assert ("no different from main" if exists else "not there") in done.out
+    assert "git quilt run search -- COMMAND" in done.out and "`declare` command" in done.out
+    assert [p for p in phases(rows(done)) if p[0] == "fill"] == []
+
+
+def test_a_plan_branch_that_is_behind_the_main_line_is_updated_first(repo, tmp_path):
+    plan = outline_plan(repo, tmp_path, check=f"touch {tmp_path}/checked")
+    repo.write("CHANGES.md", "# Changes\n\n- first\n- later\n")
+    repo.commit("main moved on")
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both
+    assert phases(rows(done))[0] == ("update", "search")
+    assert "- later" in repo.blob("main", "CHANGES.md")
+    assert repo.blob("main", "search_index.py") == FILLS["search_index.py"]
+
+
+def test_a_plan_branch_that_conflicts_with_the_main_line_is_refused_with_the_next_step(
+    repo, tmp_path
+):
+    plan = outline_plan(repo, tmp_path, check=f"touch {tmp_path}/checked")
+    repo.write("search_index.py", "def build_index(items):\n    return items\n")
+    repo.commit("main wrote it too")
+    head = repo.git("rev-parse", "main")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1 and rows(done) == [(True, "update", "search")]
+    assert "The plan branch 'search' is out of date: main has moved on, and the two conflict" in (
+        done.out
+    )
+    assert "git quilt run search -- git merge main" in done.out
+    assert repo.git("rev-parse", "main") == head
+    assert "<<<<<<<" not in repo.blob("search", "search_index.py")  # the half merge was undone
+
+
+def test_the_plans_check_runs_on_each_signature_change_and_on_the_final_merge(repo, tmp_path):
+    ran = tmp_path / "ran.txt"
+    files = {"scale.py": py_stub("scale", "maths.scale for fill-scale").replace("(n)", "(n)")}
+    repo.put("maths", files)
+    scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
+    fills = [fill("fill-scale", f"touch {tmp_path}/checked\n" + scale)]
+    plan = write_plan(
+        tmp_path, fills, name="maths", check=f"echo run >> {ran}; touch {tmp_path}/checked"
+    )
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both
+    # once on the outline, once where the signature of scale changed, and once at the end
+    assert ran.read_text().count("run") == 3
+    assert "Tests passed first" in done.out and "it changes scale()" in done.out
+
+
+def test_the_plans_check_runs_on_the_final_merge_even_when_no_signature_changed(repo, tmp_path):
+    ran = tmp_path / "ran.txt"
+    check = f"echo run >> {ran}"
+    plan = search_plan(tmp_path, check=check)
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both
+    assert ran.read_text().count("run") == 1  # the fills only fill bodies: only the end is checked
+    assert "Tests passed first" in done.out
+
+
+def test_a_failing_check_stops_the_plans_final_merge_even_when_no_signature_changed(repo, tmp_path):
+    head = repo.git("rev-parse", "main")
+    done = repo.quilt("plan", search_plan(tmp_path, check="exit 1"))
+    assert done.code == 1 and (True, "merge", "search") in rows(done)
+    assert "run the check there, and merge again" in done.out
+    assert repo.git("rev-parse", "main") == head
+
+
+def test_unlock_for_a_branch_releases_the_patches_its_markers_name(repo, tmp_path):
+    repo.put("plan", outline_files())
+    nothing = repo.quilt("unlock", "--for", "elsewhere")
+    assert nothing.code == 1 and "nothing matching is locked" in nothing.err
+    done = repo.quilt("unlock", "--for", "search-index")
+    assert done.code == 0, done.both
+    assert "Released the patch search.index, marked for search-index." in done.out
+    assert "search.query" not in done.out
+    seen = {p["id"]: p["assigned"] for p in repo.task("plan")["patches"]}
+    assert seen == {"search.index": None, "search.query": "search-query"}
+    # a branch may now fill it, and a second release finds nothing left
+    assert repo.quilt("unlock", "--for", "search-index").code == 1
+    marker = f"    {PATCH} search.index for search-index\n"
+    repo.change("other", "search_index.py", marker, "", "--from", "plan", base="plan")
+    assert "Merged 'other' into plan" in repo.quilt("merge", "other").out
+
+
+def test_marker_text_in_a_plan_file_or_a_declare_script_is_not_a_patch(repo, tmp_path):
+    declare = f"cat > search_index.py <<'END_OF_FILE'\n{STUBS['search_index.py']}END_OF_FILE\n"
+    repo.write("plans/declare-search.sh", declare + f"# {PATCH} search.index\n")
+    repo.write("plans/search.plan.toml", f"# marks each stand-in: {PATCH} search.index\n")
+    repo.write("tools/declare.sh", f"echo '# {PATCH} search.other'\n")
+    repo.commit("the plan's own files")
+    fills = [
+        fill(
+            "search-index", writes({"search_index.py": FILLS["search_index.py"]}), ["search.index"]
+        )
+    ]
+    write_plan(tmp_path, fills, declare=declare)
+    text = (tmp_path / "plan.toml").read_text()
+    (tmp_path / "plan.toml").write_text(
+        text.replace(f"sh {tmp_path}/declare.sh", "sh plans/declare-search.sh")
+    )
+    done = repo.quilt("plan", str(tmp_path / "plan.toml"))
+    assert done.code == 0, done.both
+    assert repo.blob("main", "search_index.py") == FILLS["search_index.py"]
+    assert repo.quilt("status").out.count("search.other") == 0
+
+
+def test_a_prompt_can_come_from_a_file_so_the_plan_needs_no_quoting(repo, tmp_path):
+    prompt = 'Don\'t "quote" this: $HOME `date` \\ {note}\nSecond line.\n'
+    (tmp_path / "prompt.md").write_text(prompt)
+    body = (
+        'cat "$QUILT_PROMPT_FILE" > seen-file.txt\nprintf \'%s\' "$QUILT_PROMPT" > seen-env.txt\n'
+        'cat "$1" > seen-arg.txt\n'
+    )
+    fills = [fill("one", body, args="{prompt_file}")]
+    plan = write_plan(tmp_path, fills, name=None)
+    text = (
+        (tmp_path / "plan.toml")
+        .read_text()
+        .replace('run = "', 'prompt_file = "prompt.md"\nrun = "')
+    )
+    (tmp_path / "plan.toml").write_text(text)
+    done = repo.quilt("plan", plan)
+    assert done.code == 0, done.both
+    assert repo.blob("main", "seen-file.txt") == prompt
+    assert repo.blob("main", "seen-env.txt") == prompt
+    assert repo.blob("main", "seen-arg.txt") == prompt
+
+
+def test_a_prompt_file_that_cannot_be_read_is_refused_before_anything_starts(repo, tmp_path):
+    (tmp_path / "bad.toml").write_text(
+        '[[fill]]\nbranch = "a"\nrun = "true"\nprompt_file = "nope.md"\n'
+    )
+    done = repo.quilt("plan", str(tmp_path / "bad.toml"))
+    assert done.code == 1 and done.out == ""
+    assert "The prompt_file of 'a' in" in done.err and "nope.md" in done.err
+    assert "relative to the plan file" in done.err and repo.branches() == ["main"]
+
+
+# --- a check that fails on a clean merge parks the fill before anyone is asked -------------
+
+
+def parking_plan(repo, tmp_path, check):
+    """`one` needs the module `two` writes, and `two` waits until `one` has been parked."""
+    log = tmp_path / "steps.jsonl"
+    edit = (
+        "sed -i 's/^import os$/import os\\nimport newmod/; s/def alpha(x)/def alpha(x, y=0)/' "
+        "lib.py\n"
+    )
+    park = (
+        f'for i in $(seq 1 300); do grep -q \'"phase": "park"\' {log} && break; sleep 0.1; done\n'
+    )
+    two = park + "echo 'VALUE = 1' > newmod.py\n"
+    fills = [fill("one", edit), fill("two", two)]
+    return write_plan(tmp_path, fills, name=None, check=check), log
+
+
+def test_a_check_that_fails_on_a_clean_merge_parks_the_fill_and_merges_it_after_the_others(
+    repo, tmp_path
+):
+    plan, log = parking_plan(repo, tmp_path, "python3 -c 'import lib'")
+    done = repo.quilt("plan", plan, "--log", str(log))
+    assert done.code == 0, done.both
+    found = rows(done)
+    steps = phases(found)
+    assert (
+        steps.index(("park", "one")) < steps.index(("merge", "two")) < steps.index(("merge", "one"))
+    )
+    assert (False, "park", "one") in found and (True, "merge", "one") not in found
+    assert "Parked: the check `python3 -c 'import lib'` failed on the merged result" in done.out
+    assert "Tests passed first" in done.out  # the second try ran the check again, and it passed
+    assert "import newmod" in repo.blob("main", "lib.py") and "VALUE" in repo.blob(
+        "main", "newmod.py"
+    )
+    assert repo.branches() == ["main"]
+
+
+def test_a_parked_fill_whose_check_still_fails_is_refused_and_nothing_bad_reaches_the_main_line(
+    repo, tmp_path
+):
+    plan, log = parking_plan(repo, tmp_path, "python3 -c 'import lib; import neverthere'")
+    head = repo.git("rev-parse", "main")
+    done = repo.quilt("plan", plan, "--log", str(log))
+    assert done.code == 1
+    steps = phases(rows(done))
+    assert steps.index(("park", "one")) < steps.index(("merge", "two"))
+    assert (True, "merge", "one") in rows(done)  # the last row says why, for whoever settles it
+    assert "run the check there, and merge again" in done.out
+    assert "import newmod" not in repo.blob("main", "lib.py")
+    assert repo.git("rev-parse", "main") != head and "one" in repo.branches()
+
+
+def test_a_word_in_a_changelog_does_not_send_a_fill_back(repo, tmp_path):
+    """`scale` is in the prose of a document, not in code that calls it, so nothing is re-run."""
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "notes.py": py_stub("notes", "maths.notes"),
+    }
+    scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
+    prose = waits_for(repo, "maths", "scale.py", "scale(n, k)") + (
+        "echo 'Call scale with a factor.' >> CHANGES.md\n"
+        + writes({"notes.py": "def notes(n):\n    return n\n"})
+    )
+    fills = [fill("fill-notes", prose, ["maths.notes"]), fill("fill-scale", scale, ["maths.scale"])]
+    done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
+    assert done.code == 0, done.both
+    assert "replan" not in {phase for phase, _ in phases(rows(done))}
+    assert "Call scale with a factor." in repo.blob("main", "CHANGES.md")

@@ -28,7 +28,7 @@ from .git import NULL, Blobs, GitError, git
 from .patches import PATCH
 
 REFS = "refs/quilt/locks/"
-TASK, PERSON = "task", "person"
+TASK, PERSON, RELEASED = "task", "person", "released"
 IDLE = int(os.environ.get("QUILT_LOCK_IDLE", 8 * 3600))  # seconds before a task's lock lapses
 
 
@@ -89,17 +89,25 @@ def take(repo: str, holder: str, surfaces: list[str], by: str = TASK, last_seen=
                         or (by == PERSON and Lock(surface, "", by, 0).covers(lock.surface))
                     )
                     and (lock.holder, lock.by) != (holder, by)
+                    and lock.by != RELEASED
                 ),
                 None,
             )
             old = NULL
+            if surface in existing and existing[surface][0].by == RELEASED and by != RELEASED:
+                old = existing[surface][1]  # a patch that was released can be given out again
             if blocker:
                 lock, sha = blocker
                 seen = last_seen(lock.holder) if last_seen and lock.by == TASK else 0
                 if not lock.lapsed(seen) or lock.surface != surface:
                     raise GitError(_refusal(surface, lock))
                 old = sha  # a lapsed lock on this very surface is taken over
-            if surface in existing and existing[surface][0].holder == holder and not blocker:
+            if (
+                surface in existing
+                and existing[surface][0].holder == holder
+                and existing[surface][0].by == by
+                and not blocker
+            ):
                 continue
             body = json.dumps(asdict(Lock(surface, holder, by, int(time.time()))))
             blob = git(repo, "hash-object", "-w", "--stdin", stdin=body.encode()).strip()

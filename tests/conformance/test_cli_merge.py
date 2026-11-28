@@ -358,3 +358,14 @@ def test_run_merge_runs_the_found_check_and_stops_when_it_fails(repo):
     done = repo.quilt("run", "quick", "--merge", "--", "sh", "-c", script)
     assert done.code == 1 and "CHECK-FAILED" in done.err and "nothing was merged" in done.err
     assert new not in repo.blob("main", "lib.py") and "quick" in repo.branches()
+
+
+def test_two_branches_that_add_the_same_lines_in_the_same_place_merge_without_a_conflict(repo):
+    """Git takes an identical change once: a refusal here would come from elsewhere."""
+    alias = "import typing\n\nProxyTypes = typing.Union[str, bytes]\n"
+    for branch in ("one", "two"):
+        repo.change(branch, "lib.py", "import os\n", "import os\n" + alias)
+    assert "Merged 'one' into main" in repo.quilt("merge", "one").out
+    done = repo.quilt("merge", "two")
+    assert done.code == 0, done.both
+    assert repo.blob("main", "lib.py").count("ProxyTypes = ") == 1

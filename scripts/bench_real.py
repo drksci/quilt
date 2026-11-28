@@ -9,6 +9,11 @@ on the parts at the same time, each on its own branch, each merges as it finishe
 refused merge is settled, and the tests the commit added, which the agents never saw, judge the
 main line.
 
+The same orchestrator call also writes the shared seams (new types, parameters and signatures,
+with working stand-in bodies marked `quilt:patch ID for part-K`) into a copy of the repository.
+Its diff is the outline. The quilt arm commits it to a plan branch, `git quilt plan` checks it
+before any part starts, and the parts start from it. The worktree arm does not use it.
+
 With --dry-run no model is called. A fixed split of the real commit stands in for the orchestrator,
 and each agent applies its share of the commit's diff. That measures the mechanics, and shows
 whether the parts of a real change merge. With --agent each is a real agent, given by the same
@@ -26,6 +31,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -42,6 +48,24 @@ SETTLE = (
 # merges is the same on every run.
 STAGGER = 0.4
 
+# The method `outline` asks for the shared seams as well. The method `default` does not, and the
+# parts then say nothing about them.
+ORCHESTRATE_OUTLINE = (
+    'The maintainers of {repository} have been asked: "{request}"\n\nYou lead {n} engineers who '
+    "will do this at the same time, each in their own copy of this repository, without waiting "
+    "for each other. Look at the code, then divide the work into {n} parts.\n\n"
+    "Before they start, write the shared seams into this copy yourself, and only those: every new "
+    "type, alias, parameter or function signature that more than one part needs or calls. Give "
+    "each new or changed function a working stand-in body, not a blank: its final signature and a "
+    "body that returns a simple value of the right type, so that the code still imports and the "
+    "existing tests still run. Where an engineer is to replace a stand-in, put the comment "
+    "`quilt:patch ID for part-K generated` on a line of its body, where ID is a short name such as "
+    "`proxy.map` and K is the number of the part that fills it; the engineer deletes that line "
+    "when done. Write nothing that is one engineer's own part, and change no test.\n\n"
+    "Then reply with only a JSON list of {n} strings, one for each engineer: in plain words, what "
+    "to change and where. Write each so that it makes sense whether or not the seams are already "
+    "in the code. Do not mention tests."
+)
 ORCHESTRATE = (
     'The maintainers of {repository} have been asked: "{request}"\n\nYou lead {n} engineers who '
     "will do this at the same time, each in their own copy of this repository, without waiting "
@@ -52,8 +76,9 @@ ORCHESTRATE = (
 WORK = (
     'A request has been made of this repository: "{request}"\n\nIt is shared between {n} '
     "engineers who work at the same time. Your part is: {told}\n\nDo only your part; the others "
-    "do the rest. Run the existing tests for the code you change with "
-    "`{without}{existing}`, and do not break them."
+    "do the rest. If a function you are to write has a stand-in body with a comment line that "
+    "contains `quilt:patch`, replace the body and delete that comment line. Run the existing "
+    "tests for the code you change with `{without}{existing}`, and do not break them."
 )
 
 
@@ -116,12 +141,36 @@ def begin(
             arm.steps.append({**asked, "start": 0.0, "shared": True})
             parts = json.loads(shared.read_text())
         else:
-            prompt = ORCHESTRATE.format(repository=task.repository, request=task.request, n=n)
+            outlined = base.HARNESS == "outline"
+            prompt = (ORCHESTRATE_OUTLINE if outlined else ORCHESTRATE).format(
+                repository=task.repository, request=task.request, n=n
+            )
+            # With the outline method the orchestrator works in a copy of the main line, which
+            # it may edit. What it changes there is the outline, and both tools start from it.
+            copy, git = scratch / "outline-copy", f"git -C {arm.repo}"
+            if outlined:
+                subprocess.run(
+                    f"{git} worktree add -q --detach {copy} HEAD", shell=True, check=True
+                )
             arm.step(
                 "orchestrate",
                 "orchestrator",
                 base.ask_agent(scratch, f"{tag}-orchestrator", prompt),
+                cwd=str(copy) if outlined else None,
             )
+            if outlined:
+                subprocess.run(
+                    f"git add -A && git diff --cached --binary > {scratch}/outline.patch",
+                    shell=True,
+                    cwd=copy,
+                    check=False,
+                )
+                subprocess.run(
+                    f"{git} worktree remove --force {copy}",
+                    shell=True,
+                    check=False,
+                    capture_output=True,
+                )
             parts = split_of(reply_of(scratch, f"{tag}-orchestrator"), n)
             shared.write_text(json.dumps(parts, indent=1) + "\n")
         return [
@@ -149,10 +198,14 @@ def begin(
     return [(part, run[part["branch"]]) for part in parts]
 
 
+# What branches are measured against: the main line, or the plan branch when the outline is used.
+BASE = "main"
+
+
 def changed(repo: str, branch: str) -> list[str]:
     """The files a branch changed since it left the main line."""
     done = subprocess.run(
-        ["git", "-C", repo, "diff", "--name-only", f"main...{branch}"],
+        ["git", "-C", repo, "diff", "--name-only", f"{BASE}...{branch}"],
         capture_output=True,
         text=True,
         check=False,
@@ -181,7 +234,7 @@ def shape(repo: str, branch: str, files: list[str]) -> dict:
     from quilt.units import TOP, units
 
     start = subprocess.run(
-        ["git", "-C", repo, "merge-base", "main", branch], capture_output=True, text=True
+        ["git", "-C", repo, "merge-base", BASE, branch], capture_output=True, text=True
     ).stdout.strip()
     changed: set[str] = set()
     edge: set[str] = set()
@@ -271,6 +324,12 @@ def counted(out: dict, arm: base.Arm, scratch: Path, tag: str) -> None:
         "fill"  # `attach` reads the runs of fills; the orchestrator's is read the same way
     )
     out.update(base.attach(steps, scratch, tag))
+    for step in steps:  # how long each turn and each tool took, to tell a slow agent from a stall
+        turns = step.get("trace") or []
+        if turns:
+            step["turn_seconds"] = round(sum(t["end"] - t["start"] for t in turns) / len(turns), 2)
+            tools = [x["end"] - x["start"] for t in turns for x in t["tools"]]
+            step["slowest_tool_seconds"] = round(max(tools), 1) if tools else 0.0
     first["phase"] = "orchestrate"
     if first.get("shared"):  # read from the first tool's run, so add it to this one's totals
         for total in ("turns", "cost_usd", "tokens_in", "tokens_out"):
@@ -283,16 +342,33 @@ def counted(out: dict, arm: base.Arm, scratch: Path, tag: str) -> None:
 def worktree_arm(
     task: real.Task, repo: str, scratch: Path, source: Path, clones: Path, n: int, touched: dict
 ) -> dict:
+    """A worktree per agent. With the outline method the outline is committed to a base branch,
+    each worktree is made from it, merges go into that branch, and it merges into main at the end."""
+    global BASE
     arm, trees = base.Arm(repo, list(task.focus)), scratch / f"wt-{task.key}"
     parts = begin(arm, task, source, scratch, f"{task.key}-worktree", n)
     (scratch / "settle.sh").write_text(SETTLE)
+    outline = scratch / "outline.patch"
+    plan, into = None, repo
+    if base.HARNESS == "outline" and outline.exists() and outline.read_text().strip():
+        plan, into = "plan", f"{trees}/plan"
+        made = arm.step(
+            "declare",
+            plan,
+            f"git worktree add -q {into} -b {plan} main && cd {into} && "
+            f"git apply --whitespace=nowarn {outline} && git add -A && git commit -qm 'Outline'",
+        )
+        if not made:
+            plan, into = None, repo
+    start = plan or "main"
+    BASE = start
 
     def work(branch: str, run: str) -> None:
         tree = f"{trees}/{branch}"
         arm.step(
             "workspace",
             branch,
-            f"for n in 1 2 3 4 5; do git worktree add -q {tree} -b {branch} main 2>/dev/null && break; git branch -qD {branch} 2>/dev/null; sleep 0.2; done; cd {tree} && {task.install}",
+            f"for n in 1 2 3 4 5; do git worktree add -q {tree} -b {branch} {start} 2>/dev/null && break; git branch -qD {branch} 2>/dev/null; sleep 0.2; done; cd {tree} && {task.install}",
         )
         arm.step(
             "fill",
@@ -302,9 +378,10 @@ def worktree_arm(
         )
         record(repo, branch, touched)
 
-    def merge(branch: str) -> None:
-        if not arm.step("merge", branch, f"git merge -q --no-edit {branch}"):
-            if base.LIVE:  # a real agent is asked to settle it, in the main checkout
+    def merge(branch: str, final: bool = False) -> None:
+        here = None if final or into == repo else into
+        if not arm.step("merge", branch, f"git merge -q --no-edit {branch}", cwd=here):
+            if base.LIVE:  # a real agent is asked to settle it, where the merge stopped
                 ask = (
                     f"`git merge {branch}` has just stopped with conflicts in this checkout. Resolve them, "
                     "keeping what both sides intended wherever they do not contradict each other. Run the "
@@ -312,11 +389,14 @@ def worktree_arm(
                     "finish the merge with a commit."
                 )
                 tag = f"{task.key}-worktree-settle-{branch}"
-                arm.step("settle", branch, base.ask_agent(scratch, tag, ask))
+                arm.step("settle", branch, base.ask_agent(scratch, tag, ask), cwd=here)
             else:
-                arm.step("settle", branch, f"sh {scratch}/settle.sh")
+                arm.step("settle", branch, f"sh {scratch}/settle.sh", cwd=here)
 
     together(arm, parts, work, merge)
+    if plan:  # the plan's branch joins the main line once, at the end
+        merge(plan, final=True)
+    BASE = "main"
     disk = base.megabytes(str(trees))
     out = finish(arm, task, repo, clones, disk)
     if base.LIVE:
@@ -333,36 +413,86 @@ def worktree_arm(
 def quilt_arm(
     task: real.Task, repo: str, scratch: Path, source: Path, clones: Path, n: int, touched: dict
 ) -> dict:
+    """The outline on a plan branch and checked, then every part from it, each merged as it is done."""
     arm = base.Arm(repo, list(task.focus))
     parts = begin(arm, task, source, scratch, f"{task.key}-quilt", n)
-    (scratch / "settle.sh").write_text("git merge -q --no-edit main || true\n" + SETTLE)
     quilt, check, peak = f"{base.QUILT} -C {repo}", shlex.quote(task.check), [0]
+    outline = scratch / "outline.patch"
+    used = base.HARNESS == "outline" and outline.exists() and outline.read_text().strip()
+    plan = "plan" if used else None
+    if plan and not arm.step(
+        "declare", plan, f"{quilt} run {plan} -- git apply --whitespace=nowarn {outline}"
+    ):
+        plan = None  # the outline did not apply: say so, and run the parts without it
+    log = scratch / "plan.jsonl"
+    for attempt in (plan, None):
+        lines = [f'check = """{task.check}"""'] + ([f'name = "{attempt}"'] if attempt else [])
+        for part, run in parts:
+            lines += ["", "[[fill]]", f'branch = "{part["branch"]}"', f"run = '''{run}'''"]
+        (scratch / "plan.toml").write_text("\n".join(lines) + "\n")
+        shift = time.perf_counter() - arm.zero
+        with subprocess.Popen(
+            [base.QUILT, "-C", repo, "plan", str(scratch / "plan.toml"), "--log", str(log)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ) as running:
+            while running.poll() is None:
+                peak[0] = max(peak[0], base.megabytes(f"{repo}/.git/quilt"))
+                time.sleep(0.2)
+        before = len(arm.steps)
+        arm.absorb(str(log), shift)
+        arm.zero = time.perf_counter() - max(s["start"] + s["seconds"] for s in arm.steps)
+        early = [
+            s
+            for s in arm.steps[before:]
+            if not s["ok"] and s["phase"] in ("update", "outline", "check")
+        ]
+        if not (early and attempt):
+            break
+        # The outline was refused before any part started, so nothing is lost but its time.
+        # Start again from the main line with no plan branch.
+        subprocess.run(
+            f"git branch -qD {attempt}; git for-each-ref --format='%(refname)' refs/quilt/locks "
+            "| xargs -r -n1 git update-ref -d",
+            shell=True,
+            cwd=repo,
+            capture_output=True,
+        )
+        plan = None
+    peak[0] = max(peak[0], base.megabytes(f"{repo}/.git/quilt"))
+    into = plan or "main"
 
-    def work(branch: str, run: str) -> None:
-        arm.step("fill", branch, f"{quilt} run {branch} -- {run}")
-        record(repo, branch, touched)
-        peak[0] = max(peak[0], base.megabytes(f"{repo}/.git/quilt"))
-
-    def merge(branch: str) -> None:
-        step = arm.step("merge", branch, f"{quilt} merge {branch} --check {check}")
-        if step:
-            return
-        if base.LIVE:  # the agent is handed quilt's own refusal, and nothing else
+    def settle(branch: str, said: str) -> None:
+        """A refused merge is handed to an agent with quilt's own words, and merged again."""
+        if base.LIVE:
             ask = (
-                "Your branch could not be merged into main. This is what the merge said:\n\n"
-                f"{arm.steps[-1]['output']}\n\nYou are on that branch now. Run `git merge main`, put right "
+                "Your branch could not be merged. This is what the merge said:\n\n"
+                f"{said}\n\nYou are on that branch now. Run `git merge {into}`, put right "
                 "whatever is needed, run the tests for the files you touched with "
                 f"{real.without(task)}{task.existing}, and commit."
             )
             tag = f"{task.key}-quilt-settle-{branch}"
-            arm.step(
-                "settle", branch, f"{quilt} run {branch} -- {base.ask_agent(scratch, tag, ask)}"
-            )
+            asked = base.ask_agent(scratch, tag, ask)
+            arm.step("settle", branch, f"{quilt} run {branch} -- {asked}")
         else:
+            (scratch / "settle.sh").write_text(f"git merge -q --no-edit {into} || true\n" + SETTLE)
             arm.step("settle", branch, f"{quilt} run {branch} -- sh {scratch}/settle.sh")
         arm.step("merge", branch, f"{quilt} merge {branch} --check {check}")
 
-    together(arm, parts, work, merge)
+    refused = [s for s in arm.steps if s["phase"] == "merge" and not s["ok"] and s["who"] != plan]
+    for step in refused:
+        settle(step["who"], step["output"])
+    kept = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "--verify", "-q", f"refs/heads/{plan}"],
+        capture_output=True,
+        check=False,
+    )
+    if (
+        plan
+        and kept.returncode == 0
+        and not arm.step("merge", plan, f"{quilt} merge {plan} --check {check}")
+    ):
+        settle(plan, arm.steps[-1]["output"])
     out = finish(arm, task, repo, clones, peak[0])
     if base.LIVE:
         counted(out, arm, scratch, f"{task.key}-quilt")
@@ -405,7 +535,14 @@ def system() -> str:
 
 
 def main(
-    key: str, out: str, work: str, clones: str | None, model: str | None, n: int, tools: list[str]
+    key: str,
+    out: str,
+    work: str,
+    clones: str | None,
+    model: str | None,
+    n: int,
+    tools: list[str],
+    reuse: str | None = None,
 ) -> None:
     base.LIVE = model
     task, root = real.TASKS[key], Path(work).resolve()
@@ -418,6 +555,9 @@ def main(
     source, scratch = real.clone(task, clones_at), Path(repo).parent / "scratch"
     shutil.rmtree(scratch, ignore_errors=True)
     scratch.mkdir()
+    for name in ("split.json", "orchestrate.json", "outline.patch") if reuse else ():
+        # An earlier run's orchestrator call, charged to this run as it was to that one.
+        shutil.copy(Path(reuse) / name, scratch / name)
     entry = {
         "key": task.key,
         "title": task.title,
@@ -502,7 +642,13 @@ if __name__ == "__main__":
         dest="harness",
         choices=sorted(base.HARNESSES),
         default="default",
-        help="a method layered on the agent (default: the agent on its own)",
+        help="how the work is set up: default is the parts alone; outline gives every tool the same "
+        "shared seams to start from",
+    )
+    parser.add_argument(
+        "--reuse",
+        metavar="SCRATCH",
+        help="start from the orchestrator's call in an earlier run's scratch directory",
     )
     parser.add_argument(
         "--n", type=int, default=4, help="how many agents work at once (default: 4)"
@@ -525,4 +671,5 @@ if __name__ == "__main__":
         given.model if given.agent else None,
         given.n,
         given.tool or sorted(TOOLS),
+        given.reuse,
     )

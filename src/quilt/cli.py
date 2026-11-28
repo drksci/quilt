@@ -11,7 +11,7 @@ import os
 import sys
 from dataclasses import asdict
 
-from . import __version__, locks, mcp, task, view
+from . import __version__, locks, mcp, patches, task, view
 from . import merge as merges
 from . import plan as plans
 from . import status as statuses
@@ -151,14 +151,23 @@ def _dispatch(args: argparse.Namespace) -> int:
         if not args.surface and not args.task:
             raise GitError("name what to unlock: `git quilt unlock SURFACE` or `--for BRANCH`.")
         dropped = locks.release(repo, args.task, args.surface and args.surface.rstrip("/"))
-        if not dropped:
+        by_marker = (
+            patches.release_marked(repo, args.task) if args.task and not args.surface else []
+        )
+        if not dropped and not by_marker:
             raise GitError("nothing matching is locked. List the locks with `git quilt locks`.")
         print(
             "\n".join(
-                f"Released {lock.surface}, assigned to {lock.holder}."
-                if lock.by == locks.TASK
-                else f"Unlocked {lock.surface}, held by {lock.holder}."
-                for lock in dropped
+                [
+                    f"Released {lock.surface}, assigned to {lock.holder}."
+                    if lock.by == locks.TASK
+                    else f"Unlocked {lock.surface}, held by {lock.holder}."
+                    for lock in dropped
+                ]
+                + [
+                    f"Released the patch {patch_id}, marked for {args.task}."
+                    for patch_id in by_marker
+                ]
             )
         )
     elif name == "init":

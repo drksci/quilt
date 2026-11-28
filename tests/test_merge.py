@@ -196,14 +196,15 @@ run = "{fill.format("d")} && echo '- add d' >> CHANGES.md"
 """
     )
     log = plan.run(path, str(work / "plan.toml"), str(work / "steps.jsonl"))
-    assert [(s["phase"], s["who"], s["ok"]) for s in log.steps if s["phase"] != "fill"] == [
+    steps = [(s["phase"], s["who"], s["ok"]) for s in log.steps if s["phase"] != "fill"]
+    # The two fills are independent, so the order of their merges is not part of the rule.
+    assert steps[:3] == [
         ("declare", "helpers", True),
         ("reserve", "fill-c", True),
         ("reserve", "fill-d", True),
-        ("merge", "fill-c", True),
-        ("merge", "fill-d", True),
-        ("merge", "helpers", True),
     ]
+    assert sorted(steps[3:5]) == [("merge", "fill-c", True), ("merge", "fill-d", True)]
+    assert steps[5:] == [("merge", "helpers", True)]
     assert len((work / "steps.jsonl").read_text().splitlines()) == len(log.steps) == 8
     merged = git("show", "main:m.py")
     assert merged.count("return n") == 2 and "raise" not in merged
@@ -248,12 +249,11 @@ run = "{scale}"
 """
     )
     log = plan.run(path, str(work / "plan.toml"))
-    assert [(s["phase"], s["who"]) for s in log.steps if s["phase"] in ("merge", "replan")] == [
-        ("merge", "fill-scale"),  # the change to the plan goes first
-        ("replan", "fill-double"),  # and the fill that used the old signature is sent back
-        ("merge", "fill-double"),
-        ("merge", "maths"),
-    ]
+    steps = [(s["phase"], s["who"]) for s in log.steps]
+    # Whichever finishes first, double is run again once, and merges last after scale's change.
+    assert steps.count(("replan", "fill-double")) == 1
+    last = max(i for i, s in enumerate(steps) if s == ("merge", "fill-double"))
+    assert steps.index(("merge", "fill-scale")) < last < steps.index(("merge", "maths"))
     assert all(s["ok"] for s in log.steps)
     merged = git("show", "main:m.py")
     assert "def scale(n, k):" in merged and "return scale(n, 2)" in merged

@@ -11,11 +11,11 @@
   {
    "key": "httpx-proxy",
    "name": "dependent",
-   "title": "httpx: a single proxy argument",
+   "title": "httpx: a single proxy argument (method: outline)",
    "language": "Python",
-   "file": 0,
+   "file": 1,
    "function": 0,
-   "depend": 2
+   "depend": 1
   }
  ],
  "rows": [
@@ -26,23 +26,23 @@
    "model": "claude-sonnet-5-5",
    "short": "Sonnet 5.5",
    "agent": "Claude Code 2.1.332",
-   "method": "default",
+   "method": "outline",
    "tasks": 1,
    "resolved": 0,
-   "interference": 1.0,
-   "slowdown": 2.6181523388988546,
-   "disk": 2.0,
-   "dollars": 0.9346,
+   "interference": 0.25,
+   "slowdown": 1.10781787149274,
+   "disk": 3.0,
+   "dollars": 0.8267,
    "score": 0.0,
    "each": {
     "httpx-proxy": {
      "resolved": 0,
      "passed": 76,
      "total": 79,
-     "interference": 1.0,
-     "slowdown": 2.62,
-     "disk": 2.0,
-     "dollars": 0.93,
+     "interference": 0.25,
+     "slowdown": 1.11,
+     "disk": 3.0,
+     "dollars": 0.83,
      "score": 0
     }
    }
@@ -54,13 +54,13 @@
    "model": "claude-sonnet-5-5",
    "short": "Sonnet 5.5",
    "agent": "Claude Code 2.1.332",
-   "method": "default",
+   "method": "outline",
    "tasks": 1,
    "resolved": 0,
    "interference": 0.0,
-   "slowdown": 1.014248992415347,
-   "disk": 91.0,
-   "dollars": 0.6285,
+   "slowdown": 1.0198320276660315,
+   "disk": 94.0,
+   "dollars": 0.6433,
    "score": 0.0,
    "each": {
     "httpx-proxy": {
@@ -68,9 +68,9 @@
      "passed": 76,
      "total": 79,
      "interference": 0.0,
-     "slowdown": 1.01,
-     "disk": 91.0,
-     "dollars": 0.63,
+     "slowdown": 1.02,
+     "disk": 94.0,
+     "dollars": 0.64,
      "score": 0
     }
    }

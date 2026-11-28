@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+- Added an animated hero (`docs/img/hero-{light,dark}.svg`, drawn by `scripts/demo_topology.py` from the httpx run) at the top of the README and the landing page. The README and landing page now follow one order, each claim links its evidence, and "How it works" walks the seven steps once, with each picture shown once.
+- Added `docs/scenarios.md`: 24 cases of parallel work (same patch, signatures, shared files, failures, environment), each run with a worktree per agent and with quilt, with the real output and a state for each.
+- `git quilt plan` takes the outline first. A plan file that names a branch and has no `declare` reads the outline already committed there: it brings a branch that is out of date up to date (`update`), refuses a branch with no outline, refuses a patch no fill is for or a marker that names a branch that is no fill (`outline`), and runs the check on the outline before any fill starts (`check`). `declare` still works.
+- Each fill in a plan merges into the plan's branch as soon as it is done, without waiting for another fill that is running, being sent back or refused. A fill that uses a signature another fill changes is sent back with a note whichever finishes first: before it merges, or after, from the plan's branch as it then is. Only words in files that hold functions count as a use. A fill whose command fails stops the plan.
+- A check that fails after a clean merge in a plan parks the fill (`park`), lets the other fills merge and tries it again. Only a fill that still fails is refused, with the check's output.
+- The plan's `check` is run on the final merge into the main line every time, and on each fill that changes a signature when the plan began from a checked outline.
+- A fill may name a `prompt_file`: its path is `{prompt_file}` and `QUILT_PROMPT_FILE` and its text is `QUILT_PROMPT`, so a long prompt needs no quoting in TOML.
+- `git quilt unlock --for BRANCH` also releases patches whose marker says `for BRANCH`.
+- Marker text in a file under `plans/`, a file whose name starts with `declare` and a file named `*.plan.toml` is not counted as a patch.
+- `scripts/bench_real.py` has a method (`--method default|outline`): with `outline` both tools start their agents from the same outline commit, and the worktree arm makes its worktrees from a base branch that merges into main at the end. It records turns, time per turn and the slowest tool call for each agent step. `--reuse` starts from an earlier run's orchestrator call.
+- `scripts/bench_real.py` quilt arm: the orchestrator's one call also writes the outline into a copy of the repository, the quilt arm commits it to a plan branch and runs `git quilt plan` on it, and refused merges are settled after the plan. `scripts/bench_phases.py` prints where time and cost went by phase, and `docs/status.md` carries its table.
 - Added a `flow` picture of the seven steps from a request to the main line (with a tall version for phones), placed in the README, on the landing page and at the top of "The parts together", plus `request` and `done` pictures, so each step on the design page has a heading and a picture.
 - Added two README pictures, `conflict` and `breaks`, drawn from the recorded runs: four agents on one changelog, and a signature change, each with a worktree each beside quilt. `breaks` replaces `signature`.
 - Added `git quilt survey`, which measures collisions in a repository's history by file, by unit and under a rule per kind of shared surface (code, list, derived, opaque), the shape of each commit, and how often a later commit uses a unit an earlier one added.
@@ -97,3 +108,7 @@
 - The README lists the sizes a patch can be (a function, a whole class, a whole file, a config or SQL block), and a conformance test pins each.
 - The quilt icons mark the steps in the README and on How it works, and the sections of the landing page. Each icon is also written as its own file under `docs/img/icons/`.
 - The README starts with one line to paste to an agent in place of an install step, states the problem with a worktree each before the idea, and has a section on staying out of the way: nothing added to the repository, ordinary Git inside a view, the main checkout left alone, views removed after a merge.
+- Every push and pull request runs `scripts/check` on Linux and builds the site. A macOS job runs the tests there without blocking a merge, to learn what works on that platform.
+- A copied or cloned view on macOS failed because BSD grep reads `-Z` as "decompress". The search for files that record the main checkout's path now uses `--null`, which both greps understand. Found by the first run of the tests on macOS.
+- Six more benchmark tasks from everyday tools, each verified (the parent fails the withheld tests and the commit passes): bat, jq, yt-dlp, black, and two from Git itself.
+- quilt is ported to Rust in `rust/` (binary `git-quilt`). It passes the whole conformance suite, 226 passed and 2 skipped, the same two the Python build skips. A check builds it and runs that suite on every pull request. The Python build is still the one installed.

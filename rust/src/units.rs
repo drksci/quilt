@@ -1,0 +1,324 @@
+//! Split a source file into units without any per-language code.
+//!
+//! A unit is any syntax node that has both a name and a body. Those two field names are shared
+//! by the tree-sitter grammars for most languages, so the rule is read off the grammar instead of
+//! being written once per language. A node with a body and a `type` but no name (a Rust `impl`
+//! block) is a container labelled by its type.
+//!
+//! Each unit has an edge (the text before its body: name, parameters, return type) and an
+//! interior (the body, with nested units cut out). Text that belongs to no unit, such as imports,
+//! is the file's own unit under the empty path. That loose text is also kept as a set of lines,
+//! because it behaves as a list of entries and not as a body.
+//!
+//! Grammars come from `tree-sitter-language-pack`, the same pack the Python tool uses, so both
+//! find the same units. A language the pack does not know, or cannot load, gives no units, and the
+//! file is then one unit: the coarse fallback.
+
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::rc::Rc;
+
+use sha1::{Digest, Sha1};
+use streaming_iterator::StreamingIterator;
+use tree_sitter::{Language, Node, Parser, Query, QueryCursor, Tree};
+
+pub const TOP: &str = "";
+pub const MAX_BYTES: usize = 1_000_000;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unit {
+    pub edge: String,
+    pub interior: String,
+    /// Only the file's own unit carries its lines.
+    pub lines: BTreeSet<String>,
+}
+
+pub type Units = BTreeMap<String, Unit>;
+
+struct Found {
+    label: String,
+    start: usize,
+    end: usize,
+    body_start: usize,
+    parent: Option<usize>,
+}
+
+pub struct Grammar {
+    pub language: Language,
+    pub query: Option<Query>,
+}
+
+thread_local! {
+    static GRAMMARS: RefCell<HashMap<String, Option<Rc<Grammar>>>> = RefCell::new(HashMap::new());
+}
+
+/// The grammar for a path, or None when there is none.
+pub fn language(path: &str) -> Option<String> {
+    tree_sitter_language_pack::detect_language_from_path(path).map(str::to_string)
+}
+
+fn grammar(lang: &str) -> Option<Rc<Grammar>> {
+    GRAMMARS.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry(lang.to_string())
+            .or_insert_with(|| {
+                let language = tree_sitter_language_pack::get_language(lang).ok()?;
+                // Every node with a body, or none when the grammar has no such field.
+                let query = Query::new(&language, "(_ body: (_) @body) @unit").ok();
+                Some(Rc::new(Grammar { language, query }))
+            })
+            .clone()
+    })
+}
+
+/// Parse `data` as `lang`, or None when the grammar cannot be loaded.
+pub fn parse(lang: &str, data: &[u8]) -> Option<(Tree, Rc<Grammar>)> {
+    let grammar = grammar(lang)?;
+    let mut parser = Parser::new();
+    parser.set_language(&grammar.language).ok()?;
+    let tree = parser.parse(data, None)?;
+    Some((tree, grammar))
+}
+
+/// Every node with a body, with that body.
+pub fn bodied<'t>(grammar: &Grammar, root: Node<'t>, data: &[u8]) -> Vec<(Node<'t>, Node<'t>)> {
+    let Some(query) = &grammar.query else {
+        return vec![];
+    };
+    let names = query.capture_names();
+    let unit_at = names.iter().position(|n| *n == "unit");
+    let body_at = names.iter().position(|n| *n == "body");
+    let (Some(unit_at), Some(body_at)) = (unit_at, body_at) else {
+        return vec![];
+    };
+    let mut cursor = QueryCursor::new();
+    let mut matches = cursor.matches(query, root, data);
+    let mut out = vec![];
+    while let Some(found) = matches.next() {
+        let unit = found
+            .captures()
+            .iter()
+            .find(|c| c.index as usize == unit_at);
+        let body = found
+            .captures()
+            .iter()
+            .find(|c| c.index as usize == body_at);
+        if let (Some(unit), Some(body)) = (unit, body) {
+            out.push((unit.node, body.node));
+        }
+    }
+    out
+}
+
+/// Map unit path to unit, or None when the file can only be one unit.
+pub fn units(path: &str, data: &[u8]) -> Option<Units> {
+    let lang = language(path)?;
+    if data.len() > MAX_BYTES {
+        return None;
+    }
+    let (tree, grammar) = parse(&lang, data)?;
+
+    let mut found: Vec<Found> = Vec::new();
+    let mut seen: BTreeSet<(usize, usize)> = BTreeSet::new();
+    for (node, body) in bodied(&grammar, tree.root_node(), data) {
+        let name = node
+            .child_by_field_name("name")
+            .or_else(|| node.child_by_field_name("type"));
+        let Some(name) = name else { continue };
+        if !seen.insert((node.start_byte(), node.end_byte())) {
+            continue;
+        }
+        found.push(Found {
+            label: label(&data[name.start_byte()..name.end_byte()]),
+            start: node.start_byte(),
+            end: node.end_byte(),
+            body_start: body.start_byte(),
+            parent: None,
+        });
+    }
+
+    found.sort_by_key(|f| (f.start, std::cmp::Reverse(f.end)));
+    let mut open: Vec<usize> = Vec::new(); // the units enclosing the current one, outermost first
+    for i in 0..found.len() {
+        while let Some(&top) = open.last() {
+            if found[top].end <= found[i].start {
+                open.pop();
+            } else {
+                break;
+            }
+        }
+        found[i].parent = open.last().copied();
+        open.push(i);
+    }
+
+    let mut paths: Vec<String> = Vec::with_capacity(found.len());
+    let mut taken: BTreeSet<String> = BTreeSet::new();
+    for f in &found {
+        let base = match f.parent {
+            Some(p) => format!("{}.{}", paths[p], f.label),
+            None => f.label.clone(),
+        };
+        let mut path = base.clone();
+        let mut n = 1;
+        while taken.contains(&path) {
+            n += 1;
+            path = format!("{base}#{n}");
+        }
+        taken.insert(path.clone());
+        paths.push(path);
+    }
+
+    let mut children: Vec<Vec<(usize, usize)>> = vec![vec![]; found.len()];
+    let mut top: Vec<(usize, usize)> = vec![];
+    for f in &found {
+        match f.parent {
+            Some(p) => children[p].push((f.start, f.end)),
+            None => top.push((f.start, f.end)),
+        }
+    }
+    let mut out = Units::new();
+    for (i, f) in found.iter().enumerate() {
+        out.insert(
+            paths[i].clone(),
+            Unit {
+                edge: hash(&data[f.start..f.body_start]),
+                interior: hash(&without(data, f.body_start, f.end, &children[i])),
+                lines: BTreeSet::new(),
+            },
+        );
+    }
+    let loose = without(data, 0, data.len(), &top);
+    let flat: Vec<u8> = loose
+        .iter()
+        .map(|b| if *b == 0 { b'\n' } else { *b })
+        .collect();
+    out.insert(
+        TOP.to_string(),
+        Unit {
+            edge: String::new(),
+            interior: hash(&loose),
+            lines: lines(&flat).unwrap_or_default(),
+        },
+    );
+    Some(out)
+}
+
+fn is_space(c: char) -> bool {
+    c.is_whitespace() || ('\u{1c}'..='\u{1f}').contains(&c)
+}
+
+/// Python's `str.splitlines`.
+fn split_lines(text: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        let breaks = matches!(
+            c,
+            '\n' | '\r'
+                | '\u{b}'
+                | '\u{c}'
+                | '\u{1c}'
+                | '\u{1d}'
+                | '\u{1e}'
+                | '\u{85}'
+                | '\u{2028}'
+                | '\u{2029}'
+        );
+        if breaks {
+            out.push(&text[start..i]);
+            let mut next = i + c.len_utf8();
+            if c == '\r' && matches!(chars.peek(), Some((_, '\n'))) {
+                chars.next();
+                next += 1;
+            }
+            start = next;
+        }
+    }
+    if start < text.len() {
+        out.push(&text[start..]);
+    }
+    out
+}
+
+/// The non-blank lines of a text, or None when it cannot be read as lines.
+pub fn lines(data: &[u8]) -> Option<BTreeSet<String>> {
+    if data.len() > MAX_BYTES || data[..data.len().min(8000)].contains(&0) {
+        return None;
+    }
+    let text = String::from_utf8_lossy(data);
+    Some(
+        split_lines(&text)
+            .into_iter()
+            .map(|line| line.trim_matches(is_space))
+            .filter(|line| !line.is_empty())
+            .map(str::to_string)
+            .collect(),
+    )
+}
+
+/// A name as one line of at most 80 characters.
+pub fn label(text: &[u8]) -> String {
+    let text = String::from_utf8_lossy(text);
+    text.split(|c: char| is_space(c))
+        .filter(|w| !w.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(80)
+        .collect()
+}
+
+fn without(data: &[u8], start: usize, end: usize, holes: &[(usize, usize)]) -> Vec<u8> {
+    let mut parts: Vec<&[u8]> = Vec::new();
+    let mut at = start;
+    for &(a, b) in holes {
+        parts.push(&data[at..a.max(at)]);
+        at = b;
+    }
+    parts.push(&data[at.min(end)..end]);
+    parts.join(&0u8)
+}
+
+fn hash(data: &[u8]) -> String {
+    let digest = Sha1::digest(data);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_split_as_python_does_and_drop_blanks() {
+        let found = lines(b"a\r\n  b  \n\n\x0bc\xc2\x85d").unwrap();
+        let want: BTreeSet<String> = ["a", "b", "c", "d"].iter().map(|s| s.to_string()).collect();
+        assert_eq!(found, want);
+    }
+
+    #[test]
+    fn binary_or_huge_text_has_no_lines() {
+        assert!(lines(b"a\0b").is_none());
+        assert!(lines(&vec![b'a'; MAX_BYTES + 1]).is_none());
+    }
+
+    #[test]
+    fn a_label_is_one_line_of_at_most_eighty_characters() {
+        assert_eq!(label(b"fn   add\n(a)"), "fn add (a)");
+        assert_eq!(label("x".repeat(200).as_bytes()).len(), 80);
+    }
+
+    #[test]
+    fn holes_are_cut_out_and_joined_by_a_nul() {
+        assert_eq!(
+            without(b"0123456789", 0, 10, &[(2, 4), (6, 8)]),
+            b"01\x0045\x0089"
+        );
+    }
+
+    #[test]
+    fn a_file_with_no_grammar_is_one_unit() {
+        assert!(units("notes.xyz-unknown", b"text").is_none());
+    }
+}

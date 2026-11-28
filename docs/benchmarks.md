@@ -105,7 +105,7 @@ A task is one request given to four agents at once. It is described by how much 
 
 ### Tasks from other projects' history
 
-`scripts/bench_tasks.py` holds seven tasks taken from commits that maintainers merged. Each starts from the commit's parent, gives the agents the request in a sentence, and is judged by the tests the commit added, which the agents never see. `verify` confirms for each that the parent fails those tests and the commit passes them.
+`scripts/bench_tasks.py` holds thirteen tasks taken from commits that maintainers merged. Each starts from the commit's parent, gives the agents the request in a sentence, and is judged by the tests the commit added, which the agents never see. `verify` confirms for each that the parent fails those tests and the commit passes them.
 
 | Task | Repository | Language | Commit | Tests withheld |
 |---|---|---|---|---|
@@ -116,6 +116,12 @@ A task is one request given to four agents at once. It is described by how much 
 | `commander-help-groups` | tj/commander.js | JavaScript | `c324ea3d` | jest, 92 tests |
 | `cobra-completion-desc` | spf13/cobra | Go | `8cb30f9c` | `go test`, 251 tests |
 | `ripgrep-max-bytes` | BurntSushi/ripgrep | Rust | `5302ffae` | `cargo test`, 4 tests |
+| `bat-fallback-syntax` | sharkdp/bat | Rust | `844bfded` | `cargo test`, 222 tests, 4 fail at the parent |
+| `jq-trim` | jqlang/jq | C | `be437ec0` | jq's own suite, 681 tests, 4 fail at the parent |
+| `ytdlp-exec-safe` | yt-dlp/yt-dlp | Python | `5faffa99` | pytest, 57 tests, none can run at the parent |
+| `black-comparison-parens` | psf/black | Python | `f33c3e3c` | pytest, 281 tests, 1 fails at the parent |
+| `git-branch-forked` | git/git | C | `876029be` | Git's own test script, 183 tests, 11 fail at the parent |
+| `git-add-resolved` | git/git | C | `94cf6217` | Git's own test script, 7 tests, 6 fail at the parent |
 
 Each task carries its own install command, test command and way of counting results, so the runner, `scripts/bench_real.py`, has no step that assumes a language.
 

@@ -18,7 +18,9 @@ or the marker is outside any function, the answer is the file and line.
 Two cases are left to the person who writes the plan. A marker inside a string
 literal counts, because quilt does not read the language. A file that is
 generated or vendored and carries the text can be marked `linguist-generated`
-in `.gitattributes`, and its markers are then ignored.
+in `.gitattributes`, and its markers are then ignored. The same goes for a plan
+file or a declare script, which write markers as text: a file under a `plans/`
+directory, one whose name starts with `declare`, and one named `*.plan.toml`.
 """
 
 from __future__ import annotations
@@ -29,7 +31,7 @@ from dataclasses import dataclass
 import tree_sitter_language_pack as pack
 
 from . import units
-from .git import GitError, marked_generated, raw
+from .git import GitError, git, marked_generated, raw
 
 PATCH = "patch:"  # a lock on this surface assigns a patch, by ID, to a branch
 WORD = "quilt:patch"
@@ -83,7 +85,14 @@ def find(repo: str, rev: str) -> list[Mark]:
                 )
             )
     skip = marked_generated(repo, rev, {m.path for m in found})
-    return [m for m in found if m.path not in skip]
+    return [m for m in found if m.path not in skip and not is_plan_file(m.path)]
+
+
+def is_plan_file(path: str) -> bool:
+    """A plan file or a declare script, which write markers as text and hold none."""
+    parts = path.split("/")
+    name = parts[-1]
+    return "plans" in parts[:-1] or name.startswith("declare") or name.endswith(".plan.toml")
 
 
 def _branch(name: str | None) -> str | None:
@@ -100,7 +109,12 @@ def owners(held: dict) -> dict[str, str]:
 
 
 def owner(mark: Mark, assigned: dict[str, str]) -> str | None:
-    """Who the patch is for: the marker's own `for`, else the plan file's assignment."""
+    """Who the patch is for: the marker's own `for`, else the plan file's assignment.
+
+    A patch released with `git quilt unlock --for BRANCH` is for no one, whatever its marker says.
+    """
+    if assigned.get(mark.id) == "":
+        return None
     return mark.branch or assigned.get(mark.id)
 
 
@@ -137,3 +151,20 @@ def _function(repo: str, rev: str, mark: Mark) -> str | None:
         return best[1] if best else None
     except Exception:  # a grammar that cannot be loaded, or text that cannot be parsed
         return None
+
+
+def release_marked(repo: str, branch: str) -> list[str]:
+    """Release every patch whose marker says `for BRANCH`, on any branch. Returns their IDs.
+
+    The marker is text in the source, so it is not edited. A lock held by no one is recorded
+    instead, and the patch is then open and for no branch.
+    """
+    from . import locks  # locks imports PATCH from here
+
+    heads = git(repo, "for-each-ref", "--format=%(objectname)", "refs/heads").split()
+    ids = sorted({m.id for head in heads for m in find(repo, head) if m.branch == branch})
+    held = locks.held(repo)
+    ids = [i for i in ids if PATCH + i not in held or held[PATCH + i][0].by != locks.RELEASED]
+    for patch_id in ids:
+        locks.take(repo, "", [PATCH + patch_id], locks.RELEASED)
+    return ids

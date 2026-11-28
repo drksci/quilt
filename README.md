@@ -13,6 +13,7 @@ Git subcommands for running coding agents side by side.
 
 [Start](#start) · [The problem](#the-problem) · [The idea](#the-idea) · [No trace](#you-will-not-notice-it) · [Side by side](#side-by-side) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
+
 </div>
 
 ## Start
@@ -27,20 +28,16 @@ The agent reads that page and runs quilt itself, through `uvx`. It needs `git` a
 
 ## The problem
 
-Ask four agents for one change and they get in each other's way. The usual fix is a `git worktree` each, and that has its own costs:
+Those four agents, given one change, get in each other's way. The usual fix is a `git worktree` each, and that has its own costs:
 
-- **A copy each.** Every worktree needs its dependencies installed again. On httpx that was 91 MB for four agents.
-- **Nobody can build.** One agent calls code another has not written yet.
-- **It ends in conflicts.** Four agents each add a changelog line, and in one recorded run three of the four merges collided.
-- **Nothing guards the main line.** A signature change merges cleanly and breaks its callers.
-
-quilt keeps the one repository and removes each of these.
+- **A copy each.** Every worktree needs its dependencies installed again. On httpx that was 94 MB for four agents ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+- **Nobody can build.** One agent calls code another has not written yet ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+- **It ends in conflicts.** Four agents each add a changelog line, and in one recorded run three of the four merges collided ([evidence](https://drksci.github.io/quilt/status#real-agents-both-ways)).
+- **Nothing guards the main line.** A signature change merges cleanly and breaks its callers ([evidence](https://drksci.github.io/quilt/scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls)).
 
 ## The idea
 
-You already do this in tests. To test code that calls a service nobody has written yet, you mock the service: agree the interface, fake the body, build against it.
-
-quilt does the same in the repository, so agents can build against each other's unfinished work.
+quilt removes each of these with a habit from testing. To test code that calls a service nobody has written yet, you mock the service: agree the interface, fake the body, build against it. quilt does the same in the repository, so agents can build against each other's unfinished work.
 
 Take a real request from [httpx](https://github.com/encode/httpx/commit/f8981f3d):
 
@@ -70,7 +67,7 @@ class Client:
         ...  # stand-in: takes proxy= and does nothing with it yet
 ```
 
-Now `httpx.get(url, proxy=...)` runs in every agent's view from the start. A patch is whatever size the work is. The comment goes wherever a comment can:
+Now `httpx.get(url, proxy=...)` runs in every agent's view from the start. A patch is whatever size the work is ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_patches.py)). The comment goes wherever a comment can:
 
 | Patch | Where the comment goes | quilt reports it as |
 |---|---|---|
@@ -85,34 +82,34 @@ cache:
   max_items: 0
 ```
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/branch-dark.svg"><img alt="" src="docs/img/icons/branch-light.svg" width="20" height="20" align="top"></picture> **3. Branch out, a view each.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/branch-dark.svg"><img alt="" src="docs/img/icons/branch-light.svg" width="20" height="20" align="top"></picture> **3. Branch out, a view each.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository, including its installed dependencies." src="docs/img/topology-light.svg" width="100%"></picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/join-dark.svg"><img alt="" src="docs/img/icons/join-light.svg" width="20" height="20" align="top"></picture> **4 to 7. Each agent fills its patch; merge each fill, no checks.** Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first, the agents that call it are out of date and update, and when no patch is open the plan merges as one change.
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/icons/join-dark.svg"><img alt="" src="docs/img/icons/join-light.svg" width="20" height="20" align="top"></picture> **4 to 7. Each agent fills its patch; merge each fill, no checks.** Filling in a stand-in cannot break anyone, so it merges at once ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)). Changing a signature can, so the checks run first, the agents that call it are out of date and update, and when no patch is open the plan merges as one change.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 
 ## You will not notice it
 
-quilt is meant to stay out of the way, for the agent and for you.
+Those steps leave nothing behind, because quilt is meant to stay out of the way, for the agent and for you.
 
-- **Nothing is added to the repository.** No config file, no hooks, no service running in the background. quilt keeps its state inside `.git`, under `.git/quilt/` and `refs/quilt/`.
-- **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary Git branch, and each merge an ordinary merge commit.
-- **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to. It changes only when a branch merges into the branch you have checked out.
-- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch.
-- **It cleans up after itself.** A merged branch's view is removed. The main line never carries a stand-in or a `quilt:patch` comment.
-- **It tells the agent what to do next.** Every refusal names the command that fixes it, so the agent carries on without you.
+- **Nothing is added to the repository.** No config file, no hooks, no service running in the background. quilt keeps its state inside `.git`, under `.git/quilt/` and `refs/quilt/` ([design](https://drksci.github.io/quilt/design#where-the-model-comes-from)).
+- **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary Git branch, and each merge an ordinary merge commit ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
+- **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to. It changes only when a branch merges into the branch you have checked out ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
+- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
+- **It cleans up after itself.** A merged branch's view is removed. The main line never carries a stand-in or a `quilt:patch` comment ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_patches.py)).
+- **It tells the agent what to do next.** Every refusal names the command that fixes it, so the agent carries on without you ([evidence](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 
 ## Side by side
 
-So what does that look like against a worktree each? Both pictures are drawn from recorded runs.
+What is left to compare is the result, against a worktree each. Both pictures are drawn from recorded runs.
 
-**Four agents, one file, one changelog.** Each worktree's changelog line collides at merge. quilt keeps every line.
+**Four agents, one file, one changelog.** Each worktree's changelog line collides at merge. quilt keeps every line ([evidence](https://drksci.github.io/quilt/status#real-agents-both-ways)).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/conflict-dark.svg"><img alt="Four agents add to one file and one changelog. With a worktree each, three of four merges conflict in the changelog and are settled by hand. With quilt the file is four patches, each agent fills its own, and no merge conflicts." src="docs/img/conflict-light.svg" width="100%"></picture>
 
-**One agent changes a function another calls.** With worktrees both merge cleanly and the main line breaks. quilt runs the checks first and tells the caller to update.
+**One agent changes a function another calls.** With worktrees both merge cleanly and the main line breaks. quilt runs the checks first and tells the caller to update ([evidence](https://drksci.github.io/quilt/scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls)).
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/breaks-dark.svg"><img alt="One agent changes a signature and another still calls the old one. With a worktree each, both merge cleanly and the main line fails its tests. With quilt the checks run first, the other agent is out of date, updates, and merges." src="docs/img/breaks-light.svg" width="100%"></picture>
 
@@ -124,11 +121,11 @@ So what does that look like against a worktree each? Both pictures are drawn fro
 | A signature changes under a caller | Merges cleanly, main line breaks | Checks run first, caller is told |
 | Two agents edit the same function | Found at merge | Shown by `git quilt status` while they work |
 
-[How it works](https://drksci.github.io/quilt/design) has the rules in full.
+Every case, with real output: [Scenarios](https://drksci.github.io/quilt/scenarios). [How it works](https://drksci.github.io/quilt/design) has the rules in full.
 
 ## Benchmark
 
-Four tasks on [flask](https://github.com/pallets/flask), four Claude Code agents (Sonnet 5.5) at once, one run per task.
+The same comparison over whole tasks: four on [flask](https://github.com/pallets/flask), four Claude Code agents (Sonnet 5.5) at once, one run per task.
 
 | Tool | Tasks resolved | Disk added | Agent cost | Score |
 |---|---|---|---|---|
@@ -139,6 +136,6 @@ Four tasks on [flask](https://github.com/pallets/flask), four Claude Code agents
 
 ## Status
 
-Alpha. Tested on Linux only. Each task has been run once, and the flask tasks are small. On the one larger task run so far, the httpx request above, quilt used 2 MB of disk against 91 MB but took 152 s against 64 s, because that run did not stub the seams first. [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
+These results are early. Alpha, tested on Linux only. Each task has been run once, and the flask tasks are small. On the one larger task so far, the httpx request above with both tools starting from the same outline, each passed 76 of 79 withheld tests and neither had a merge refused. quilt used 3 MB of disk against 94 MB, but took 229 s against 72 s: two of its agents each lost 120 s when their test runs clashed on one fixed port ([evidence](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)). [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

@@ -401,8 +401,10 @@ def _relocate(repo: str, main: Path, tree: Path) -> int:
     if not roots:
         return 0
     old, new = str(main).encode(), str(tree).encode()
-    found = subprocess.run(  # -I leaves binary files alone, -F takes the path literally
-        ["grep", "-rlIFZ", "-e", str(main), *roots], capture_output=True, check=False
+    # -I leaves binary files alone and -F takes the path literally. The names come back
+    # separated by NUL: spelt --null, because BSD grep on macOS reads -Z as "decompress".
+    found = subprocess.run(
+        ["grep", "-rlIF", "--null", "-e", str(main), *roots], capture_output=True, check=False
     ).stdout
     count = 0
     for name in filter(None, found.split(b"\0")):

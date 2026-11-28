@@ -1,21 +1,29 @@
-"""Run a plan: a change written down as holes and the commands that fill them.
+"""Run a plan: a change written down as patches and the commands that fill them.
 
 A plan is a small TOML file. Running it is a fixed procedure with no choices
-left in it, from declaring the holes to the last merge:
+left in it, from the outline to the last merge:
 
-1. declare: run a command on the plan's branch, which adds the units with
-   stand-in bodies;
-2. reserve: lock each hole for the branch that will fill it, all or none;
+1. outline: the plan's branch holds the shared seams (types, signatures with
+   working stand-ins, each marked `quilt:patch ID for BRANCH`). Either the
+   orchestrator committed them there before the plan ran, or the plan's
+   `declare` command writes them. A branch committed beforehand is brought up
+   to date with the main line, its patches are checked against the fills, and
+   the check runs on it, all before any fill starts;
+2. reserve: lock each patch for the branch that will fill it, all or none;
 3. fill: run every fill's command at once, each on its own branch started
    from the plan's branch, in its own view;
-4. merge the fills into the plan's branch, in the order the file lists them.
-   A fill that changed a signature has changed the plan: it merges first, and
-   every other fill that uses what it changed is brought up to date and run
-   again, with a note saying what changed, before it merges;
+4. merge each fill into the plan's branch as soon as it is done, without
+   waiting for another. A fill that changed a signature has changed the plan:
+   once it has merged, any fill that finishes after it and uses what it
+   changed is brought up to date and run again, with a note saying what
+   changed, before it merges;
 5. merge the plan's branch into the main line, if every fill merged.
 
 A fill's command may contain `{note}`, which is empty the first time and holds
-that note when the fill is sent back. The note is also in `QUILT_NOTE`.
+that note when the fill is sent back. The note is also in `QUILT_NOTE`. A fill
+may name a `prompt_file`, whose path is `{prompt_file}` and `QUILT_PROMPT_FILE`
+in the command and whose text is `QUILT_PROMPT`, so that a long prompt needs no
+quoting in the plan.
 
 Each step is appended to a log as one line of JSON, with when it started,
 how long it took, how it ended, what it said, and where every branch stood
@@ -24,18 +32,21 @@ where an agent goes: any program that works in the directory it is started
 in. quilt does not know or care which.
 
     name = "helpers"                       # the plan's branch; leave out for no plan branch
-    declare = "sh plans/declare-helpers.sh"
+    declare = "sh plans/declare-helpers.sh"  # leave out if `helpers` already holds the outline
     check = "pytest -q"                    # used where a merge needs a check
 
     [[fill]]
     branch = "fill-slugify"
     patches = ["helpers.slugify"]          # marked `quilt:patch helpers.slugify` in the stand-in
-    run = "claude -p 'Fill in slugify in src/helpers.py'"
+    prompt_file = "prompts/slugify.md"     # optional, relative to this file
+    run = "claude -p \"$QUILT_PROMPT\""
 """
 
 from __future__ import annotations
 
 import json
+import shlex
+import threading
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
@@ -44,7 +55,7 @@ from pathlib import Path
 from . import locks, merge, patches, view
 from . import status as statuses
 from . import task as tasks
-from .git import GitError, git
+from .git import GitError, attempt, git
 
 
 def snapshot(repo: str) -> dict:
@@ -54,7 +65,11 @@ def snapshot(repo: str) -> dict:
     names = git(
         repo, "for-each-ref", "--no-merged", head, "--format=%(refname:short)", "refs/heads"
     )
-    ahead = {n: int(git(repo, "rev-list", "--count", f"{head}..{n}")) for n in names.split()}
+    ahead = {}
+    for n in names.split():  # a branch that a merge removes meanwhile is simply not there
+        code, count = attempt(repo, "rev-list", "--count", f"{head}..{n}")
+        if code == 0:
+            ahead[n] = int(count)
     return {"main": head[:8], "branches": ahead}
 
 
@@ -64,15 +79,20 @@ class Log:
         if path:
             Path(path).write_text("")
 
-    def step(self, phase: str, who: str, action) -> bool:
-        """Run one step and record it. Returns whether it succeeded."""
+    def step(self, phase: str, who: str, action, silent: str | None = None) -> bool:
+        """Run one step and record it. Returns whether it succeeded.
+
+        With `silent`, a step whose action asks for that phase is not recorded.
+        """
         started = time.perf_counter()
         try:
             said, ok = action(), True
         except GitError as error:
             said, ok = str(error), False
-        if isinstance(said, tuple):  # an exit status and what the command printed
-            ok, said = said[0] == 0, said[1]
+        if isinstance(said, tuple):  # an exit status, what the command printed, maybe a new phase
+            ok, said, phase = said[0] == 0, said[1], (said[2] if len(said) > 2 else phase)
+        if silent and phase == silent:
+            return ok
         ended = time.perf_counter()
         last = [line for line in str(said or "").strip().splitlines() if line.strip()]
         entry = {
@@ -114,6 +134,15 @@ def load(path: str) -> dict:
                     f"'{patch_id}' in `patches` of {path} is not a patch ID. Use letters, digits, "
                     '`-`, `_` and `.`, as in `patches = ["search.index"]`.'
                 )
+        if fill.get("prompt_file"):
+            where = Path(path).resolve().parent / str(fill["prompt_file"])
+            try:
+                fill["prompt"], fill["prompt_file"] = where.read_text(), str(where)
+            except OSError:
+                raise GitError(
+                    f"The prompt_file of '{fill['branch']}' in {path} cannot be read: {where}. "
+                    "Give its path relative to the plan file, or as an absolute path."
+                ) from None
     if not fills:
         raise GitError(f"The plan {path} has no [[fill]]. Add at least one.")
     if plan.get("declare") and not plan.get("name"):
@@ -128,19 +157,30 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
     plan, log = load(path), Log(log_path, repo)
     name, check = plan.get("name"), plan.get("check")
     fills = plan["fill"]
+    declared = plan.get("declare")
 
-    def command(branch: str, line: str, start: str | None, note: str = ""):
+    def command(
+        branch: str, line: str, start: str | None, note: str = "", fill: dict | None = None
+    ):
         fresh = start if tasks.tip(repo, branch) is None else None
         line = line.replace("{note}", note.replace("'", "’"))
-        return view.run_captured(
-            repo, branch, ["sh", "-c", line], start=fresh, env={"QUILT_NOTE": note}
-        )
+        env = {"QUILT_NOTE": note}
+        if fill and fill.get("prompt_file"):
+            line = line.replace("{prompt_file}", shlex.quote(fill["prompt_file"]))
+            env |= {"QUILT_PROMPT_FILE": fill["prompt_file"], "QUILT_PROMPT": fill["prompt"]}
+        return view.run_captured(repo, branch, ["sh", "-c", line], start=fresh, env=env)
 
-    declared = plan.get("declare")
+    if name and _behind(repo, name) and not log.step("update", name, lambda: _update(repo, name)):
+        return log
     if declared and not log.step("declare", name, lambda: command(name, declared, None)):
         return log
     wanted = [i for f in fills for i in f.get("patches", [])]
-    if wanted and not log.step("patches", name or "", lambda: _marked(repo, name, wanted)):
+    if name and not declared:  # the outline was committed beforehand, so it is read, not trusted
+        if not log.step("outline", name, lambda: _outlined(repo, name, fills)):
+            return log
+        if not log.step("check", name, lambda: _outline_check(repo, name, check)):
+            return log
+    elif wanted and not log.step("patches", name or "", lambda: _marked(repo, name, wanted)):
         return log
     for fill in fills:
         held = fill.get("holes", []) + [patches.PATCH + i for i in fill.get("patches", [])]
@@ -149,74 +189,232 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
         ):
             return log
 
-    def together(phase: str, batch: list[dict], notes: dict[str, str]) -> None:
-        with ThreadPoolExecutor(len(batch)) as pool:
-            list(
-                pool.map(
-                    lambda f: log.step(
-                        phase,
-                        f["branch"],
-                        lambda: command(f["branch"], f["run"], name, notes.get(f["branch"], "")),
-                    ),
-                    batch,
-                )
-            )
+    # Each fill is merged as soon as it is done, one merge at a time, and no fill waits for
+    # another that is still running, being sent back or refused. A fill that changed a signature
+    # has changed the plan: it is merged like any other, and every fill that finishes after it
+    # and mentions what it changed is sent back first, with a note.
+    gate, landed = threading.Lock(), []  # landed: what each merged signature change did
+    state = {"refused": False, "halted": False}
+    verify = bool(name and not declared)  # the outline passed its check, so the plan can be checked
 
-    together("fill", fills, {})
-    if not all(step["ok"] for step in log.steps):
-        return log  # a fill whose command failed has filled nothing, so nothing is merged
-    waiting, refused = list(fills), False
-    for _ in range(ROUNDS):
-        # A fill that changed a signature has changed the plan. It merges first, and
-        # every fill still waiting that uses what it changed is sent back with a note.
-        target = tasks.tip(repo, name) if name else tasks.base(repo)
-        changed: dict[str, list[str]] = {}
-        for fill in waiting:
-            start = git(repo, "merge-base", target, fill["branch"]).strip()
-            edges = statuses.edges_between(repo, start, tasks.tip(repo, fill["branch"]))
+    # A check that fails on a clean merge may only be waiting for a fill that has not merged
+    # yet. So that fill is parked, not refused, and tried again each time another one merges.
+    parked: dict[str, tuple[dict, list[str], str, set[str], int]] = {}
+    # Fills already merged, with the words they added and how often they were sent back. One
+    # that mentions a signature that changes after it merged is sent back too, from the plan's
+    # branch as it now is, so the rule holds whichever fill finishes first.
+    done: dict[str, tuple[dict, set[str], int]] = {}
+    later: list = []  # the runs of fills sent back after they merged
+    pool = ThreadPoolExecutor(len(fills) * (ROUNDS + 1))
+
+    def try_merge(fill, edges, words, sent, quiet=False) -> bool:
+        branch, failed = fill["branch"], []
+
+        def action():
+            try:
+                return 0, merge.merge(repo, branch, check, within=verify)
+            except merge.CheckFailed as error:
+                failed.append(str(error))
+                return (
+                    0,
+                    f"Parked: the check `{check}` failed on the merged result, which may need a "
+                    "fill that has not merged yet. It is tried again as the others merge.",
+                    "park",
+                )
+
+        ok = log.step("merge", branch, action, silent="park" if quiet else None)
+        if failed:
+            parked[branch] = (fill, edges, failed[0], words, sent)
+            return False
+        parked.pop(branch, None)
+        state["refused"] = state["refused"] or not ok
+        if ok:
+            done[branch] = (fill, words, sent)
             if edges:
-                changed[fill["branch"]] = edges
-        first = [f for f in waiting if f["branch"] in changed]
-        rest = [f for f in waiting if f["branch"] not in changed]
-        for fill in first:
-            ok = log.step(
-                "merge", fill["branch"], lambda f=fill: merge.merge(repo, f["branch"], check)
+                landed.append(edges)
+                send_back(branch, edges)
+        return ok
+
+    def send_back(changer: str, edges: list[str]) -> None:
+        """Fills that merged before this signature changed, and mention it, are run again."""
+        names = {e.rpartition("::")[2].rpartition(".")[2]: e for e in edges}
+        for branch, (fill, words, sent) in list(done.items()):
+            uses = words & names.keys()
+            if branch == changer or not uses:
+                continue
+            del done[branch]
+            if sent >= ROUNDS:
+                log.step("merge", branch, lambda b=branch: _stuck(b))
+                state["refused"] = True
+                continue
+            units = ", ".join(sorted(names[u] for u in uses))
+            note = (
+                f"The plan changed after your work merged: the signature of {units} is different "
+                "now. Your work is in the plan branch, which has the new signature. Read it "
+                "and adjust your work to it."
             )
-            refused = refused or not ok
-        names = {e.rpartition("::")[2].rpartition(".")[2]: e for es in changed.values() for e in es}
-        back: dict[str, str] = {}
-        for fill in rest:
-            start = git(repo, "merge-base", target, fill["branch"]).strip()
-            uses = statuses.words_added(repo, start, tasks.tip(repo, fill["branch"])) & names.keys()
-            if uses:
+            later.append(pool.submit(one, fill, note, len(landed), sent + 1))
+
+    def merged(fill, edges, words, sent) -> None:
+        """Merge a fill, then try again those parked, for as long as one of them gets in."""
+        again = try_merge(fill, edges, words, sent)
+        while again and parked:
+            again = any(try_merge(f, e, w, n, True) for f, e, _, w, n in list(parked.values()))
+
+    def one(fill: dict, note: str = "", seen: int = 0, first_round: int = 0) -> None:
+        branch = fill["branch"]
+        for sent in range(first_round, ROUNDS + 1):
+            ran = log.step(
+                "fill" if sent == 0 else "replan",
+                branch,
+                lambda n=note: command(branch, fill["run"], name, n, fill),
+            )
+            if not ran:
+                state["halted"] = True  # a fill whose command failed has filled nothing
+                return
+            with gate:
+                if state["halted"]:
+                    return
+                tip = tasks.tip(repo, branch)
+                if tip is None:  # sent back after it merged, and it had nothing to change
+                    log.step("merge", branch, lambda: "Nothing to merge: nothing was changed.")
+                    done[branch] = (fill, set(), sent)
+                    return
+                target = tasks.tip(repo, name) if name else tasks.base(repo)
+                start = git(repo, "merge-base", target, branch).strip()
+                names = {
+                    e.rpartition("::")[2].rpartition(".")[2]: e
+                    for found in landed[seen:]
+                    for e in found
+                }
+                words = statuses.words_added(repo, start, tip)
+                uses = words & names.keys()
+                if not uses:
+                    edges = statuses.edges_between(repo, start, tip)
+                    merged(fill, edges, words, sent)
+                    return
+                if sent == ROUNDS:
+                    log.step("merge", branch, lambda: _stuck(branch))
+                    state["refused"] = True
+                    return
                 units = ", ".join(sorted(names[u] for u in uses))
-                back[fill["branch"]] = (
+                note, seen = (
                     f"The plan changed while you worked: the signature of {units} is different "
                     "now. Your branch has been brought up to date. Read the new signature and "
-                    "adjust your work to it."
+                    "adjust your work to it.",
+                    len(landed),
                 )
-        for fill in rest:
-            if fill["branch"] not in back:
-                ok = log.step(
-                    "merge", fill["branch"], lambda f=fill: merge.merge(repo, f["branch"], check)
-                )
-                refused = refused or not ok
-        waiting = [f for f in rest if f["branch"] in back]
-        if not waiting:
-            break
-        onto = name or statuses._branch(repo)
-        for fill in waiting:  # bring each up to date, then let its command settle and adjust
-            command(fill["branch"], f"git merge -q --no-edit {onto} || true", name)
-        together("replan", waiting, back)
-        if not all(step["ok"] for step in log.steps):
-            return log
-    else:
-        for fill in waiting:
-            log.step("merge", fill["branch"], lambda f=fill: _stuck(f["branch"]))
-        refused = True
-    if name and merge_plan and not refused:
-        log.step("merge", name, lambda: merge.merge(repo, name, check))
+            onto = name or statuses._branch(repo)  # bring it up to date, then run it again
+            command(branch, f"git merge -q --no-edit {onto} || true", name)
+
+    first = [pool.submit(one, fill) for fill in fills]
+    for run_ in first:
+        run_.result()
+    while later:  # a fill sent back after it merged may send others back in turn
+        later.pop(0).result()
+    pool.shutdown()
+    for branch, (_, _, said, _, _) in parked.items():  # still failing with every other fill merged
+        log.step("merge", branch, lambda said=said: _raise(said))
+        state["refused"] = True
+    if name and merge_plan and not state["refused"] and not state["halted"]:
+        log.step("merge", name, lambda: merge.merge(repo, name, check, always=bool(check)))
     return log
+
+
+def _behind(repo: str, name: str) -> bool:
+    """Whether the plan's branch is there and the main line has commits it does not."""
+    tip, into = tasks.tip(repo, name), tasks.parent(repo, name) or statuses._branch(repo)
+    onto = tasks.tip(repo, into)
+    return bool(tip and onto and attempt(repo, "merge-base", "--is-ancestor", onto, tip)[0] != 0)
+
+
+def _update(repo: str, name: str) -> str:
+    """A plan branch that is behind the main line is brought up to date, or refused."""
+    into = tasks.parent(repo, name) or statuses._branch(repo)
+    code, said = view.run_captured(
+        repo,
+        name,
+        ["sh", "-c", f"git merge -q --no-edit {into} || {{ git merge --abort; exit 1; }}"],
+    )
+    if code != 0:
+        raise GitError(
+            f"The plan branch '{name}' is out of date: {into} has moved on, and the two conflict. "
+            f"Run `git quilt run {name} -- git merge {into}`, settle the conflict there, commit, "
+            "then run the plan again."
+        )
+    return f"'{name}' was out of date, and has been updated from {into}."
+
+
+def _outlined(repo: str, name: str, fills: list[dict]) -> str:
+    """The outline is on the plan's branch, and every patch in it has a fill."""
+    tip = tasks.tip(repo, name)
+    into = tasks.parent(repo, name) or statuses._branch(repo)
+    head = tasks.tip(repo, into) or tasks.base(repo)
+    if tip is None or git(repo, "rev-parse", f"{tip}^{{tree}}") == git(
+        repo, "rev-parse", f"{head}^{{tree}}"
+    ):
+        raise GitError(
+            f"The plan branch '{name}' has no outline: it is "
+            f"{'not there' if tip is None else 'no different from ' + into}. Commit the shared "
+            "signatures, each with a working stand-in marked "
+            f"`{patches.WORD} ID for BRANCH`, to it with `git quilt run {name} -- COMMAND`, then "
+            "run the plan again. Or give the plan a `declare` command that writes them."
+        )
+    marks = patches.find(repo, tip)
+    have = {m.id for m in marks}
+    listed = {i for f in fills for i in f.get("patches", [])}
+    missing = sorted(listed - have)
+    if missing:
+        raise GitError(
+            f"The plan lists patches that have no marker on {name}: {', '.join(missing)}. Add "
+            f"`{patches.WORD} ID for BRANCH` to each stand-in (in its doc comment or a comment "
+            f"line in its body) and commit it to {name}, then run the plan again."
+        )
+    branches = {f["branch"] for f in fills}
+    stray = sorted({m.id for m in marks if m.branch and m.branch not in branches})
+    loose = sorted({m.id for m in marks if not m.branch and m.id not in listed})
+    if stray or loose:
+        said = []
+        if stray:
+            said.append(f"marked for a branch that is not a fill: {', '.join(stray)}")
+        if loose:
+            said.append(f"with no fill: {', '.join(loose)}")
+        raise GitError(
+            f"The outline on {name} has patches {'; '.join(said)}. Give each a fill: add its ID "
+            f"to the `patches` of a [[fill]], or mark it `{patches.WORD} ID for BRANCH` with the "
+            "branch of a fill, then run the plan again."
+        )
+    unmarked = sorted(
+        f["branch"]
+        for f in fills
+        if not f.get("patches")
+        and not f.get("holes")
+        and not any(m.branch == f["branch"] for m in marks)
+    )
+    note = f" {', '.join(unmarked)} fill no patch." if unmarked else ""
+    return f"The outline on {name} has {len(have)} patches, each with a fill.{note}"
+
+
+def _outline_check(repo: str, name: str, check: str | None) -> str:
+    """The check passes on the outline, before any fill starts."""
+    check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
+    if not check:
+        return "The outline was not checked: the plan names no `check` and none was found."
+    trial = f"quilt-outline-{name}"
+    git(repo, "update-ref", tasks.ref(trial), tasks.tip(repo, name))
+    try:
+        code, output = view.run_captured(repo, trial, ["sh", "-c", check])
+    finally:
+        view.remove(repo, trial)
+        attempt(repo, "update-ref", "-d", tasks.ref(trial))
+    if code != 0:
+        tail = "\n".join(output.rstrip().splitlines()[-30:])
+        raise GitError(
+            f"{tail}\nThe check `{check}` fails on the outline in '{name}', so no fill was "
+            f"started. Fix the stand-ins on the branch with `git quilt run {name} -- COMMAND`, "
+            "commit, and run the plan again."
+        )
+    return f"The outline passes the check (`{check}`)."
 
 
 def _marked(repo: str, name: str | None, wanted: list[str]) -> str:
@@ -233,6 +431,10 @@ def _marked(repo: str, name: str | None, wanted: list[str]) -> str:
     return f"{len(set(wanted))} patches are marked."
 
 
+def _raise(said: str) -> str:
+    raise GitError(said)
+
+
 def _stuck(branch: str) -> str:
     raise GitError(
         f"'{branch}' was updated {ROUNDS} times and the plan was still changing under it. "
@@ -246,7 +448,7 @@ def render(log: Log) -> str:
         mark = " " if s["ok"] else "x"
         lines.append(
             f"{mark} {s['start']:5.1f}s {s['seconds']:5.1f}s  {s['phase']:<8}  {s['who']}"
-            + (f"\n{'':27}{s['said']}" if not s["ok"] or s["phase"] == "merge" else "")
+            + (f"\n{'':27}{s['said']}" if not s["ok"] or s["phase"] in ("merge", "park") else "")
         )
     failed = [s for s in log.steps if not s["ok"]]
     lines.append("")

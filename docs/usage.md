@@ -134,19 +134,20 @@ git quilt: 'a' was to fill src/search.py::clamp and has not changed it. Fill wha
 
 A patch is a function with its final signature and a stand-in body, marked with a `quilt:patch` comment. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file. Each patch is one agent's task.
 
+The usual order is outline first. Whoever splits the work (a person, or an agent) commits the shared seams to the plan's branch: the new types, the signatures, and a working stand-in for each function, each marked `quilt:patch ID for BRANCH`. Then the plan file names that branch and the fills:
+
 ```toml
-name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds the functions as patches
-check = "pytest -q"                      # the check command, run where a signature changed
+name = "search"                          # the plan's branch, which already holds the outline
+check = "pytest -q"                      # the check command
 
 [[fill]]
-branch = "search-index"
-patches = ["search.index"]               # the patches this branch fills
-run = "claude -p 'Fill in build_index in src/search.py. {note}'"
+branch = "search-index"                  # the marker `quilt:patch search.index for search-index` names this branch
+run = "claude -p \"$QUILT_PROMPT\""
+prompt_file = "prompts/index.md"         # the prompt, read from a file, so it needs no quoting here
 
 [[fill]]
 branch = "search-query"
-patches = ["search.query"]
+patches = ["search.query"]               # or list the patches, if the markers do not name a branch
 run = "claude -p 'Fill in query in src/search.py. {note}'"
 ```
 
@@ -155,19 +156,45 @@ Run it:
 ```console
 $ git quilt plan search.toml
   start  took    step      branch
-    0.0s   0.1s  declare   search
-    0.1s   0.0s  patches   search
-    0.1s   0.0s  reserve   search-index
-    0.2s   0.1s  fill      search-index
-    0.3s   0.2s  merge     search-index
-                           Merged 'search-index' into search as 49a9c8e5. No tests needed: 'search' is checked when it merges into the main line.
-    0.5s   0.1s  merge     search
-                           Merged 'search' into main as a88e6eea. No tests needed: no signature changed.
+    0.0s   0.0s  outline   search
+                           The outline on search has 2 patches, each with a fill.
+    0.0s   4.1s  check     search
+                           The outline passes the check (`pytest -q`).
+    4.1s  21.3s  fill      search-index
+   25.5s   0.4s  merge     search-index
+                           Merged 'search-index' into search as 49a9c8e5. No tests needed: no signature changed.
+    4.1s  30.2s  fill      search-query
+   34.4s   0.5s  merge     search-query
+                           Merged 'search-query' into search as 5b1a02c1. No tests needed: no signature changed.
+   34.9s   3.8s  merge     search
+                           Merged 'search' into main as a88e6eea. Tests passed first (`pytest -q`): asked for.
 
 Every step succeeded.
 ```
 
-The output above is from a plan with one fill. Each fill is assigned its patches, runs on its own branch, and merges into the plan's branch. The plan's branch merges into the main line once no patch is open, so the main line never carries one.
+In order, the plan:
+
+1. Brings the plan's branch up to date if the main line has moved on (`update`), or stops and says how to settle the conflict. A branch with no outline, or none at all, is refused, and the message says how to make one.
+2. Reads the outline (`outline`): every patch a fill lists has a marker, every marker names a fill or is listed by one, and no marker names a branch that is no fill. A fault stops the plan before any fill starts.
+3. Runs the check on the outline (`check`). If it fails, no fill starts. The plan's `check` is used, or else the one `git quilt brief` finds.
+4. Assigns each patch to its fill, and runs every fill at once, each on its own branch from the plan's branch.
+5. Merges each fill into the plan's branch as soon as it is done, without waiting for another. A fill that changes a signature is checked when it merges.
+6. Merges the plan's branch into the main line once no patch is open. The plan's `check` is run on that merge always, not only where a signature changed. The main line never carries an open patch.
+
+A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line.
+
+A merge whose check fails after a clean merge is not refused at once. The check may be waiting for a fill that has not merged yet, so the fill is parked (`park` in the table), the others merge, and it is merged again. Only a fill whose check still fails with every other fill merged is refused, with the check's output, for whoever settles it.
+
+With `declare = "COMMAND"` in place of a committed outline, the plan runs the command on the plan's branch first, as it always has. The outline is then not checked, and the check is used only where a signature changed on a fill's merge and for the final merge. The older `holes = ["PATH::NAME"]` key still works.
+
+| Key | Meaning |
+|---|---|
+| `name` | The plan's branch. Leave it out and each fill merges into the main line |
+| `declare` | A command that writes the outline on the plan's branch. Leave it out if the branch already holds it |
+| `check` | The check command |
+| `branch`, `run` | A fill's branch, and the command that fills it. `{note}` and `QUILT_NOTE` hold what changed |
+| `patches` | The patches the fill writes, by ID. Leave it out where each marker says `for BRANCH` |
+| `prompt_file` | A file, relative to the plan file, with the fill's prompt. Its path is `{prompt_file}` and `QUILT_PROMPT_FILE` in the command, and its text is `QUILT_PROMPT` |
 
 | Flag | Effect |
 |---|---|
@@ -181,6 +208,8 @@ A patch is marked by `quilt:patch ID` in a comment inside its function, in any l
 - quilt finds the marker by searching the text. The patch stays tracked when its function is renamed, moved to another file or given a new signature.
 - Filling a patch means replacing the stand-in body and deleting the marker line.
 - A branch cannot merge while a patch assigned to it still has its marker. A branch that removes another branch's marker is refused.
+- Marker text in a file under a `plans/` directory, in a file whose name starts with `declare`, and in one named `*.plan.toml` is not a patch. Those are where a plan writes markers as text.
+- `git quilt unlock --for BRANCH` releases what is assigned to a branch, both by the plan file and by markers that say `for BRANCH`. The patch is then open and for no one.
 - The older `holes = ["PATH::NAME"]` key still works. The plan fails after `declare` if a listed ID has no marker.
 
 ## Assign a function, or lock a file

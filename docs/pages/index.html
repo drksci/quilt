@@ -358,11 +358,16 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} tasks`, "one patch for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a patch", end: end(s) + LINGER, onto: "the plan" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: holes.length ? [`${holes.length} tasks`, "one patch for each agent"] : ["the outline", "shared seams with working stand-ins"], hunk: hunk(s, prev, "holes"), caption: "dashed: a patch", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
-    else if (s.phase === "merge") {
+    else if (s.phase === "outline" || s.phase === "update") seen(s);
+    else if (s.phase === "check") {
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "check", sym: ["tested", "merge"], flow: [called(s.who), s.ok ? "the outline passes the checks before any agent starts" : "the outline fails the checks, so no agent starts"], badge: s.ok ? ["passed", "merge", "check"] : ["failed", "bad", "conflict"], said: s.said, end: end(s) + LINGER, onto: called(s.who) });
+    } else if (s.phase === "park") {
+      if (quilt) out.push({ t: end(s), who: s.who, kind: "quilt", text: "park", sym: ["update", "edit"], flow: [called(s.who), "checks failed on its own: it waits for the other branches to merge"], badge: ["parked", "read", "conflict"], said: s.said, end: end(s) + LINGER, onto: called(s.who) });
+    } else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
       if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
       if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [`${called(s.who)} → main`, s.ok ? "" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "in ")], badge: s.ok ? ["merged", "merge", "check"] : ["conflict", "bad", "conflict"], hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
@@ -481,7 +486,7 @@ function keyMoments() {
   for (const s of steps("quilt")) {
     const why = s.said || "";
     if (s.phase === "orchestrate") add("orchestrate", end(s), "", `An orchestrator reads the request and the code, then assigns a part to each of the ${scenario.agents.length} agents. It took ${s.seconds.toFixed(0)} s, and both tools wait for it.`);
-    else if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.`);
+    else if (s.phase === "declare") add("declare", end(s), "quilt", holes.length ? `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.` : "The orchestrator's outline, the shared types and signatures with working stand-ins, is committed to the plan's branch. The checks run on it before any agent starts.");
     else if (s.phase === "fill") add("fill", Math.max(s.start, (steps("worktree").find((x) => x.phase === "fill" && x.who === s.who) || s).start) + 0.05, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
     else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "could not merge: main has moved on since this branch began, so it is out of date. quilt leaves main alone and the agent updates its branch.", [["quilt", s.who]]);
     else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
@@ -658,7 +663,7 @@ function draw() {
     document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {
       const who = b.dataset.who;
       b.hidden = !!who && !all.some((x) => x.who === who && x.start <= t && x.phase !== "reserve" && x.phase !== "workspace");
-      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "orchestrate" || x.phase === "declare" || x.phase === "reserve")));
+      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "orchestrate" || x.phase === "declare" || x.phase === "reserve" || x.phase === "check" || x.phase === "park")));
     });
     term.classList.toggle("one", !!only[arm]);
     const smooth = playing && !REDUCED.matches && t >= prevT && t - prevT < 1.5;

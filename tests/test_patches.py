@@ -203,3 +203,19 @@ def test_a_patch_id_that_is_not_an_id_is_refused_by_the_plan(tmp_path):
     (tmp_path / "p.toml").write_text('[[fill]]\nbranch = "f"\nrun = "true"\npatches = ["a b"]\n')
     with pytest.raises(GitError, match="not a patch ID"):
         plan.load(str(tmp_path / "p.toml"))
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("plans/declare-search.sh", True),
+        ("docs/plans/anything.md", True),
+        ("tools/declare.sh", True),
+        ("search.plan.toml", True),
+        ("src/search.py", False),
+        ("plan.py", False),
+        ("src/declaration.py", False),
+    ],
+)
+def test_the_files_a_plan_writes_its_markers_in_are_not_searched(path, expected):
+    assert patches.is_plan_file(path) is expected
