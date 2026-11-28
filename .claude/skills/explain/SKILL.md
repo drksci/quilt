@@ -71,7 +71,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 ## Names
 
-A name on screen is one short everyday word: plan, assign, merge, retry, tested. No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
+A name on screen is one short everyday word: plan, merge, revise, tested. No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
 
 ## Controls
 
@@ -96,7 +96,7 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 | `branch` | a branch, or the main line | `edit` |
 | `merge` | merged without running tests | `merge` |
 | `check` | the tests ran | `merge`, or `good` beside "tests pass" |
-| `retry` | an agent goes again on work that no longer fits; not an error | `edit` |
+| `revise` | an agent goes again on work that no longer fits; not an error | `edit` |
 | `conflict` | two changes that cannot both stand | `bad` |
 | `agent` | an agent | `model`, or `run` while it works |
 

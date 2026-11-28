@@ -49,3 +49,5 @@
 - While the replay plays, a key moment that belongs to one agent turns that column to the agent's own screen with its turn open, then back to main. The caption is its own row under a rule, with an info icon and chips for the side and the agent.
 - How a step ended is a badge on the replay page: a word and an icon on a light tint of its colour (`merged`, `conflict`). The status colours are lighter. Red and green are status colours only, always with a word and an icon; the four colours used side by side in charts still pass the colour-vision checks.
 - Each scenario card opens with the request as a person would type it in chat, with the four tasks it was split into beneath.
+- The replay page's Benchmarks table lists every result for both ways (time, cost, conflicts, work redone, tests on main) with a score out of 100 whose rubric is stated above it, and the average for each. The current scenario's rows are highlighted.
+- An agent going again is called "revise". Git steps on the replay page say where from and where to.
