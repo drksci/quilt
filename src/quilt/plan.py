@@ -65,7 +65,11 @@ def snapshot(repo: str) -> dict:
     names = git(
         repo, "for-each-ref", "--no-merged", head, "--format=%(refname:short)", "refs/heads"
     )
-    ahead = {n: int(git(repo, "rev-list", "--count", f"{head}..{n}")) for n in names.split()}
+    ahead = {}
+    for n in names.split():  # a branch that a merge removes meanwhile is simply not there
+        code, count = attempt(repo, "rev-list", "--count", f"{head}..{n}")
+        if code == 0:
+            ahead[n] = int(count)
     return {"main": head[:8], "branches": ahead}
 
 
