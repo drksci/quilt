@@ -75,6 +75,11 @@ class Page:
         )
 
 
+def shown(path: str) -> str:
+    """A file as the pictures name it: without the project's own `src/<package>/` prefix."""
+    return re.sub(r"^src/[^/]+/", "", path)
+
+
 def clip(body: str, room: int) -> str:
     return body if len(body) <= room else body[: room - 1] + "…"
 
@@ -169,7 +174,8 @@ def patches_picture(data: dict, mode: str) -> str:
     s = pick(data, "fills")
     p = Page(mode)
     funcs = patches(s)
-    p.say(0, 16, "src/flask/demo_helpers.py", "text", 12, weight="600")
+    path = next(k for k in s["quilt"]["steps"][0]["files"] if k.endswith(".py"))
+    p.say(0, 16, shown(path), "text", 12, weight="600")
     p.say(480, 16, "the task for each patch", "text", 12, weight="600")
     for i, f in enumerate(funcs):
         y = 28 + i * 62
@@ -737,7 +743,8 @@ def tracked(data: dict, mode: str) -> str:
     f = patches(s)[0]
     branch = next(a["branch"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
     path = next(k for k in s["quilt"]["steps"][0]["files"] if k.endswith(".py"))
-    moved = path.rsplit("/", 1)[0] + "/text.py"
+    moved = shown(path.rsplit("/", 1)[0] + "/text.py")
+    path = shown(path)
     new = "make_slug"
     mark = marker(branch, f["name"])
     panels = (
