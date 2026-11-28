@@ -118,23 +118,27 @@ MARK = {"warp": "#ff4fa3", "warp2": "#8b5cf6", "weft": "#19c8e6"}
 
 
 def quilt_mark(ink: dict[str, str] | None = None) -> str:
-    """Two branches as threads: they cross once and are stitched into one."""
+    """Three branches as threads: they twist together, then part again."""
 
     def thread(d: str, colour: str) -> str:
         return (
-            f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="1.9" '
+            f'<path d="{d}" fill="none" stroke="{colour}" stroke-width="1.7" '
             'stroke-linecap="round"/>'
         )
 
-    def knot(x: float, y: float, colour: str) -> str:
-        return f'<circle cx="{x}" cy="{y}" r="2.1" fill="{colour}"/>'
+    def knots(y: float, colour: str, to: float) -> str:
+        return (
+            f'<circle cx="2.6" cy="{y}" r="1.8" fill="{colour}"/>'
+            f'<circle cx="13.4" cy="{to}" r="1.8" fill="{colour}"/>'
+        )
 
     return (
-        thread("M12.2 4C12.2 8.2 4.6 6.8 7.4 11.4", MARK["weft"])
-        + thread("M3.8 4C3.8 8.2 11.4 6.8 8.6 11.4", MARK["warp"])
-        + knot(3.8, 3.2, MARK["warp"])
-        + knot(12.2, 3.2, MARK["weft"])
-        + knot(8, 12.6, MARK["warp2"])
+        thread("M3 13.2C8 13.2 8 2.8 13 2.8", MARK["weft"])
+        + thread("M3 8H13", MARK["warp2"])
+        + thread("M3 2.8C8 2.8 8 13.2 13 13.2", MARK["warp"])
+        + knots(13.2, MARK["weft"], 2.8)
+        + knots(8, MARK["warp2"], 8)
+        + knots(2.8, MARK["warp"], 13.2)
     )
 
 
