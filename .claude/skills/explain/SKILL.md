@@ -67,6 +67,24 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 - **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. This palette passes the colour-vision checks in both modes in the order the charts place colours side by side; a new adjacency has to be checked again.
 - **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
 
+## Icons
+
+There is one set of icons, beside the colours in `scripts/tokens.py`, written to `docs/pages/icons.svg` (and the quilt mark alone to `docs/pages/logo.svg`). Use one with `<svg><use href="icons.svg#name"/></svg>`. Each takes the colour of the text around it, so give it the role's colour from the table above. Do not draw a new icon in a page or a script; add it to the set.
+
+| Icon | Means | Usual colour |
+|---|---|---|
+| `quilt` | quilt itself: three patches and a hole | its own |
+| `hole` | a signature whose body is still a placeholder | `edit` |
+| `patch` | a hole that has been filled | `merge` |
+| `branch` | a branch, or the main line | `edit` |
+| `merge` | merged without running tests | `merge` |
+| `check` | the tests ran | `merge`, or `good` beside "tests pass" |
+| `back` | work sent back to its agent | `bad` |
+| `conflict` | two changes that cannot both stand | `bad` |
+| `agent` | an agent | `model`, or `run` while it works |
+
+A step quilt takes is said in one plain line beside its icon: "fill-clamp merged into helpers", "no tests needed". The tool's own messages use the same words.
+
 ## Where things are
 
 | What | Made by | Lands in |

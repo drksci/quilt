@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/pages/logo.svg" width="56" alt="">
+
 # quilt
 
 **`git switch` for agents that work at the same time.**

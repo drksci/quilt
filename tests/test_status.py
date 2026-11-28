@@ -117,7 +117,7 @@ def test_a_hole_is_declared_with_a_stand_in_then_filled_without_a_check(repo):
         repo, "fill-c", "m.py", stub.replace("raise NotImplementedError", "return n").encode()
     )
     assert "m.py::c  being filled, for fill-c" in status.render(status.status(repo))
-    assert "not checked: no signature changed" in merge.merge(repo, "fill-c")
+    assert "No tests needed: no signature changed." in merge.merge(repo, "fill-c")
     assert locks.held(repo) == {}  # filled, so the hole is gone
     # Changing the signature is what the check is for.
     task.write(repo, "widen", "m.py", stub.replace("def c(n):", "def c(n, m):").encode())

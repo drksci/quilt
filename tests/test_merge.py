@@ -60,7 +60,9 @@ def test_tasks_that_touch_different_units_and_one_list_both_merge(repo):
     sh(path, "two", "sed -i 's/return 2/return 20/' m.py; echo '- from two' >> CHANGES.md")
     assert status.concerns(path, "two") == []
     assert "no signature changed" in merge.merge(path, "one", check="python3 m.py")
-    assert "checked with `python3 m.py`" in merge.merge(path, "two", "python3 m.py", always=True)
+    assert "Tests passed first (`python3 m.py`)" in merge.merge(
+        path, "two", "python3 m.py", always=True
+    )
     with open(f"{path}/m.py") as merged:  # the main checkout follows its branch
         assert merged.read() == M.format(a=10, b=20)
     with open(f"{path}/CHANGES.md") as merged:
@@ -129,7 +131,7 @@ def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_lat
     sh(path, "caller", "printf 'import m\\n\\nprint(m.a())\\n' > use.py")
     check = "python3 use.py 2>&1 || python3 m.py"
     # The branch that changes the signature is checked, and passes: nothing calls a() yet.
-    assert "because it changes m.py::a" in merge.merge(path, "widen", check="python3 m.py")
+    assert ": it changes a()." in merge.merge(path, "widen", check="python3 m.py")
     # The caller changed no signature itself, and is checked because the main line did.
     with pytest.raises(GitError, match="the check `python3 use.py` then fails"):
         merge.merge(path, "caller", check="python3 use.py")
@@ -140,7 +142,7 @@ def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_lat
         merge.merge(path, "caller", check="python3 use.py")
     sh(path, "caller", "sed -i 's/m.a()/m.a(1)/' use.py")
     said = merge.merge(path, "caller", check="python3 use.py")
-    assert "because m.py::a changed on main since it began" in said
+    assert ": a() changed on main since it began." in said
     assert "Merged 'caller' into main" in said
 
 

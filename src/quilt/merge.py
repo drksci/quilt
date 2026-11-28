@@ -109,28 +109,28 @@ def merge(
     edges = next((t.edges for t in mine.tasks if t.name == task), [])
     moved = statuses.edges_between(repo, _began(repo, head, tip), head)
     reason = (
-        f"it changes {', '.join(edges)}"
+        f"it changes {_names(edges)}"
         if edges
-        else f"{', '.join(moved)} changed on {_short(branch)} since it began"
+        else f"{_names(moved)} changed on {_short(branch)} since it began"
         if moved
         else "asked for"
     )
     if not checked:
-        note = "not checked, as asked"
+        note = "Tests skipped, as asked."
     elif into and not always:
         # A plan with holes still open cannot pass a check. The rule is applied to the
         # plan as a whole when it merges into the main line.
-        note = f"not checked: '{into}' is not the main line"
+        note = f"No tests needed: '{into}' is checked when it merges into the main line."
     elif not (edges or moved or always):
-        note = "not checked: no signature changed"
+        note = "No tests needed: no signature changed."
     else:
         check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
         if check:
             _check(repo, task, commit, check, _short(branch))
-            note = f"checked with `{check}`, because {reason}"
+            note = f"Tests passed first (`{check}`): {reason}."
         else:
             note = (
-                f"NOT checked, though {reason}: no check command was found. Name one with --check"
+                f"Tests NOT run, though {reason}: no test command was found. Name one with --check."
             )
 
     try:
@@ -148,7 +148,7 @@ def merge(
             "See them with `git status` there."
         )
     _finish(repo, task)
-    return f"Merged '{task}' into {_short(branch)} as {commit[:8]} ({note}).{behind}"
+    return f"Merged '{task}' into {_short(branch)} as {commit[:8]}. {note}{behind}"
 
 
 def _began(repo: str, head: str, tip: str) -> str:
@@ -243,6 +243,11 @@ def _union(repo: str, path: str, sides: list[bytes | None]) -> str | None:
             return None
         with open(names[0], "rb") as merged:
             return git(repo, "hash-object", "-w", "--stdin", stdin=merged.read()).strip()
+
+
+def _names(edges: list[str]) -> str:
+    """Signatures as a person would say them: `clamp()`, not the path to it."""
+    return ", ".join(f"{edge.rsplit('::', 1)[-1]}()" for edge in edges)
 
 
 def _short(branch: str) -> str:
