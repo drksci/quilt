@@ -45,7 +45,7 @@ Give four agents one change and they get in each other's way. The usual fix is a
 
 The WordPress row is seven runs. The other two are single cases on a small throwaway repository, and none of the seven WordPress changes collided or broke a caller when split by file, so no WordPress run shows them yet ([status](https://drksci.github.io/quilt/status#not-verified)).
 
-quilt keeps the one repository and goes after each of these.
+quilt keeps the one repository and addresses each of these.
 
 ## How it works
 
@@ -110,14 +110,32 @@ Two agents running the same test suite fight over the same port. `git quilt alon
 
 ## You will not notice it
 
-quilt is meant to stay out of the way, for the agent and for you.
+quilt adds nothing to the repository and changes nothing about how an agent uses Git.
 
 - **quilt adds nothing to the repository.** No config file, no hooks, no service in the background. Its state lives inside `.git`. A plan file is yours to keep or throw away, and a patch comment is gone by the time its work merges ([design](https://drksci.github.io/quilt/design)).
 - **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary branch and each merge an ordinary merge commit ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 - **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 - **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent, or quilt itself, is killed half-way, the next command on that branch saves it ([scenario 11](https://drksci.github.io/quilt/scenarios), [test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 - **It cleans up after itself.** A merged branch's view is removed ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
-- **It says what to do next.** Every refusal names the command that fixes it, so the agent carries on without you.
+- **Refusals say what to do next.** Each one names the command that fixes it, so the agent can carry on without you.
+
+## Commands
+
+The loop is `run` (or `switch`), `status` and `merge`. A planned change adds `plan`. Everything else is optional. [Usage](https://drksci.github.io/quilt/usage) has each command with its output.
+
+| Command | What it does |
+|---|---|
+| `git quilt run BRANCH -- COMMAND` | Runs a command or an agent on a branch, in that branch's view. `--merge` merges when it succeeds |
+| `git quilt switch BRANCH` | Opens a shell on a branch, made if new |
+| `git quilt status` | Shows branches in flight, what each changes, overlaps, patches and locks |
+| `git quilt merge BRANCH` | Merges a branch, running the check first if a signature changed |
+| `git quilt plan FILE` | Checks the outline, fills the patches in parallel, merges each as it finishes |
+| `git quilt alone -- COMMAND` | Runs a command with a localhost of its own and no outside network |
+| `git quilt assign`, `lock`, `locks`, `unlock` | Give a function or file to one branch, or keep every branch from changing it |
+| `git quilt pin`, `hook` | Assign to a branch the functions its files have just changed, from a shell or an agent's tool hook |
+| `git quilt clean BRANCH` | Deletes a view and leaves the branch |
+| `git quilt init`, `brief`, `survey`, `units` | Report what quilt finds: in the repository, as a briefing for an agent, in its history, and in one file |
+| `git quilt mcp` | Serves these as tools over the Model Context Protocol |
 
 ## Against a worktree each
 
