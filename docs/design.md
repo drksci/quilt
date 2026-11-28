@@ -22,7 +22,7 @@ quilt aims to remove those costs on any existing repository, in any language, an
 <img alt="One request to WordPress, split across four agents, on one console screen. Each agent works in a view of its own over the one repository. The change is laid out as patches, each agent fills its own, and each merges when done. Then the same request run both ways, with no model: 207 of 207 withheld tests pass with both, a git worktree each adds 414 MB and four set-ups, quilt adds 1 MB." src="img/hero-light.svg">
 </picture>
 
-This is a recorded run on httpx, drawn from its log ([the figures](status.md#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)). The steps below take the same path more slowly, on a file of four small functions that can be read in full.
+This is a recorded run on WordPress, drawn from its log ([the figures](status.md#wordpress-seven-real-changes-both-ways)). The steps below take the same path more slowly, on a file of four small functions that can be read in full.
 
 ## The seven steps
 
@@ -37,9 +37,9 @@ A request goes through seven steps, and each step below says what quilt does and
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/info-dark.svg"><img alt="" src="img/icons/info-light.svg" width="20" height="20" align="top"></picture> 1. A request arrives
 
-A person or an agent asks for a change. It can be as large as the httpx request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
+A person or an agent asks for a change. It can be as large as the WordPress request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs." src="img/request-light.svg" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives, to WordPress: write one careful helper, wp_remove_surrounding_empty_script_tags(), and use it everywhere it is hand-written today, in six places. It is split into 4 parts." src="img/request-light.svg" width="100%"></picture>
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/plan-dark.svg"><img alt="" src="img/icons/plan-light.svg" width="20" height="20" align="top"></picture> 2. Outline the shared patches {#a-patch-a-marked-working-stand-in}
 
@@ -74,7 +74,7 @@ Each agent gets a view on its own branch, started from the outline. A view is th
 
 An agent works on an ordinary Git branch, in its view. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
 
-On Linux a view is an overlay mount; the overlay view is Linux only, and macOS and other systems get a clone or copy view. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+On Linux a view is an overlay mount; the overlay view is Linux only, and macOS and other systems get a clone or copy view. On a Python project with its dependencies it takes about 0.04 s to make. After the project's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/hole-dark.svg"><img alt="" src="img/icons/hole-light.svg" width="20" height="20" align="top"></picture> 4. Each agent fills its patch
 
@@ -94,7 +94,7 @@ A fill changes nothing that others depend on, so it merges as soon as it is done
 
 This step happens only when a branch changes a signature. That branch merges first, with the checks. Any branch whose code calls the function is out of date and is told what changed. Its agent updates it and runs again with a note, for up to three rounds, and then the branch merges as in step 5. The picture compares it with a worktree each, where both branches merge cleanly and the main line fails.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/breaks-dark.svg"><img alt="One agent changes a signature and another still calls the old one. With a worktree each, both merge cleanly and the main line fails its tests. With quilt the checks run first, the other agent is out of date, updates, and merges." src="img/breaks-light.svg" width="100%"></picture>
+The refusal, as run, is [scenario 5](scenarios.md#5-an-agent-changes-a-signature-that-another-agents-branch-calls).
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/merge-dark.svg"><img alt="" src="img/icons/merge-light.svg" width="20" height="20" align="top"></picture> 7. Plan merges as one change
 
@@ -119,30 +119,26 @@ Underneath, quilt understands a change as a graph. A node is a thing an agent ch
 
 This is how the rules are understood, not yet a separate module. The code applies it through the unit finder, the rule for each kind of file and the merge, and nothing builds the graph as one object. The last point is advice for whoever plans the work. quilt does not compute it.
 
-## A worked workflow: four functions in one file
+## A worked workflow: one helper, three callers
 
-The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`. They are shown with the marker quilt puts on each patch:
+The first WordPress change in the benchmark is [one careful helper for stripping script tags](https://github.com/WordPress/wordpress-develop/commit/8c0adc93), used in six places. A plan adds the helper to `src/wp-includes/script-loader.php` with its final signature and a stand-in body, shown here with the marker quilt puts on the patch:
 
-```python
-def slugify(text):
-    # quilt:patch slugify for fill-slugify
-    raise NotImplementedError
-
-
-def clamp(value, low, high):
-    # quilt:patch clamp for fill-clamp
-    raise NotImplementedError
+```php
+function wp_remove_surrounding_empty_script_tags( $contents ) {
+	// quilt:patch script.strip
+	return $contents; // a stand-in, so everything that calls this already runs
+}
 ```
 
-These are the plainest stand-ins, with no examples. The module imports, and flask's 494 tests pass with all four in place, so anything else can be written against the signatures straight away.
+The file loads with the stand-in in place, so the callers can be written against the signature straight away.
 
-`git quilt plan` assigns each patch to a branch (`fill-slugify`, `fill-clamp` and so on) and starts one agent on each, all at once, each in its own view. Each agent replaces one `raise NotImplementedError` with a body, deletes the marker and adds a line to `CHANGES.rst`.
+`git quilt plan` assigns the patch to one branch and starts four agents at once, each in its own view. One writes the real body and deletes the marker. The other three change the callers in other files: the Customizer manager, the archives and categories widgets, and `functions.php`, `theme.php` and the rest.
 
-- Four agents edit one file and one changelog, and none of them conflicts. The branches fill bodies, so they merge into the plan's branch at once, without running tests.
-- If the agent filling `clamp` changes its signature, say to make `low` and `high` keyword-only, that branch merges first and the repository's check runs on the result. Any other branch whose added lines mention `clamp` is out of date. Its agent updates it and runs again with a note saying which signature changed.
+- The branches change different files, so they merge into the plan's branch as they finish, and none conflicts.
+- If the agent filling the helper changed its signature, that branch would merge first and the repository's check would run on the result. Any branch whose added lines call the helper would be out of date, and its agent would update it and run again with a note saying which signature changed.
 - When no patch is open, the plan's branch merges into the main line, once.
 
-In the recorded run with four real agents, this took 24 s with no conflicting or refused merges. A worktree per agent took 55 s, with three conflicting or refused. [status.md](status.md) has the figures for all four scenarios.
+In the recorded run, with a script in place of each agent, both tools passed 207 of 207 withheld tests. Four worktrees added 414 MB and four set-ups, and quilt added 1 MB. [status.md](status.md#wordpress-seven-real-changes-both-ways) has the figures for all seven changes.
 
 ## Where the model comes from
 
@@ -174,26 +170,24 @@ A worktree per agent gives each agent a full checkout. quilt gives each a view o
 
 | | A worktree per agent | quilt |
 |---|---|---|
-| Dependencies and build output | installed again in each | shared; the overlay view is made in about 0.04 s and holds under 1 MB on flask |
+| Dependencies and build output | installed again in each | shared; the overlay view is made in about 0.04 s and holds under 1 MB; 1 MB on WordPress |
 | Set-up for four workspaces on ripgrep | 33.2 s and 1,616 MB | 0.3 s and 1 MB |
 | Conflicts in a shared changelog | found at merge, settled by an agent | list files merge as the union of both sides |
 | A signature changed under another agent's code | merges cleanly, and the main line was left failing | the check command runs, and the other agent is told |
-| Merge of a branch that changed no signature | 0.01 s for `git merge` | 0.2 to 0.4 s on flask |
+| Merge of a branch that changed no signature | 0.01 s for `git merge` | 0.2 to 0.4 s on a Python project |
 
-The figures are in [status.md](status.md), from one repository per row and one run each.
+The figures are in [status.md](status.md); the WordPress rows are one run each.
 
-Four agents add to one file and one changelog, as recorded on flask:
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/conflict-dark.svg"><img alt="Four agents add to one file and one changelog. With a worktree each, three of four merges conflict in the changelog and are settled by hand. With quilt the file is four patches, each agent fills its own, and no merge conflicts." src="img/conflict-light.svg" width="100%"></picture>
+The changelog case, as run, is [scenario 7a](scenarios.md#7a-every-agent-adds-a-changelog-line-two-add-a-dependency-line).
 
 ### When not to use quilt
 
 - quilt is alpha. It runs and is tested on Linux. The clone view has run on Linux (XFS and Btrfs) and not on macOS. Native Windows is not supported: `git quilt` says to use WSL 2.
-- The benchmark covered small tasks, one agent harness and one model. Larger tasks and other harnesses were not tried.
+- The WordPress benchmark used scripted agents, so it says nothing yet about real agents' cost or time. Other harnesses were not tried.
 - An agent that is already running cannot be moved into a view. It must change files through `git quilt run`, or be started by it.
 - Where unprivileged user namespaces are switched off, the overlay is unavailable and a slower view is used.
 - A signature change runs one full check, and such merges wait for each other.
-- Work that does not overlap gains little: in the disjoint-files task quilt took 11 s against 9 s.
+- Work that does not overlap gains little in time: on the WordPress changes quilt's time advantage came from not setting up four copies, and the two tools tied on one change (5.4 s each).
 
 [status.md](status.md) lists what is not verified.
 
@@ -211,18 +205,18 @@ Tests and builds are native processes that need real files. A view is a linked G
 
 | Tier | Where | How the files arrive | Cost to make |
 |---|---|---|---|
-| overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 0.02 to 0.04 s measured on flask, whatever the size of the dependencies |
-| clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file, through the reflink-copy library | one clone per file; 0.6 to 0.9 s and 13 to 26 MB for flask on XFS and Btrfs; not run on macOS |
-| copy | any filesystem | plain copy | 2.2 to 3.0 s and 223 to 234 MB for flask, measured |
+| overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 0.02 to 0.04 s measured on a Python project, whatever the size of the dependencies |
+| clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file, through the reflink-copy library | one clone per file; 0.6 to 0.9 s and 13 to 26 MB for a Python project on XFS and Btrfs; not run on macOS |
+| copy | any filesystem | plain copy | 2.2 to 3.0 s and 223 to 234 MB for a Python project, measured |
 | checkout | anywhere, only when asked for | `git worktree add` | a checkout, then installing or building the dependencies |
 
 quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
 
 A view holds files, not sockets, so two views would still share the machine's ports. A command that runs in a view therefore also gets a network namespace of its own, made by `pasta` (from passt), which copies the machine's addresses, routes and name servers so the outside network still works. `127.0.0.1` is the command's own, and the machine's loopback is reached only for the proxy the environment names and for ports listed in `QUILT_HOST_PORTS`. Where `pasta` is missing or refused, the command runs with the machine's ports and quilt says so once. [usage.md](usage.md#private-ports-in-a-view) has the details.
 
-The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several branches each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
+The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several branches each have a mount at that one path at the same time. Two agents ran a Python project's 494 tests at once this way, at the same path, on different branches.
 
-A clone or a copy sits at a path of its own, and dependencies often record the absolute path they were installed at. So the main checkout's path, wherever a text file among the copied dependencies records it, is rewritten to the view's path. With that, a copied view of flask imports its own code through an editable install and passes the 494 tests. Paths inside binary files are not rewritten.
+A clone or a copy sits at a path of its own, and dependencies often record the absolute path they were installed at. So the main checkout's path, wherever a text file among the copied dependencies records it, is rewritten to the view's path. With that, a copied view of a Python project imports its own code through an editable install and passes the 494 tests. Paths inside binary files are not rewritten.
 
 No other mechanism was found that needs nothing from the platform. A sandbox for WebAssembly cannot run native build and test tools. A filesystem of quilt's own would need FUSE or an NFS mount, which is more to install and more that differs between systems, and on macOS it still could not put two views at one path.
 
@@ -244,7 +238,7 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 1. Refuses if the branch changes something locked or assigned to another branch, has not changed a patch assigned to it, or still has patches assigned beneath it that are not filled.
 2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
 3. If something remains, refuses and says so, naming only what truly conflicts: the agent runs `git merge` inside its own view and settles it as in any Git merge. Plain Git does not know that a list keeps both sides' lines, so the message also names each list file that quilt would have kept in full, which Git will stop on in the view. Where each side changed different functions of a file but on neighbouring lines, the message says so and that a blank line between two stand-ins avoids it. quilt does not merge such a file by function: it would have to put the file back together from pieces, and a mistake there would be silent. Git's merge stays the coarse tier until a measurement shows that this is the bottleneck.
-4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with patches still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Deleting a `quilt:patch` marker line is a change of body wherever the marker stands, so filling a patch is not a signature change. A failing check shows the last lines of its output; if the command could not start (exit 126 or 127, `not found`, `No module named`), the message says the check command failed to run, not the code. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with patches still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for a Python project's 494 tests). Deleting a `quilt:patch` marker line is a change of body wherever the marker stands, so filling a patch is not a signature change. A failing check shows the last lines of its output; if the command could not start (exit 126 or 127, `not found`, `No module named`), the message says the check command failed to run, not the code. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
 6. If the target is the main line, brings the main checkout's files up to it. Removes the branch's view and locks, and the branch.
 
@@ -265,7 +259,7 @@ Most contention in real history is not on code, so each kind of file has its own
 | Derived | lockfile, generated code | never merged; regenerated | survey, status. Merge does not regenerate yet |
 | Opaque | binary, very large file | two changes collide | survey, status |
 
-In the survey, file-level collisions fall by 77% (flask) and 90% (ripgrep) under these rules, against 8% for locks on units alone. Those are upper bounds: the list rule ignores the position of a line and the derived rule assumes regeneration works.
+In the survey, file-level collisions fall by 77% (a Python project) and 90% (ripgrep) under these rules, against 8% for locks on units alone. Those are upper bounds: the list rule ignores the position of a line and the derived rule assumes regeneration works.
 
 `git quilt status` applies the same rules to the branches in flight, so an overlap is marked as colliding (`!`) or as able to stand (`~`) before anyone merges.
 
@@ -278,7 +272,7 @@ Locks do not stand in the way of an edit. They are checked when a command in a v
 - **A person's lock keeps every branch out.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
 - **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours: `locks` marks it, and a fresh `assign` by another branch takes it over.
 
-Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
+Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (a Python project) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
 ### A plan is a procedure
 
@@ -338,7 +332,7 @@ So there are two levels of merge. Fills merge into the plan in any order, and th
 
 The survey says how much of real work has this shape.
 
-| In 500 commits | flask | ripgrep |
+| In 500 commits | Python project | ripgrep |
 |---|---|---|
 | Touch no function, method or class | 52.4% | 55.8% |
 | Fill bodies only | 23.8% | 21.8% |

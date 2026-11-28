@@ -2,6 +2,7 @@
 
 ## 0.1.2, 28 November 2026
 
+- The README and pages are based on the WordPress runs. The flask and httpx rows, captions and pictures that had no WordPress run behind them are replaced by links to the scenarios page or marked as not yet run on WordPress, the request picture is drawn from the WordPress run, and `docs/status.md` says what remains (the toy scenarios and their pictures).
 - Added `git quilt pin FILE...`: inside a view, it assigns to the branch each function, method or class those files have changed since the branch's last commit. A second branch that changes the same one is told at that edit (exit 2, naming the branch that has it) and not at its merge. `git quilt hook` does the same from an agent's tool hook, reading the edited file from the hook's JSON on stdin; outside a view it does nothing. A pin is released when its branch merges. Not yet run under a real agent.
 - Added `git quilt status --watch`: at a terminal it shows the report again every two seconds until interrupted, for a person watching agents work; into a pipe it prints once.
 - Added a `smoke` workflow, started by hand, that runs the released quilt on Linux and macOS, x86-64 and ARM: the `npx` line, the install script, and a branch worked on in a view and merged.

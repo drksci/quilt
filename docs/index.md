@@ -26,8 +26,8 @@ title: Many agents, one repository
 <thead><tr><th>With a worktree each</th><th>Seen</th></tr></thead>
 <tbody>
 <tr><td>A full copy each, set up again</td><td>341 to 583 MB for four agents on WordPress, against 1 MB (<a href="status#wordpress-seven-real-changes-both-ways">runs</a>)</td></tr>
-<tr><td>Every agent adds a changelog line, and they collide</td><td>three of four merges refused (<a href="status#real-agents-both-ways">run</a>)</td></tr>
-<tr><td>A signature change merges cleanly and breaks its callers</td><td><a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a></td></tr>
+<tr><td>Every agent adds a changelog line, and they collide</td><td>Conflict in each file (<a href="scenarios#7a-every-agent-adds-a-changelog-line-two-add-a-dependency-line">scenario 7a</a>)</td></tr>
+<tr><td>A signature change merges cleanly and breaks its callers</td><td>Both merge, and the main line fails (<a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a>)</td></tr>
 </tbody>
 </table>
 </section>
@@ -76,7 +76,7 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <p>Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first and the callers are told to update. The main line never carries a stand-in.</p>
 <a href="design#the-merge-rule-a-body-at-once-a-signature-checked">How merging works</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py">tests</a>
 </div>
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/breaks-dark.svg"><img alt="One agent changes a signature. With a git worktree each, both branches merge cleanly and the main line's tests fail. With quilt, the checks run first, the calling branch is marked out of date and updates, and the main line passes." src="img/breaks-light.svg"></picture>
+<p>The refusal, as run: <a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a>.</p>
 </section>
 
 <section class="idea">
@@ -86,13 +86,7 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <p><code>git quilt alone -- pytest</code> runs a command with a localhost of its own, and every check quilt runs is run that way.</p>
 <a href="usage">Usage</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py">tests</a>
 </div>
-<table>
-<thead><tr><th>Two httpx test runs started together</th><th>Result</th></tr></thead>
-<tbody>
-<tr><td>Each under <code>git quilt alone</code></td><td>3.7 s and 4.2 s, both finished</td></tr>
-<tr><td>Plainly, sharing one port</td><td>one finished in 4.9 s, the other had not returned after 60 s</td></tr>
-</tbody>
-</table>
+<p>Checked by the <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py">tests</a>. Not yet timed on WordPress or shown in a run with agents.</p>
 </section>
 
 <section class="idea">
@@ -135,8 +129,8 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <small><svg class="ic" style="color:var(--merge)" aria-hidden="true"><use href="pages/icons.svg#check"/></svg>Results</small>
 <h2>Seven WordPress changes, both tools</h2>
 <p>Seven real changes from WordPress's history, three of them security fixes, each split four ways. No model is involved: the change's own diff stands in for the agents, so this measures the tools.</p>
-<p>With real agents, one httpx task has been run both ways: quilt matched the result with less disk and was slower, 229 s against 72 s.</p>
-<a href="status#wordpress-seven-real-changes-both-ways">Every row</a> · <a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">The real-agent run</a> · <a href="benchmarks">Method</a>
+<p>No run with real agents on WordPress has been counted yet, so nothing here compares agent cost or time.</p>
+<a href="status#wordpress-seven-real-changes-both-ways">Every row</a> · <a href="benchmarks">Method</a>
 </div>
 <table>
 <thead><tr><th>Across the seven</th><th>git worktree</th><th>quilt</th></tr></thead>

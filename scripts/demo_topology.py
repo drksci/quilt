@@ -5,7 +5,7 @@
 Each picture is one idea and does not move, because what it shows does not change over time.
 quilt is on the left wherever there is a comparison. The functions, files, figures and
 messages come from the logged run in docs/pages/results-live.json, found beside the images. The hero is the exception: it comes from
-the httpx run in results-real.json.
+the WordPress run in results-wordpress.json.
 """
 
 from __future__ import annotations
@@ -676,17 +676,25 @@ def flow_tall(data: dict, mode: str) -> str:
 
 
 def request(data: dict, mode: str) -> str:
-    """Step 1: a request arrives, as the README quotes it."""
+    """Step 1: a request arrives, as the README quotes it, from the WordPress run."""
+    run = next(s for s in data["wordpress"]["scenarios"] if s["key"] == "wp-script-tag-helper")
+    words = run["request"].replace("`", "")
+    helper = re.search(r"\b(wp_\w+\(\))", words)
+    places = re.search(r"in (\w+) places", words)
+    assert helper and places, "the request no longer names its helper and places"
+    n = len(run["agents"])
     p = Page(mode)
     p.box(0, 0, 440, 56, "grid", "surface", r=12, opacity=1)
-    p.code(16, 24, "add a `proxy=` argument everywhere", "text", 12)
-    p.code(16, 42, "`proxies=` is accepted, and deprecate `proxies`", "text", 12)
+    p.code(16, 24, "write one careful helper, and use it everywhere:", "text", 11)
+    p.code(16, 42, helper.group(1), "text", 11, "600")
     p.arrow(452, 500, 28)
-    p.say(512, 24, "four parts", "text", 12, weight="600")
-    p.say(512, 42, "the client, the top-level functions, the command line, the docs", "soft", 11)
+    p.say(512, 24, f"{n} parts", "text", 12, weight="600")
+    p.say(
+        512, 42, f"the helper, then its callers: used in {places.group(1)} places today", "soft", 11
+    )
     return p.svg(
         62,
-        "A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs.",
+        f"A request as it arrives, to WordPress: write one careful helper, {helper.group(1)}, and use it everywhere it is hand-written today, in {places.group(1)} places. It is split into {n} parts.",
     )
 
 
@@ -787,6 +795,7 @@ if __name__ == "__main__":
     images = Path(sys.argv[1])
     data = json.loads((images.parent / "pages" / "results-live.json").read_text())
     data["real"] = json.loads((images.parent / "pages" / "results-real.json").read_text())
+    data["wordpress"] = json.loads((images.parent / "pages" / "results-wordpress.json").read_text())
     for mode in INK:
         for name, draw in PICTURES.items():
             (images / f"{name}-{mode}.svg").write_text(draw(data, mode))

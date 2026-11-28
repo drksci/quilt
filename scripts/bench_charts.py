@@ -175,7 +175,7 @@ LIVE = [
 
 
 def summary(
-    scenarios: list[dict], mode: str, title: str = "Four agents on flask, at once", measures=None
+    scenarios: list[dict], mode: str, title: str = "Four agents, at once", measures=None
 ) -> str:
     ink = INK[mode]
     measures = measures or SCRIPTED
