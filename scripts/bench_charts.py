@@ -9,30 +9,8 @@ from __future__ import annotations
 
 from html import escape
 
-INK = {
-    "light": {
-        "text": "#191919",
-        "soft": "#666666",
-        "grid": "#e7e7e7",
-        "rest": "#b9b9b9",
-        "setup": "#f47230",
-        "work": "#257de0",
-        "merge": "#00b894",
-        "bad": "#dc3c3d",
-        "good": "#0aac23",
-    },
-    "dark": {
-        "text": "#efefef",
-        "soft": "#9c9c9c",
-        "grid": "#303030",
-        "rest": "#6b6b6b",
-        "setup": "#e76624",
-        "work": "#338ced",
-        "merge": "#00a888",
-        "bad": "#dc3c3d",
-        "good": "#0aac23",
-    },
-}
+from tokens import INK
+
 KIND = {
     "workspace": "setup",
     "declare": "work",
@@ -374,17 +352,3 @@ def views(scenario: dict, mode: str) -> str:
         f'aria-label="What each agent sees, with a worktree per agent and with quilt">'
         f"<style>{''.join(styles)}</style>{''.join(out)}</svg>\n"
     )
-
-
-CARD = "#0d1117"  # the pictures carry their own background, so they look the same on any page
-
-
-def card(svg: str, pad: int = 22) -> str:
-    """Give a drawing its own background, so that the page's theme cannot clash with it."""
-    import re
-
-    box = re.search(r'viewBox="0 0 ([\d.]+) ([\d.]+)" width="([\d.]+)"', svg)
-    w, h = float(box.group(1)) + 2 * pad, float(box.group(2)) + 2 * pad
-    svg = svg.replace(box.group(0), f'viewBox="{-pad} {-pad} {w:g} {h:g}" width="{w:g}"', 1)
-    back = f'<rect x="{-pad}" y="{-pad}" width="{w:g}" height="{h:g}" rx="12" fill="{CARD}"/>'
-    return svg.replace("</style>", "</style>" + back, 1)

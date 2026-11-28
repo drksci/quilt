@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -69,6 +70,7 @@ def fill(name: str) -> str:
 SCENARIOS = [
     {
         "key": "disjoint",
+        "focus": ["src/flask/signals.py"],
         "units": [
             {"name": n, "kind": "code"}
             for n in ("helpers.py", "config.py", "signals.py", "logging.py")
@@ -100,6 +102,7 @@ SCENARIOS = [
     },
     {
         "key": "fills",
+        "focus": [MODULE, "CHANGES.rst"],
         "units": [{"name": n, "kind": "code"} for n in BODIES]
         + [{"name": "CHANGES.rst", "kind": "list"}],
         "holes": list(BODIES),
@@ -121,6 +124,7 @@ SCENARIOS = [
     },
     {
         "key": "collision",
+        "focus": [MODULE, "CHANGES.rst"],
         "units": [{"name": n, "kind": "code"} for n in BODIES]
         + [{"name": "CHANGES.rst", "kind": "list"}],
         "touches": {
@@ -177,6 +181,7 @@ SCENARIOS = [
     },
     {
         "key": "signature",
+        "focus": [MODULE, "tests/test_demo_helpers.py"],
         "units": [{"name": n, "kind": "code"} for n in BODIES]
         + [{"name": "test_demo_helpers.py", "kind": "code"}],
         "touches": {
@@ -459,14 +464,23 @@ def stamp(repo: str, model: str | None) -> dict:
 
 
 class Arm:
-    def __init__(self, repo: str):
+    def __init__(self, repo: str, focus: list[str] | None = None):
         self.repo, self.steps, self.zero = repo, [], time.perf_counter()
+        self.focus = focus or []
 
     def step(self, phase: str, who: str, command: str, cwd: str | None = None) -> bool:
         started = time.perf_counter()
-        done = subprocess.run(
-            command, shell=True, cwd=cwd or self.repo, capture_output=True, text=True, check=False
-        )
+        if cwd and not Path(cwd).is_dir():  # an earlier step failed to make it; say so and carry on
+            done = subprocess.CompletedProcess(command, 1, "", f"{cwd} does not exist")
+        else:
+            done = subprocess.run(
+                command,
+                shell=True,
+                cwd=cwd or self.repo,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         said = [line for line in (done.stdout + done.stderr).strip().splitlines() if line.strip()]
         entry = {
             "phase": phase,
@@ -479,6 +493,9 @@ class Arm:
             "command": command[:400],
         }
         entry.update(snapshot(self.repo))
+        if phase in ("merge", "settle") and cwd is None:
+            # After a merge the main line's files; after a failed one, the conflict as it sits on disk.
+            entry["files"] = files(self.repo, "HEAD" if entry["ok"] else None, self.focus)
         self.steps.append(entry)
         return done.returncode == 0
 
@@ -490,7 +507,64 @@ class Arm:
             entry["start"] = round(entry["start"] + shift, 3)
             entry["said"] = entry["said"][:200]
             entry.setdefault("command", "")
+            made = re.search(r" as ([0-9a-f]{8})", entry["said"])
+            if entry["phase"] == "merge" and entry["ok"] and made:  # what the merge produced
+                entry["files"] = files(self.repo, made.group(1), self.focus)
             self.steps.append(entry)
+        # what the plan declared: the first merge's first parent
+        first = next((s for s in self.steps if s["phase"] == "merge" and s.get("files")), None)
+        declared = next((s for s in self.steps if s["phase"] == "declare"), None)
+        if first and declared:
+            made = re.search(r" as ([0-9a-f]{8})", first["said"])
+            declared["files"] = files(self.repo, made.group(1) + "^", self.focus)
+
+
+def outline(path: str, text: str) -> list[dict]:
+    """The units of a file, by quilt's own rule: a name, the lines it spans, and where its body starts."""
+    from quilt import units as rule
+
+    lang = rule.language(path)
+    if lang is None:
+        return []
+    import tree_sitter_language_pack as pack
+
+    tree = pack.get_parser(lang).parse(text.encode())
+    found = []
+    for node, body in rule._bodied(lang, tree.root_node):
+        name = node.child_by_field_name("name")
+        if name is not None:
+            found.append(
+                {
+                    "name": name.text.decode(),
+                    "from": node.start_point[0],
+                    "to": node.end_point[0],
+                    "body": body.start_point[0],
+                }
+            )
+    return found
+
+
+def files(repo: str, rev: str | None, paths: list[str]) -> dict:
+    """The watched files at a commit, or as they are on disk when no commit is given."""
+    out = {}
+    for path in paths:
+        if rev is None:
+            on_disk = Path(repo, path)
+            text = on_disk.read_text(errors="replace") if on_disk.exists() else None
+        else:
+            done = subprocess.run(
+                ["git", "-C", repo, "show", f"{rev}:{path}"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            text = done.stdout if done.returncode == 0 else None
+        if text is None:
+            continue
+        if not path.endswith(".py"):  # a changelog is long; its top is where the entries go
+            text = "\n".join(text.splitlines()[:16])
+        out[path] = {"text": text[:6000], "units": outline(path, text)}
+    return out
 
 
 def snapshot(repo: str) -> dict:
@@ -569,7 +643,7 @@ def finish(arm: Arm, scenario: dict, disk: int) -> dict:
 
 
 def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
-    arm, run = Arm(repo), scripts(scenario, scratch, "worktree")
+    arm, run = Arm(repo, scenario.get("focus")), scripts(scenario, scratch, "worktree")
     trees = scratch / f"wt-{scenario['key']}"
     plan = scenario.get("plan")
     if plan:
@@ -578,13 +652,14 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             plan,
             f"git worktree add -q {trees}/{plan} -b {plan} && cd {trees}/{plan} && {run['declare']} && git add -A && git commit -qm 'Declare'",
         )
+        arm.steps[-1]["files"] = files(repo, plan, scenario.get("focus", []))
 
     def work(agent: dict) -> None:
         tree = f"{trees}/{agent['branch']}"
         arm.step(
             "workspace",
             agent["branch"],
-            f"git worktree add -q {tree} -b {agent['branch']} {plan or ''} && cd {tree} && uv sync -q",
+            f"for n in 1 2 3 4 5; do git worktree add -q {tree} -b {agent['branch']} {plan or ''} 2>/dev/null && break; git branch -qD {agent['branch']} 2>/dev/null; sleep 0.2; done; cd {tree} && uv sync -q",
         )
         arm.step(
             "fill",
@@ -629,7 +704,7 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
 
 
 def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
-    arm, run = Arm(repo), scripts(scenario, scratch, "quilt")
+    arm, run = Arm(repo, scenario.get("focus")), scripts(scenario, scratch, "quilt")
     plan = scratch / f"{scenario['key']}.toml"
     lines = [f"check = {CHECK!r}"]
     if scenario.get("plan"):
@@ -708,7 +783,7 @@ def main(repo: str, out: str, model: str | None, only: str) -> None:
         "scenarios": [],
     }
     for scenario in [x for x in SCENARIOS if only in ("all", x["key"])]:
-        entry = {k: scenario[k] for k in ("key", "title", "about", "units", "touches")}
+        entry = {k: scenario[k] for k in ("key", "title", "about", "units", "touches", "focus")}
         entry.update(
             {k: scenario[k] for k in ("holes", "signature", "uses", "plan") if k in scenario}
         )
@@ -719,6 +794,7 @@ def main(repo: str, out: str, model: str | None, only: str) -> None:
         ]
         for name, arm in (("worktree", worktree_arm), ("quilt", quilt_arm)):
             start(scenario, repo, base, scratch)
+            entry["start_files"] = files(repo, "HEAD", scenario.get("focus", []))
             entry[name] = arm(scenario, repo, scratch)
             subprocess.run(
                 "git branch --list | grep -v '\\*' | xargs -r git branch -qD; git for-each-ref --format='%(refname)' refs/quilt | xargs -r -n1 git update-ref -d; rm -rf .git/quilt; git worktree prune",
@@ -731,6 +807,7 @@ def main(repo: str, out: str, model: str | None, only: str) -> None:
                 file=sys.stderr,
             )
         result["scenarios"].append(entry)
+        Path(out).write_text(json.dumps(result, indent=1) + "\n")
     start({"key": "end"}, repo, base, scratch)
     shutil.rmtree(scratch, ignore_errors=True)
     Path(out).write_text(json.dumps(result, indent=1) + "\n")

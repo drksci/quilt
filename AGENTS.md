@@ -11,3 +11,4 @@ Git subcommands that let several agents work on one repository at once, each on 
 - Update docs, status and the changelog in the same change as the code.
 - Commit subjects are `<type>: <summary>` (feat, fix, docs, test, refactor, chore).
 - Prose is third person, Australian English, with no hype.
+- Before writing docs or drawing anything, read [.claude/skills/explain/SKILL.md](.claude/skills/explain/SKILL.md): plain words, real things in pictures, one palette in `scripts/tokens.py`.

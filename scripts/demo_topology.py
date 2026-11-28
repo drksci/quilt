@@ -14,7 +14,7 @@ import sys
 from html import escape
 from pathlib import Path
 
-from bench_charts import FONT, INK, card, text
+from bench_charts import FONT, INK, text
 
 W, H, CYCLE = 900, 396, 12.0
 FUNCS = ("slugify", "initials", "clamp", "chunks")
@@ -382,9 +382,10 @@ def merging(mode: str) -> str:
 
 
 if __name__ == "__main__":
-    for name, drawn in (
-        ("topology", draw("dark")),
-        ("hole", hole("dark")),
-        ("merging", merging("dark")),
-    ):
-        (Path(sys.argv[1]) / f"{name}.svg").write_text(card(drawn))
+    for mode in INK:
+        for name, drawn in (
+            ("topology", draw(mode)),
+            ("hole", hole(mode)),
+            ("merging", merging(mode)),
+        ):
+            (Path(sys.argv[1]) / f"{name}-{mode}.svg").write_text(drawn)
