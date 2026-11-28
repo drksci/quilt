@@ -471,4 +471,4 @@ On the pages read, no tool:
 
 This is absence in what was read, and several tools were not read: par, uzi, ccmanager, Nimbalyst, Superset, Emdash, boq, Sapling's virtual filesystem, git-branchless and Graphite. boq is reported to use overlayfs and should be read before any statement of novelty for points 1 and 2.
 
-The parts that others already do well are worth noting. Worktrunk shares dependency directories by copy-on-write without a mount, and treehouse's pool keeps warm worktrees. On macOS, where quilt has no overlay, a quilt clone view is close to what those tools make. GitButler is the nearest in spirit, and differs in sharing one filesystem between agents where quilt gives each its own.
+Other tools already do parts of this well. Worktrunk shares dependency directories by copy-on-write without a mount, and treehouse's pool keeps warm worktrees. On macOS, where quilt has no overlay, a quilt clone view is close to what those tools make. GitButler is the nearest in spirit, and differs in sharing one filesystem between agents where quilt gives each its own.
