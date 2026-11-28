@@ -74,15 +74,20 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
 .src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .src .empty { color: var(--soft); padding: 10px; display: block; white-space: normal; font-family: inherit; }
-.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
+.head { margin-bottom: 10px; }
+.head .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .head h3 { margin: 0; white-space: nowrap; }
-.screens { display: flex; gap: 4px; width: 100%; min-width: 0; }
-.screens button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; white-space: nowrap; font-size: 11.5px; padding: 2px 7px 2px 6px; background: transparent; border: 1px solid var(--grid); color: var(--text); }
-.screens button[aria-pressed="true"] { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
-.screens button b { font-weight: 600; font-variant-numeric: tabular-nums; }
-.screens button span { border-left: 1px solid var(--grid); padding-left: 6px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
-.screens svg { width: 14px; height: 14px; flex: none; }
-.screens button.busy svg { color: var(--run); }
+.head .repo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-decoration: none; }
+.head .repo:hover { text-decoration: underline; }
+.head .repo svg { width: 13px; height: 13px; fill: currentColor; }
+.screens { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.screens .active { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; padding: 2px 9px 2px 7px; border: 1px solid var(--edit); border-radius: var(--r); white-space: nowrap; }
+.screens .active span { border-left: 1px solid var(--grid); padding-left: 7px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.screens .active .mono { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.screens .others { display: inline-flex; gap: 3px; flex: none; }
+.screens button { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; padding: 2px 6px; background: transparent; border: 1px solid var(--grid); color: var(--soft); font-variant-numeric: tabular-nums; }
+.screens svg { width: 13px; height: 13px; flex: none; }
+.screens button.busy { color: var(--text); } .screens button.busy svg { color: var(--run); }
 .cond { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--soft); margin: 4px 0 10px; }
 .cond > * + *::before { content: "·"; margin-right: 8px; opacity: .6; }
 .term { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r) var(--r) 0 0; height: 470px; overflow: auto;
@@ -336,6 +341,12 @@ function icon(name, tone) {
   svg.append(use);
   return svg;
 }
+function octocat() {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 16 16"); svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path"); path.setAttribute("d", OCTOCAT); svg.append(path);
+  return svg;
+}
 function snippet(found, caption, onto) {
   const where = $("div", { class: "path" }, $("span", {}, base(found.path)));
   if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
@@ -429,12 +440,24 @@ function build() {
       : [`git ${v.git || ""}`.trim(), "git worktree add, uv sync, git merge"];
     const asks = scenario.agents;
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
-    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name, n) => {
-      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${called(name)}: ${asked(name)} (branch ${name})` : "Show everything" }, icon(name ? "shell" : "branch"), name ? called(name) : "main");
-      b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); draw(); };
-      return b;
-    }));
-    const head = $("div", { class: "head" }, $("h3", {}, title), screens);
+    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" });
+    const everyone = ["", ...scenario.agents.map((a) => a.branch)];
+    const show = () => {
+      const now = only[arm];
+      const active = $("span", { class: "active", title: now ? asked(now) : "Everything, as the one who hands out the work sees it" },
+        icon(now ? "shell" : "branch"), $("b", {}, now ? called(now) : "main"), $("span", {}, now ? "subagent" : "orchestrator"), $("span", { class: "mono" }, now ? (arm === "quilt" ? now : `wt/${now}`) : "main"));
+      const others = $("span", { class: "others" }, ...everyone.filter((name) => name !== now).map((name) => {
+        const b = $("button", { "data-who": name, "aria-label": name ? `Show ${called(name)}` : "Show main", title: name ? `${called(name)}: ${asked(name)}` : "main: everything" },
+          icon(name ? "shell" : "branch"), name ? String(everyone.indexOf(name)) : "main");
+        b.onclick = () => { only[arm] = name; term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); show(); draw(); };
+        return b;
+      }));
+      screens.replaceChildren(active, others);
+    };
+    show();
+    const head = $("div", { class: "head" },
+      $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: `https://github.com/${data.repository}/tree/${data.commit}` }, octocat(), data.repository)),
+      screens);
     arms.append($("section", { class: "card", id: arm, "aria-label": title }, head, term, $("div", { class: "status", id: `${arm}-out` })));
 
     // the files
@@ -587,11 +610,8 @@ function choose(name, key, at) {
     const what = CARD[sc.key] || sc.title;
     const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what));
     b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
-    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    icon.setAttribute("viewBox", "0 0 16 16"); icon.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path"); path.setAttribute("d", OCTOCAT); icon.append(path);
     const file = (sc.focus || [])[0] || "";
-    const at = $("div", { class: "at" }, icon, $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, `${sc.agents.length} agents`));
+    const at = $("div", { class: "at" }, octocat(), $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, `${sc.agents.length} agents`));
     return $("div", { class: "sc" }, at, b);
   }));
   const v = data.versions || {};
