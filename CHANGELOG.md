@@ -107,3 +107,4 @@
 - The README lists the sizes a patch can be (a function, a whole class, a whole file, a config or SQL block), and a conformance test pins each.
 - The quilt icons mark the steps in the README and on How it works, and the sections of the landing page. Each icon is also written as its own file under `docs/img/icons/`.
 - The README starts with one line to paste to an agent in place of an install step, states the problem with a worktree each before the idea, and has a section on staying out of the way: nothing added to the repository, ordinary Git inside a view, the main checkout left alone, views removed after a merge.
+- Every push and pull request runs `scripts/check` on Linux and builds the site. A macOS job runs the tests there without blocking a merge, to learn what works on that platform.

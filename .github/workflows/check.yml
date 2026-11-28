@@ -1,0 +1,41 @@
+# Runs the same checks as scripts/check on every push and pull request.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      # An overlay view is mounted inside a user namespace, which this runner's AppArmor
+      # profile forbids to unprivileged users unless told otherwise.
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+      - run: scripts/check
+  # macOS has not been verified by hand. This job says what happens there and does not
+  # block a merge: a clone view on APFS is the tier it would exercise.
+  macos:
+    runs-on: macos-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: |
+          git config --global user.name ci
+          git config --global user.email ci@localhost
+      - run: uv run pytest -q
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/jekyll-build-pages@v1
+        with:
+          source: docs
+          destination: _site
