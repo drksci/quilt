@@ -1,10 +1,16 @@
-# Builds quilt for each platform when a version tag is pushed, and attaches the results to
+# Builds quilt for each platform when a version tag is pushed, or when run by hand with the
+# tag to make (the release step then creates the tag), and attaches the results to
 # the release: a wheel that holds the binary (for uvx) and a plain archive of the binary
 # (for the npx launcher, the install script and cargo binstall).
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The tag to release, for example v0.1.0
+        required: true
 permissions:
   contents: write
 jobs:
@@ -41,4 +47,6 @@ jobs:
           PY
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          target_commitish: ${{ github.sha }}
           files: dist/*
