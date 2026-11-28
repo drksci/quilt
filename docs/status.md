@@ -148,6 +148,10 @@ Hard-linking the untracked files instead (not built). Each case below made a fre
 
 The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view. `uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
 
+### Real tasks in four languages
+
+Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures. Two things were seen and not acted on: on Go, a local variable declaration is listed as a unit of its own, and a branch that changed only documentation had the check run because the main line's signatures had changed since it began.
+
 ## Limits
 
 What is not built, what has not been verified, and where the survey is unreliable.

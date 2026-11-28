@@ -53,7 +53,7 @@ WORK = (
     'A request has been made of this repository: "{request}"\n\nIt is shared between {n} '
     "engineers who work at the same time. Your part is: {told}\n\nDo only your part; the others "
     "do the rest. Run the existing tests for the code you change with "
-    "`{without}.venv/bin/python -m pytest -q` and the path of a test file, and do not break them."
+    "`{without}{existing}`, and do not break them."
 )
 
 
@@ -90,10 +90,10 @@ def scripts(task: real.Task, source: Path, scratch: Path) -> dict[str, str]:
     ):
         branch = part.branch
         (scratch / f"{branch}.patch").write_text(patch)
-        compile_ = [path for path in part.paths if path.endswith(".py")]
+        parsed = [path for path in part.paths if path.endswith(task.suffixes)]
         lines = [f"sleep {STAGGER * i}", f"git apply --whitespace=nowarn {scratch}/{branch}.patch"]
-        if compile_:
-            lines.append(f".venv/bin/python -m compileall -q {' '.join(compile_)}")
+        if task.syntax and parsed:
+            lines.append(task.syntax.format(files=" ".join(parsed)))
         (scratch / f"{branch}.sh").write_text("set -e\n" + "\n".join(lines) + "\n")
         out[branch] = f"sh {scratch}/{branch}.sh"
     return out
@@ -131,7 +131,11 @@ def begin(
                     scratch,
                     f"{tag}-{part['branch']}",
                     WORK.format(
-                        request=task.request, n=n, told=part["told"], without=real.without(task)
+                        request=task.request,
+                        n=n,
+                        told=part["told"],
+                        without=real.without(task),
+                        existing=task.existing,
                     )
                     + base.DONE,
                 ),
@@ -233,8 +237,8 @@ def worktree_arm(
                 ask = (
                     f"`git merge {branch}` has just stopped with conflicts in this checkout. Resolve them, "
                     "keeping what both sides intended wherever they do not contradict each other. Run the "
-                    "tests for the files you touched with .venv/bin/python -m pytest, then finish the "
-                    "merge with a commit."
+                    f"tests for the files you touched with {real.without(task)}{task.existing}, then "
+                    "finish the merge with a commit."
                 )
                 tag = f"{task.key}-worktree-settle-{branch}"
                 arm.step("settle", branch, base.ask_agent(scratch, tag, ask))
@@ -277,7 +281,7 @@ def quilt_arm(
                 "Your branch could not be merged into main. This is what the merge said:\n\n"
                 f"{arm.steps[-1]['output']}\n\nYou are on that branch now. Run `git merge main`, put right "
                 "whatever is needed, run the tests for the files you touched with "
-                ".venv/bin/python -m pytest, and commit."
+                f"{real.without(task)}{task.existing}, and commit."
             )
             tag = f"{task.key}-quilt-settle-{branch}"
             arm.step(

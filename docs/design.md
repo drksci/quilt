@@ -185,7 +185,7 @@ The branch holds the work. A view is only a cache of it. Views live under `.git/
 Around every command in a view, quilt does two things.
 
 - On the way in, the tracked files are made to match the branch. The branch may have moved while nobody was in the view, and in an overlay the files beneath may have changed when something was merged. A view that was cut off mid-command, or left in the middle of a `git merge`, is recognised and left exactly as it is.
-- On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself are simply there, with their own messages.
+- On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself stay as they are, with their own messages.
 
 Ignored files (dependencies, build output) stay in the view and are never committed. A formatter's changes and a regenerated lockfile are tracked files, so they are saved like any edit.
 

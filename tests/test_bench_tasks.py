@@ -56,6 +56,8 @@ def task_of(parent, commit, parts, **more):
         install="true",
         test="grep -q 'new tests' tests/test_x.py && echo '3 passed, 1 skipped in 0.01s'",
         check="true",
+        existing="true <a test file>",
+        deps=(),
         focus=("a.txt",),
         parts=parts,
         **more,
@@ -148,3 +150,101 @@ def test_an_orchestrators_reply_becomes_one_branch_per_part():
         bench_real.split_of('["only one"]', 3)
     with pytest.raises(ValueError, match="did not give 2 parts"):
         bench_real.split_of("no list here", 2)
+
+
+def test_a_test_run_is_counted_the_way_its_task_reads_it(source, tmp_path):
+    here, parent, commit = source
+    jest = "echo 'Tests:       1 failed, 5 passed, 6 total'; echo 'Ran all test suites.'; exit 1"
+    cargo = (
+        "echo 'test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured'; "
+        "echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured'"
+    )
+    go = (
+        "printf -- '--- PASS: TestA (0.00s)\\n    --- FAIL: TestA/b (0.00s)\\n"
+        "--- FAIL: TestB (0.00s)\\nFAIL\\n'; exit 1"
+    )
+    for test, summary, tally, last, counts in (
+        (jest, r"^Tests:", real.TALLY, "Tests:       1 failed, 5 passed, 6 total", (5, 1, 0)),
+        (cargo, r"^test result:", real.TALLY, "test result: ok. 2 passed; 0 failed", (6, 0, 1)),
+        (go, r"^--- ", r"^--- (?P<word>PASS|FAIL)", "--- FAIL: TestB (0.00s)", (1, 1, 0)),
+    ):
+        task = task_of(parent, commit, (), summary=summary, tally=tally)
+        task = real.Task(**{**task.__dict__, "test": test})
+        found = real.judge(task, here, here)
+        assert found["last"].startswith(last)
+        assert (found["passed"], found["failed"], found["skipped"]) == counts, test
+
+
+def test_a_build_that_fails_before_any_test_is_reported_by_its_last_line(source):
+    here, parent, commit = source
+    task = task_of(parent, commit, (), summary=r"^test result:")
+    task = real.Task(**{**task.__dict__, "test": "echo 'error: could not compile'; exit 101"})
+    found = real.judge(task, here, here)
+    assert (found["ok"], found["passed"], found["last"]) == (False, 0, "error: could not compile")
+
+
+def test_the_commits_tests_beside_its_source_are_left_out_of_the_parts(source):
+    here, parent, commit = source
+    git(here, "checkout", "-q", commit)
+    (here / "a_test.txt").write_text("a test beside the source\n")
+    git(here, "add", "-A")
+    git(here, "commit", "-qm", "test beside")
+    commit = git(here, "rev-parse", "HEAD")
+    parts = (
+        real.Part("one", "first", {"a.txt": [0]}),
+        real.Part("two", "second", {"a.txt": [1], "b.txt": None}),
+    )
+    task = task_of(parent, commit, parts)
+    task = real.Task(**{**task.__dict__, "withheld": ("tests/test_x.py", "a_test.txt")})
+    assert "a_test" not in "".join(real.patches(task, here).values())
+
+
+def test_a_scripted_agent_parses_only_the_files_its_task_names(source, tmp_path):
+    here, parent, commit = source
+    parts = (
+        real.Part("one", "first", {"a.txt": [0]}),
+        real.Part("two", "second", {"a.txt": [1], "b.txt": None}),
+    )
+    task = task_of(parent, commit, parts, syntax="check {files}", suffixes=(".txt",))
+    bench_real.scripts(task, here, tmp_path)
+    assert (tmp_path / "one.sh").read_text().splitlines()[-1] == "check a.txt"
+    assert (tmp_path / "two.sh").read_text().splitlines()[-1] == "check a.txt b.txt"
+    task = task_of(parent, commit, parts, syntax="check {files}", suffixes=(".py",))
+    bench_real.scripts(task, here, tmp_path)
+    assert "check" not in (tmp_path / "one.sh").read_text()
+
+
+def test_the_workers_prompt_asks_for_the_tasks_own_test_command():
+    for task in real.TASKS.values():
+        asked = bench_real.WORK.format(
+            request=task.request,
+            n=4,
+            told="part",
+            without=real.without(task),
+            existing=task.existing,
+        )
+        assert task.existing in asked, task.key
+
+
+def test_only_the_python_tasks_mention_python_or_uv():
+    for task in real.TASKS.values():
+        text = " ".join([task.install, task.test, task.check, task.existing, task.syntax])
+        python = ".venv" in task.deps
+        assert python == any(word in text for word in (".venv", "pytest", "uv ")), task.key
+        assert python == ("__pycache__/" in task.excluded), task.key
+        assert all(f"{path}/" in task.excluded for path in task.deps), task.key
+
+
+def test_the_tasks_cover_python_javascript_go_and_rust():
+    languages = {
+        task.key: {Path(path).suffix for part in task.parts for path in part.paths}
+        for task in real.TASKS.values()
+    }
+    assert len(real.TASKS) == 7
+    for key, suffix in (
+        ("httpx-proxy", ".py"),
+        ("commander-help-groups", ".js"),
+        ("cobra-completion-desc", ".go"),
+        ("ripgrep-max-bytes", ".rs"),
+    ):
+        assert suffix in languages[key], key
