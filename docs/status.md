@@ -132,7 +132,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 - The tool server against a real harness. It has answered hand-written requests only.
 - The `uvx --from git+https://…` command against the published repository. The same command against a local path was run and took 1.4 s.
 - Whether an agent given only that page uses quilt correctly.
-- The replay page on GitHub Pages. It was opened from a local server; Pages is not switched on for the repository.
+- The site as GitHub Pages serves it. Pages is switched on for `main` and `/docs`; the replay page and the docs were opened from a local server and a local Jekyll build, not from the live site.
 
 ### Not built
 

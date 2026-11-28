@@ -427,7 +427,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
         # the result
         ry = y + 46
         disk = scenario[arm]["disk_mb"]
-        unit = "worktrees and installs" if arm == "worktree" else "for four agents"
+        unit = "for four worktrees" if arm == "worktree" else "for four agents"
         out.append(
             group(
                 done,
