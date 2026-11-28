@@ -31,7 +31,7 @@ Nothing to install. Paste this to your coding agent:
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
 
-The agent reads that page and runs quilt itself through `npx`, which fetches a ready-built binary on first use. It needs `git` and `node`.
+The agent reads that page and runs quilt itself through `npx`, which fetches a ready-built binary on first use. It needs `git`, `node` and `curl`. How well an agent does with only that page is [not verified](https://drksci.github.io/quilt/status#not-verified).
 
 ## Why
 
@@ -75,7 +75,7 @@ The commit that holds the patches is the outline. A plan names the outline's bra
 
 ```toml
 name = "script-tags"                 # the branch that holds the outline
-check = "vendor/bin/phpunit --group dependencies"   # run on the outline, and wherever a merge needs it
+check = "vendor/bin/phpunit --group dependencies"   # run on the outline, on a merge that changes a signature, and on the plan's own merge
 
 [[fill]]
 branch = "helper"
@@ -108,7 +108,7 @@ A small example on flask, drawn from its recorded run:
 
 ### 4. Tests that do not collide
 
-Two agents running the same test suite fight over the same port. `git quilt alone -- pytest` runs a command with a localhost of its own, and every check quilt runs is run that way. Checked by hand on httpx: two test runs started together took 3.7 s and 4.2 s alone; started plainly, one finished with 30 failures and the other had not returned after a minute. It has not yet been shown in a run with agents ([measured](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline), [tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py)).
+Two agents running the same test suite fight over the same port. `git quilt alone -- pytest` runs a command with a localhost of its own, and every check quilt runs is run that way. Checked by hand on httpx: two test runs started together under `git quilt alone` took 3.7 s and 4.2 s, each with the 33 failures a single run has with no outside network; started plainly, one finished in 4.9 s and the other had not returned after a minute. It has not yet been shown in a run with agents ([measured](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline), [tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py)).
 
 ## You will not notice it
 
@@ -129,7 +129,7 @@ Twenty-five cases of parallel work, each run both ways with the real output, are
 |---|---|---|
 | Agents start | A full copy each, installed again | A thin view each |
 | An agent needs code another is still writing | It waits, or guesses the shape | The stand-in is already there |
-| Two agents fill the same piece | Conflict at the second merge | Shown by `git quilt status` while they work |
+| Two agents fill the same patch | Conflict at the second merge | Shown by `git quilt status` while they work |
 | Every agent adds a changelog line | Conflict at merge | Every line kept |
 | A signature changes under a caller | Merges cleanly, main line breaks | Checks run first, caller is told |
 | An agent says done and leaves the stand-in | It merges and ships | Merge refused until it is filled |
@@ -146,7 +146,7 @@ Seven real changes from WordPress's history, three of them security fixes, each 
 | Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |
 |---|---|---|---|---|---|
 | [one careful helper for stripping script tags](https://github.com/WordPress/wordpress-develop/commit/8c0adc93) | 207 of 207 | 414 MB | 1 MB | 4.0 s | 2.8 s |
-| [three holes in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
+| [three gaps in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
 | [bcrypt for passwords, BLAKE2b for keys](https://github.com/WordPress/wordpress-develop/commit/f444639e) | 195 of 195 | 490 MB | 1 MB | 5.9 s | 2.7 s |
 | [one public answer to 'does this theme have a theme.json'](https://github.com/WordPress/wordpress-develop/commit/6a9e92dc) | 20 of 20 | 341 MB | 1 MB | 6.6 s | 2.2 s |
 | [abilities declare the capabilities they need](https://github.com/WordPress/wordpress-develop/commit/1881d63d) | 180 of 180 | 543 MB | 1 MB | 6.3 s | 3.0 s |
@@ -166,14 +166,14 @@ One task has been run by real agents with both tools starting from the same outl
 | Agent cost | $0.64 | $0.83 | $0.73 |
 | Wall time | 72 s | 229 s | 791 s |
 
-quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs one agent's test command stalled, as far as the log shows on a port another agent's tests were holding. Since those runs every command in a view gets a localhost of its own with nothing to ask for ([measured](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)). No real-agent run has been repeated since, so it is not yet shown to remove the stall ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs at least one agent's test command stalled (two in the first, one in the second), as far as the log shows on a port another agent's tests were holding. Since those runs every command in a view gets a localhost of its own with nothing to ask for ([measured](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)). No real-agent run has been repeated since, so it is not yet shown to remove the stall ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
 
 Earlier, on four small flask tasks with one run each, quilt left the main line passing in all four and the worktrees in three. quilt was faster on two (24 s against 55 s, 39 s against 72 s) and slower on two (11 s against 9 s, 34 s against 14 s) ([figures](https://drksci.github.io/quilt/benchmarks), [replays](https://drksci.github.io/quilt/pages/)).
 
-Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, ripgrep, bat, jq, yt-dlp, black and Git itself are checked (each one's own tests fail before the change and pass after) and no agent has run them yet ([method](https://drksci.github.io/quilt/benchmarks)).
+Twelve more tasks, from the history of click, attrs, commander.js, cobra, ripgrep, bat, jq, yt-dlp, black and Git itself, are checked (each one's own tests fail before the change and pass after) and no agent has run them yet ([method](https://drksci.github.io/quilt/benchmarks)).
 
 ## Status
 
-Alpha. [Version 0.1.1](https://github.com/drksci/quilt/releases/tag/v0.1.1) has ready-built binaries for Linux and macOS, on x86-64 and ARM. Only the Linux x86-64 one has been run. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux and macOS, on x86-64 and ARM. Only the Linux x86-64 one has been run. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

@@ -26,7 +26,6 @@ title: Many agents, one repository
 <thead><tr><th>With a worktree each</th><th>Seen</th></tr></thead>
 <tbody>
 <tr><td>A full copy each, set up again</td><td>341 to 583 MB for four agents on WordPress, against 1 MB (<a href="status#wordpress-seven-real-changes-both-ways">runs</a>)</td></tr>
-<tr><td>One agent calls code another has not written yet</td><td>the first httpx run, made with no outline (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
 <tr><td>Every agent adds a changelog line, and they collide</td><td>three of four merges refused (<a href="status#real-agents-both-ways">run</a>)</td></tr>
 <tr><td>A signature change merges cleanly and breaks its callers</td><td><a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a></td></tr>
 </tbody>
@@ -44,7 +43,7 @@ title: Many agents, one repository
 <thead><tr><th>Four agents on WordPress (<a href="status#wordpress-seven-real-changes-both-ways">run</a>)</th><th>A worktree each</th><th>A view each</th></tr></thead>
 <tbody>
 <tr><td>Copies of the repository</td><td>4</td><td>1</td></tr>
-<tr><td>Set up</td><td>4 times, about 2 s each</td><td>never</td></tr>
+<tr><td>Set up</td><td>4 times, 1.8 to 2.0 s each</td><td>never</td></tr>
 <tr><td>Disk added</td><td>414 MB</td><td>1 MB</td></tr>
 </tbody>
 </table>
@@ -90,8 +89,8 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <table>
 <thead><tr><th>Two httpx test runs started together</th><th>Result</th></tr></thead>
 <tbody>
-<tr><td>Each run alone</td><td>3.7 s and 4.2 s</td></tr>
-<tr><td>Plainly, sharing one port</td><td>one finished with 30 failures, the other had not returned after 60 s</td></tr>
+<tr><td>Each under <code>git quilt alone</code></td><td>3.7 s and 4.2 s, both finished</td></tr>
+<tr><td>Plainly, sharing one port</td><td>one finished in 4.9 s, the other had not returned after 60 s</td></tr>
 </tbody>
 </table>
 </section>

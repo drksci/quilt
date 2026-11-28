@@ -10,6 +10,7 @@ mod mcp;
 mod merge;
 mod out;
 mod patches;
+mod pin;
 mod plan;
 mod ports;
 mod status;
@@ -61,6 +62,9 @@ enum Command {
         /// print it as JSON
         #[arg(long)]
         json: bool,
+        /// at a terminal, show it again every two seconds until interrupted
+        #[arg(long, conflicts_with = "json")]
+        watch: bool,
     },
     /// open a shell on a branch, made if new; no checkout is switched
     Switch {
@@ -172,6 +176,14 @@ enum Command {
     Brief,
     /// serve quilt as tools for an agent, over MCP on stdio
     Mcp,
+    /// in a view, assign to this branch the functions these files have just changed
+    Pin {
+        /// the files that were edited
+        #[arg(required = true)]
+        file: Vec<String>,
+    },
+    /// the same as pin, for an agent's tool hook: reads the hook's JSON on stdin
+    Hook,
     /// list the units quilt finds in a file: name, kind, lines, where the body starts
     Units {
         /// the file to read
@@ -213,7 +225,18 @@ fn dispatch(cli: Cli) -> Result<i32> {
     let repo = cli.repo.as_str();
     alone::in_repository(repo);
     match cli.command {
-        Command::Status { json } => {
+        Command::Status { json, watch } => {
+            // A person watching the work: the same report, drawn again in place. Into a pipe it
+            // is printed once, since nothing there can be drawn over.
+            while watch && std::io::stdout().is_terminal() {
+                let mut found = status::status(repo, None)?;
+                status::with_ports(repo, &mut found);
+                out::line(&format!(
+                    "\x1b[H\x1b[2J{}\n\nShown again every 2 s. Ctrl-C to stop.",
+                    status::render(&found)
+                ));
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
             let mut found = status::status(repo, None)?;
             status::with_ports(repo, &mut found);
             if json {
@@ -424,6 +447,33 @@ fn dispatch(cli: Cli) -> Result<i32> {
         }
         Command::Brief => out::line(&status::brief(&status::first_look(repo)?)),
         Command::Mcp => return mcp::serve(repo),
+        Command::Pin { file } => {
+            let Some(branch) = pin::inside() else {
+                return Err(Error::new(
+                    "`git quilt pin` notes what a branch is changing, and this is not a branch's view. Run it in one: `git quilt run BRANCH -- git quilt pin FILE`.",
+                ));
+            };
+            let (pinned, clashes) = pin::pin(repo, &branch, &file)?;
+            for surface in &pinned {
+                out::line(&format!("Assigned {surface} to {branch}."));
+            }
+            if !clashes.is_empty() {
+                out::say(&pin::refusal(&branch, &clashes));
+                return Ok(2);
+            }
+        }
+        Command::Hook => {
+            // Outside a view, or for a tool that wrote no file, there is nothing to do.
+            let mut said = String::new();
+            std::io::Read::read_to_string(&mut std::io::stdin(), &mut said)?;
+            if let (Some(branch), Some(path)) = (pin::inside(), pin::hooked_path(&said)) {
+                let (_, clashes) = pin::pin(repo, &branch, &[path])?;
+                if !clashes.is_empty() {
+                    out::say(&pin::refusal(&branch, &clashes));
+                    return Ok(2); // the status at which a tool hook hands its words to the agent
+                }
+            }
+        }
         Command::Units { file, json } => {
             let data = std::fs::read(&file).map_err(|error| {
                 Error::new(format!(

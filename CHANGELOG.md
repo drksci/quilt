@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2, 28 November 2026
+
+- Added `git quilt pin FILE...`: inside a view, it assigns to the branch each function, method or class those files have changed since the branch's last commit. A second branch that changes the same one is told at that edit (exit 2, naming the branch that has it) and not at its merge. `git quilt hook` does the same from an agent's tool hook, reading the edited file from the hook's JSON on stdin; outside a view it does nothing. A pin is released when its branch merges. Not yet run under a real agent.
+- Added `git quilt status --watch`: at a terminal it shows the report again every two seconds until interrupted, for a person watching agents work; into a pipe it prints once.
+- Added a `smoke` workflow, started by hand, that runs the released quilt on Linux and macOS, x86-64 and ARM: the `npx` line, the install script, and a branch worked on in a view and merged.
+- Pages corrected after an independent read: the macOS row of "Not verified" described the Python build; the README counted the httpx task among those no agent has run; the second httpx run's disk and install figures were missing from status; the port-clash figures left out that both runs under `alone` have the same 33 failures; and status described a rule `llms.txt` no longer has.
+
 ## 0.1.1, 28 November 2026
 
 - Fixed: when quilt itself was killed during a branch's first command, the next command on that branch could not save the work. On an overlay view it stopped with `... is not a Git repository`, because the view's `.git` file still named a path that only existed inside the dead command's mount; it is now pointed back at the repository. On any view it then said `the branch has since moved`, because the branch's commit was only recorded when a command ended; it is now recorded on the way in as well. The work was never lost, only stuck in the view.

@@ -597,7 +597,7 @@
   },
   {
    "key": "wp-secrets-hardening",
-   "title": "WordPress: three holes in the Secrets API",
+   "title": "WordPress: three gaps in the Secrets API",
    "about": "A request fulfilled in WordPress/wordpress-develop by 9f50c08c: \u201cthe secrets api has three holes: a name with a trailing newline shares a row with its sibling, secret values can leak into stack traces, and the settings screen will let anyone overwrite the root key. close all three, quietly\u201d. The agents start from its parent, 74413573, and the tests that commit added are withheld and judge the result.",
    "request": "the secrets api has three holes: a name with a trailing newline shares a row with its sibling, secret values can leak into stack traces, and the settings screen will let anyone overwrite the root key. close all three, quietly",
    "focus": [
