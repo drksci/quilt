@@ -90,7 +90,7 @@ fn call(repo: &str, name: &str, args: &Value) -> Result<String> {
     match name {
         "quilt_status" => {
             let mut found = status::status(repo, None)?;
-            status::with_ports(&mut found);
+            status::with_ports(repo, &mut found);
             Ok(status::render(&found))
         }
         "quilt_brief" => Ok(status::brief(&status::first_look(repo)?)),

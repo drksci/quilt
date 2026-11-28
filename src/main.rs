@@ -214,7 +214,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
     match cli.command {
         Command::Status { json } => {
             let mut found = status::status(repo, None)?;
-            status::with_ports(&mut found);
+            status::with_ports(repo, &mut found);
             if json {
                 out::json(&found);
             } else {
@@ -284,7 +284,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
                     Some(secs) => format!("made in {secs:.3} s"),
                 };
                 out::say(&format!("{} view {took}", made.tier));
-                out::say(&format!("commands get {}", ports::kind(net)));
+                out::say(&format!("commands get {}", ports::kind(net, repo)));
             }
             let fresh = if task::tip(repo, &task)?.is_none() {
                 start

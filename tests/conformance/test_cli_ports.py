@@ -11,6 +11,7 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 
 import pytest
+from conftest import without_notice
 from test_cli_alone import BOTH, SHARED_NOTICE, free_port, held
 from test_cli_plan import FILLS, fill, outline_files, write_plan, writes
 
@@ -277,3 +278,31 @@ def test_the_briefing_inside_a_view_says_which_it_is(repo):
     script = f"{shlex.quote(repo.binary)} brief"
     shared = repo.quilt("run", "w", "--shared", "--", "sh", "-c", script, env=NO_NET)
     assert "Ports are shared on this machine" in shared.out
+
+
+def test_git_works_on_the_repository_in_a_view_with_private_ports_and_nothing_is_printed(
+    repo, need_ports
+):
+    script = "git status --short; echo x >> notes.txt; git add -A; git commit -qm more; git log -1"
+    done = repo.sh("w", script)
+    assert done.code == 0, done.both
+    assert without_notice(done.err) == "", done.err  # no chatter from pasta
+    assert "more" in done.out and repo.git("log", "-1", "--format=%s", "w") == "more"
+    assert repo.quilt("run", "w", "--", "true").code == 0
+
+
+def test_a_pasta_that_prints_when_it_starts_is_not_trusted(repo, tmp_path):
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "pasta").write_text(
+        '#!/bin/sh\necho "Couldn\'t configure user mappings" >&2\n'
+        'while [ "$1" != "--" ]; do shift; done; shift\nexec "$@"\n'
+    )
+    (fake / "pasta").chmod(0o755)
+    env = {"PATH": f"{fake}:{os.environ['PATH']}"}
+    done = repo.quilt("run", "w", "--", "sh", "-c", "echo ran", env=env)
+    if SHARED_NOTICE not in done.err:
+        pytest.skip(f"no way to run pasta at all here: {done.err.strip()}")
+    assert done.code == 0 and done.out == "ran\n"
+    assert "`pasta` " in done.err and "Couldn't configure user mappings" in done.err
+    assert without_notice(done.err) == "" and done.err.count("Couldn't configure") == 1

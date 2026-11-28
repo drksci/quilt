@@ -35,7 +35,7 @@ use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::git;
 use crate::out;
-use crate::ports::{self, Net};
+use crate::ports::{self, Net, Order};
 use crate::task;
 
 pub const OVERLAY: &str = "overlay";
@@ -388,22 +388,37 @@ fn spawn(
     }
     env.push((INSIDE.to_string(), task.to_string()));
     env.extend(extra.iter().cloned());
-    // Only the command is isolated: the saving before and after it is Git's, and keeps the network.
-    let argv = &match how.net {
-        Net::Alone => alone::wrap(argv),
-        Net::Private => ports::wrap(argv),
-        Net::Shared => argv.to_vec(),
+    // Only the command is isolated where it can be: the saving before and after it is Git's, and
+    // keeps the network. In the pasta-first order the whole session runs in pasta's namespaces.
+    let order = if how.net == Net::Private {
+        ports::order(repo)
+    } else {
+        None
     };
+    let private = how.net == Net::Alone || order.is_some();
+    env.push((
+        ports::PORTS_ENV.to_string(),
+        if private { "private" } else { "shared" }.to_string(),
+    ));
+    let argv = &match (how.net, order) {
+        (Net::Alone, _) => alone::wrap(argv),
+        (Net::Private, Some(Order::UnshareFirst)) => ports::inner(argv),
+        _ => argv.to_vec(),
+    };
+    let pasta_first = order == Some(Order::PastaFirst);
 
     let mut cmd;
     let _bound; // kept until the command ends: the overlay reaches the Git directory through it
     let mut restore: Option<(PathBuf, String)> = None;
     if view.tier != OVERLAY {
-        cmd = Command::new("sh");
-        cmd.args(["-c", SESSION, "quilt"])
-            .arg(&synced)
-            .args(argv)
-            .current_dir(&view.tree);
+        let mut core: Vec<String> = ["sh", "-c", SESSION, "quilt"].map(String::from).to_vec();
+        core.push(synced.to_string_lossy().into_owned());
+        core.extend(argv.iter().cloned());
+        if pasta_first {
+            core = ports::outer(&core);
+        }
+        cmd = Command::new(&core[0]);
+        cmd.args(&core[1..]).current_dir(&view.tree);
         _bound = None;
     } else {
         let upper = view.root.join("upper");
@@ -431,15 +446,30 @@ fn spawn(
             "{bound_text}/{}",
             relative(&synced.to_string_lossy(), &common)
         );
-        cmd = Command::new("unshare");
-        cmd.args(["-Urm", "sh", "-c", &format!("{MOUNT}{SESSION}"), "quilt"])
-            .arg(&common)
-            .arg(&bound_text)
-            .arg(&view.tree)
-            .arg(&upper)
-            .arg(view.root.join("work"))
-            .arg(&inside)
-            .args(argv);
+        let mut core: Vec<String> = vec!["sh".into(), "-c".into(), format!("{MOUNT}{SESSION}")];
+        core.push("quilt".into());
+        for path in [
+            &common,
+            &bound_text,
+            &view.tree.to_string_lossy().into_owned(),
+            &upper.to_string_lossy().into_owned(),
+            &view.root.join("work").to_string_lossy().into_owned(),
+            &inside,
+        ] {
+            core.push(path.clone());
+        }
+        core.extend(argv.iter().cloned());
+        let full: Vec<String> = if pasta_first {
+            ports::outer(&core)
+        } else {
+            ["unshare", "-Urm"]
+                .map(String::from)
+                .into_iter()
+                .chain(core)
+                .collect()
+        };
+        cmd = Command::new(&full[0]);
+        cmd.args(&full[1..]);
         restore = Some((pointer, outside));
         _bound = Some(bound);
     }

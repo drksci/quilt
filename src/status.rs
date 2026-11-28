@@ -855,9 +855,9 @@ pub struct FirstLook {
 /// What quilt found in this repository. Reads only.
 /// Say whether commands in a view have a localhost of their own. Asking costs a moment, so only
 /// the commands that show it ask.
-pub fn with_ports(found: &mut Status) {
+pub fn with_ports(repo: &str, found: &mut Status) {
     if found.tasks.iter().any(|t| t.view.is_some()) {
-        found.ports = crate::ports::word().to_string();
+        found.ports = crate::ports::word(repo).to_string();
     }
 }
 
@@ -899,8 +899,8 @@ pub fn first_look(repo: &str) -> Result<FirstLook> {
         tracked_files: tracked.len(),
         branch: branch_of(repo),
         view: tier.to_string(),
-        ports: crate::ports::word().to_string(),
-        ports_note: crate::ports::note(),
+        ports: crate::ports::word(repo).to_string(),
+        ports_note: crate::ports::note(repo),
         untracked_at_top: untracked,
         rule_files: RULE_FILES
             .iter()

@@ -22,6 +22,15 @@
 //!   address that pasta forwards to the machine's own resolver.
 //! - Nothing the command binds is reachable from the machine or from another view.
 //!
+//! Two orders are tried, once per process, and the first whose probe is clean is used. Pasta
+//! first: `pasta` (run by the real user) makes the user and network namespaces and maps the user to
+//! root, and the view's mount namespace and overlay are made inside them. That is the order pasta
+//! is built for. If it fails, or the user is root (pasta refuses root), the view's own `unshare
+//! -Urm` comes first and `pasta` runs inside it, around the command only. A probe fails closed:
+//! the command must be in a network namespace of its own with `lo` up, be uid 0 there, own the
+//! repository and be able to use Git on it, and nothing may be printed. Anything else means
+//! ports are shared, and the command runs as it did before private ports existed.
+//!
 //! The coarse tier, used wherever this cannot be done, is the command run as it is: ports shared.
 //! quilt says once that they are, and why, and never fails a command because it could not isolate
 //! it.
@@ -62,6 +71,29 @@ const PROXIES: [&str; 6] = [
 /// The first thing in the new namespaces: where the machine's resolver is on loopback, lay a
 /// resolv.conf over /etc/resolv.conf (argument 1; empty when there is nothing to change), then
 /// become pasta, which runs the rest as the command.
+pub const PORTS_ENV: &str = "QUILT_PORTS";
+
+/// Which of the two orders works here.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Order {
+    /// `pasta` outermost, then the view's mount namespace.
+    PastaFirst,
+    /// The view's `unshare -Urm` outermost, then `pasta` around the command.
+    UnshareFirst,
+}
+
+/// Runs after pasta in the pasta-first order, as the first thing: a mount namespace of its own,
+/// where the machine's resolver is on loopback a resolv.conf over /etc/resolv.conf (argument 1;
+/// empty when there is nothing to change), then the rest.
+const BIND: &str = r#"
+r=$1; shift
+if [ -n "$r" ]; then
+  f=$(mktemp) && printf '%s\n' "$r" > "$f" && mount --bind "$f" /etc/resolv.conf
+  c=$?; rm -f "$f"; [ $c = 0 ] || exit 125
+fi
+"$@"; exit $?
+"#;
+
 const START: &str = r#"
 r=$1; shift
 if [ -n "$r" ]; then
@@ -73,10 +105,11 @@ exec pasta -f -q -4 --config-net -t none -u none -U none "$@"
 /// Runs in pasta's namespace, round the command. pasta exits 0 when its command is killed by a
 /// signal, so the command is not run in its place: this shell reports how it ended.
 const INNER: &str = r#""$@"; exit $?"#;
-/// The probe: the namespace is not the machine's own (argument 1), and `lo` is there.
-const CHECK: &str = r#"[ "$(readlink /proc/self/ns/net)" != "$1" ] && grep -q "lo:" /proc/net/dev"#;
+/// The probe: the namespace is not the machine's own (argument 1), `lo` is there, the command is
+/// uid 0, the repository (argument 2) is its own, and Git accepts it.
+const CHECK: &str = r#"[ "$(readlink /proc/self/ns/net)" != "$1" ] && [ "$(id -u)" = 0 ] && grep -q "lo:" /proc/net/dev && [ -O "$2/.git" ] && git -C "$2" rev-parse --git-dir >/dev/null"#;
 
-static PROBED: OnceLock<Option<String>> = OnceLock::new();
+static PROBED: OnceLock<std::result::Result<Order, String>> = OnceLock::new();
 static WARNED: AtomicBool = AtomicBool::new(false);
 
 /// What `--alone` and `--shared` ask for, as one word.
@@ -96,13 +129,57 @@ pub fn choose(alone_asked: bool, shared_asked: bool) -> Result<Net> {
 }
 
 /// Why a command here cannot have its own localhost and the network, or None when it can.
-pub fn problem() -> Option<&'static str> {
-    PROBED.get_or_init(find_problem).as_deref()
+pub fn problem(repo: &str) -> Option<&'static str> {
+    settled(repo).as_ref().err().map(String::as_str)
 }
 
-fn find_problem() -> Option<String> {
+/// The order that works here, or None where ports are shared. Asked once. Says once that ports
+/// are shared when they are.
+pub fn order(repo: &str) -> Option<Order> {
+    match settled(repo) {
+        Ok(order) => Some(*order),
+        Err(why) => {
+            if !alone::said() && std::env::var_os(crate::view::INSIDE).is_none() {
+                alone::say(&format!(
+                    "ports are shared here ({why}), so two views that bind the same port at once will clash. {}",
+                    advice(why)
+                ));
+            }
+            None
+        }
+    }
+}
+
+fn settled(repo: &str) -> &'static std::result::Result<Order, String> {
+    PROBED.get_or_init(|| find_problem(repo))
+}
+
+#[cfg(unix)]
+fn is_root() -> bool {
+    unsafe extern "C" {
+        fn geteuid() -> u32;
+    }
+    // SAFETY: a plain system call with no arguments.
+    unsafe { geteuid() == 0 }
+}
+
+#[cfg(not(unix))]
+fn is_root() -> bool {
+    true
+}
+
+fn find_problem(repo: &str) -> std::result::Result<Order, String> {
+    // Inside a view the command already has the view's network, and starting another would only
+    // be noise: it says what its view was given.
+    if std::env::var_os(crate::view::INSIDE).is_some() {
+        return if std::env::var(PORTS_ENV).is_ok_and(|v| v == "private") {
+            Ok(Order::UnshareFirst)
+        } else {
+            Err("this view runs with the machine's own ports".into())
+        };
+    }
     if std::env::var_os(alone::FORCE_SHARED).is_some_and(|v| !v.is_empty()) {
-        return Some(format!("{} is set", alone::FORCE_SHARED));
+        return Err(format!("{} is set", alone::FORCE_SHARED));
     }
     if !cfg!(target_os = "linux") {
         let name = if cfg!(target_os = "macos") {
@@ -110,27 +187,40 @@ fn find_problem() -> Option<String> {
         } else {
             "this system"
         };
-        return Some(format!(
+        return Err(format!(
             "a private localhost with the network needs Linux, and this is {name}"
         ));
     }
     if crate::view::which("unshare").is_none() {
-        return Some("the `unshare` command is missing (it is part of util-linux)".into());
+        return Err("the `unshare` command is missing (it is part of util-linux)".into());
     }
     if crate::view::which("pasta").is_none() {
-        return Some("`pasta` is not installed".into());
+        return Err("`pasta` is not installed".into());
     }
     let Ok(host) = std::fs::read_link("/proc/self/ns/net") else {
-        return Some("this system does not show its network namespaces under /proc".into());
+        return Err("this system does not show its network namespaces under /proc".into());
     };
-    let full = command(&[
-        "sh".into(),
-        "-c".into(),
-        CHECK.into(),
-        "quilt".into(),
-        host.to_string_lossy().into_owned(),
-    ]);
-    probe(&full)
+    let Ok(main) = crate::view::main_checkout(repo) else {
+        return Err("the repository's main checkout could not be found".into());
+    };
+    let check: Vec<String> = [
+        "sh",
+        "-c",
+        CHECK,
+        "quilt",
+        &host.to_string_lossy(),
+        &main.to_string_lossy(),
+    ]
+    .map(String::from)
+    .to_vec();
+    // pasta refuses to run as root, so the order it is built for is not tried then.
+    if !is_root() && probe(&outer(&check)).is_none() {
+        return Ok(Order::PastaFirst);
+    }
+    match probe(&command(&check)) {
+        None => Ok(Order::UnshareFirst),
+        Some(why) => Err(why),
+    }
 }
 
 /// Run the probe in a new process group, so that whatever a failing pasta leaves behind is found
@@ -142,7 +232,7 @@ fn probe(full: &[String]) -> Option<String> {
     let child = Command::new(&full[0])
         .args(&full[1..])
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::from(said.try_clone().ok()?))
         .stderr(Stdio::from(said.try_clone().ok()?))
         .process_group(0)
         .spawn();
@@ -166,22 +256,24 @@ fn probe(full: &[String]) -> Option<String> {
     };
     end_group(child.id() as i32);
     let _ = child.wait();
+    let mut text = String::new();
+    let _ = said.seek(SeekFrom::Start(0));
+    let _ = said.read_to_string(&mut text);
+    let last = text
+        .lines()
+        .map(str::trim)
+        .rfind(|l| !l.is_empty() && !l.contains("to syslog"));
     match code {
-        Some(Some(0)) => None,
+        Some(Some(0)) if text.trim().is_empty() => None,
+        Some(Some(0)) => Some(match last {
+            Some(line) => format!("`pasta` printed a message when it started ({line})"),
+            None => "`pasta` printed a message when it started".into(),
+        }),
         None => Some("`pasta` did not start a network within 15 seconds".into()),
-        Some(_) => {
-            let mut text = String::new();
-            let _ = said.seek(SeekFrom::Start(0));
-            let _ = said.read_to_string(&mut text);
-            let last = text
-                .lines()
-                .map(str::trim)
-                .rfind(|l| !l.is_empty() && !l.contains("to syslog"));
-            Some(match last {
-                Some(line) => format!("`pasta` could not start a network here ({line})"),
-                None => "`pasta` could not start a network here".into(),
-            })
-        }
+        Some(_) => Some(match last {
+            Some(line) => format!("`pasta` could not start a network here ({line})"),
+            None => "`pasta` could not start a network here".into(),
+        }),
     }
 }
 
@@ -196,6 +288,54 @@ fn end_group(pid: i32) {
 
 #[cfg(not(unix))]
 fn end_group(_pid: i32) {}
+
+/// The command inside the view's own `unshare -Urm`: `pasta` around it, and nothing else.
+pub fn inner(argv: &[String]) -> Vec<String> {
+    command(argv)
+}
+
+/// The whole view command (`core`, which expects a mount namespace and root) inside the
+/// namespaces `pasta` makes, for the pasta-first order.
+pub fn outer(core: &[String]) -> Vec<String> {
+    let resolv = resolv();
+    let mut full = pasta_args(!resolv.is_empty());
+    full.extend(["--", "unshare", "-m", "sh", "-c", BIND, "quilt"].map(String::from));
+    full.push(resolv);
+    full.extend(core.iter().cloned());
+    full
+}
+
+fn pasta_args(forward: bool) -> Vec<String> {
+    let ports = {
+        let found = host_ports();
+        if found.is_empty() {
+            "none".to_string()
+        } else {
+            found.join(",")
+        }
+    };
+    let mut full: Vec<String> = [
+        "pasta",
+        "-f",
+        "-q",
+        "-4",
+        "--config-net",
+        "-t",
+        "none",
+        "-u",
+        "none",
+        "-U",
+        "none",
+        "-T",
+    ]
+    .map(String::from)
+    .to_vec();
+    full.push(ports);
+    if forward {
+        full.extend(["--dns-forward".to_string(), RESOLVER.to_string()]);
+    }
+    full
+}
 
 /// The command, run in a namespace of its own that is joined to the outside network.
 fn command(argv: &[String]) -> Vec<String> {
@@ -323,22 +463,6 @@ fn host_ports() -> Vec<String> {
     found
 }
 
-/// The command with its own localhost and the outside network, or as it is where it cannot.
-pub fn wrap(argv: &[String]) -> Vec<String> {
-    match problem() {
-        None => command(argv),
-        Some(why) => {
-            if !alone::said() {
-                alone::say(&format!(
-                    "ports are shared here ({why}), so two views that bind the same port at once will clash. {}",
-                    advice(why)
-                ));
-            }
-            argv.to_vec()
-        }
-    }
-}
-
 fn advice(why: &str) -> String {
     if why.contains("pasta") && why.contains("not installed") {
         "Install passt, which provides `pasta`, to give each view its own localhost, or pass --shared to stop this message.".into()
@@ -358,14 +482,14 @@ fn advice(why: &str) -> String {
 }
 
 /// What a command in a view gets, in plain words, for `--timing`.
-pub fn kind(net: Net) -> String {
+pub fn kind(net: Net, repo: &str) -> String {
     match net {
         Net::Shared => "shared ports (--shared) and the outside network".into(),
         Net::Alone => match alone::problem() {
             Some(why) => format!("shared ports ({why}) and the outside network"),
             None => "private ports and no outside network (--alone)".into(),
         },
-        Net::Private => match problem() {
+        Net::Private => match problem(repo) {
             Some(why) => format!("shared ports ({why}) and the outside network"),
             None => "private ports (pasta) and the outside network".into(),
         },
@@ -373,16 +497,30 @@ pub fn kind(net: Net) -> String {
 }
 
 /// Why ports are private or shared in a view here, for `git quilt init`.
-pub fn note() -> String {
-    problem().map_or_else(
-        || "pasta gives each command its own localhost and keeps the outside network".into(),
-        str::to_string,
-    )
+pub fn note(repo: &str) -> String {
+    if std::env::var_os(crate::view::INSIDE).is_some() {
+        return match settled(repo) {
+            Ok(_) => {
+                "this view's commands each have their own localhost and keep the outside network"
+                    .into()
+            }
+            Err(why) => why.clone(),
+        };
+    }
+    match settled(repo) {
+        Ok(Order::PastaFirst) => {
+            "pasta, started first, gives each command its own localhost and keeps the outside network".into()
+        }
+        Ok(Order::UnshareFirst) => {
+            "pasta, inside the view's namespaces, gives each command its own localhost and keeps the outside network".into()
+        }
+        Err(why) => why.clone(),
+    }
 }
 
 /// `private` or `shared`.
-pub fn word() -> &'static str {
-    if problem().is_some() {
+pub fn word(repo: &str) -> &'static str {
+    if problem(repo).is_some() {
         "shared"
     } else {
         "private"
