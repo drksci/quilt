@@ -390,7 +390,7 @@ git quilt: 'c' has started changing what another branch is already changing: sto
 {"hooks": {"PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "git quilt hook"}]}]}}
 ```
 
-The hook has been run by hand and by the tests, not yet by a real agent. A watcher that pins with no hook at all is not built.
+The hook has been run by hand and by the tests, not yet by a real agent. With no hook and no `pin`, nothing is assigned, and the second branch still hears of the overlap when its command ends (`... is also changed by 'a'. The first to merge wins, and the other updates its branch with `git merge` inside its view.`) and in `status`.
 
 ## Clean up a view
 
