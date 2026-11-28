@@ -76,10 +76,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .src .empty { color: var(--soft); padding: 10px; display: block; white-space: normal; font-family: inherit; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 10px; }
 .head h3 { margin: 0; white-space: nowrap; }
-.screens { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 1px; }
-.screens button { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 4px; background: transparent; border-color: transparent; color: var(--soft); }
-.screens button[aria-pressed="true"] { color: var(--text); border-color: var(--grid); box-shadow: none; background: var(--surface); }
-.screens svg { width: 12px; height: 12px; }
+.screens { display: flex; gap: 4px; width: 100%; min-width: 0; }
+.screens button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; flex: 0 1 auto; white-space: nowrap; font-size: 11.5px; padding: 2px 7px 2px 6px; background: var(--surface); border: 1px solid var(--grid); color: var(--text); }
+.screens button[aria-pressed="true"] { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
+.screens button b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.screens button span { border-left: 1px solid var(--grid); padding-left: 6px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.screens svg { width: 14px; height: 14px; flex: none; }
 .screens button.busy svg { color: var(--run); }
 .cond { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--soft); margin: 4px 0 10px; }
 .cond > * + *::before { content: "·"; margin-right: 8px; opacity: .6; }
@@ -127,11 +129,14 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .tag { display: block; font-size: 10.5px; color: var(--soft); opacity: .8; }
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
-.term .quilt { margin: 12px 0; }
-.term .quilt .by { display: flex; align-items: baseline; gap: 7px; margin: 1px 0; }
-.term .quilt .by svg { align-self: center; }
-.term .quilt .by b { font-weight: 600; white-space: nowrap; }
-.term .quilt .by span { color: var(--soft); font-size: 12px; }
+.term .quilt, .term .cmd { margin: 8px 0; }
+.term .by { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; }
+.term .by b { font-weight: 600; white-space: nowrap; }
+.term .by > span:last-child { color: var(--soft); font-size: 12px; }
+.term .by > span.bad { color: var(--bad); } .term .by > span.good { color: var(--good); }
+.chip { display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  padding: 1px 7px 1px 5px; border: 1px solid var(--grid); border-radius: var(--r); background: var(--panel); color: var(--text); }
+.chip .ic { width: 12px; height: 12px; color: var(--soft); }
 .term .folds { cursor: pointer; }
 .term .folds:not(.now):not(.open) .snip { display: none; }
 .snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -271,26 +276,25 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: `git quilt plan ${plan}.toml`, icon: ["hole", "edit"], flow: [`${holes.length} holes declared on ${s.who}`], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: s.who });
-      else out.push({ t: end(s), kind: "cmd", text: `git commit -m "Add ${base((scenario.focus || [""])[0])} with placeholder functions"`, sub: "the starting point, on main" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "quilt plan", flow: [`${holes.length} holes`, `declared on ${s.who}`], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: s.who });
+      else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [base((scenario.focus || [""])[0]), "placeholder functions, on main"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
       if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
-      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: `git merge ${s.who}`, sub: s.ok ? "merged" : clash, bad: !s.ok, good: s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [s.who, s.ok ? "merged" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "conflict in ")], bad: !s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = s.ok ? [`${s.who} merged into ${onto}`, checked ? `tests ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "")}` : "no tests needed"] : [`${s.who} conflicts with ${onto}`, "sent back to its agent"];
-        const icon = s.ok ? [checked ? "check" : "merge", "merge"] : ["back", "bad"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: `git quilt merge ${s.who}`, flow, icon, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto });
+        const flow = s.ok ? [`${s.who} → ${onto}`, checked ? `tests ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "")}` : "merged, no tests needed"] : [`${s.who} → ${onto}`, "conflict, sent back to its agent"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: "quilt merge", flow, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto });
       }
       seen(s);
     } else {
-      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "git quilt plan", icon: ["back", "bad"], flow: [`${s.who} sent back`, "it calls a function whose signature changed"] });
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "quilt plan", bad: true, flow: [s.who, "sent back: it calls a function whose signature changed"] });
       const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
       const turns = s.trace || [];
@@ -300,8 +304,8 @@ function events(arm) {
       seen(s);
     }
   }
-  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add wt/AGENT -b AGENT && uv sync", sub: `once for each of ${made.length} agents · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s` });
-  if (reserved.length) out.push({ t: Math.max(...reserved.map(end)), kind: "quilt", text: "git quilt lock --for", pairs: reserved.map((s) => [holes.find((h) => s.who.endsWith(h)) || "a hole", s.who]) });
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  if (reserved.length) out.push({ t: Math.max(...reserved.map(end)), kind: "quilt", text: "quilt lock", pairs: reserved.map((s) => [holes.find((h) => s.who.endsWith(h)) || "a hole", s.who]) });
   return out.sort((x, y) => x.t - y.t);
 }
 
@@ -339,14 +343,12 @@ function turn(e) {
       e.said ? $("p", {}, plain(e.said)) : null);
     fold.steps = e.tools; fold.said = plain(e.said) || "done"; fold.act = act;
     return fold;
-  } else if (e.kind === "cmd") {
-    put($("span", { class: "mono" }, `$ ${e.text}`), e.sub ? $("span", { class: "sub mono" + (e.bad ? " bad" : e.good ? " good" : "") }, e.sub) : null);
-    if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
-  } else if (e.kind === "note") put(e.text);
-  else if (e.kind === "quilt") {
-    const line = ([name, tone], what, why) => put($("div", { class: "by", title: e.said || e.text }, icon(name, tone), $("b", {}, what), why ? $("span", {}, why) : null));
-    if (e.flow) line(e.icon, e.flow[0], e.flow[1]);
-    for (const [hole, who] of e.pairs || []) line(["hole", "edit"], `${hole}() reserved for ${who}`);
+  } else if (e.kind === "cmd" || e.kind === "quilt") {
+    const mine = e.kind === "quilt";
+    const line = (what, why, tone) => put($("div", { class: "by", title: e.said || "" },
+      $("span", { class: "chip" }, icon(mine ? "quilt" : "branch"), e.text), $("b", {}, what), why ? $("span", { class: tone || "" }, why) : null));
+    if (e.flow) line(e.flow[0], e.flow[1], e.bad ? "bad" : e.good ? "good" : "");
+    for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${who}`);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
   }
   if (e.hunk) { row.classList.add("folds"); row.onclick = () => row.classList.toggle("open"); row.title = "Show or hide the file"; }
@@ -413,8 +415,8 @@ function build() {
       : [`git ${v.git || ""}`.trim(), "git worktree add, uv sync, git merge"];
     const asks = scenario.agents;
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
-    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name) => {
-      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${name}` : "Show everything" }, icon(name ? "agent" : "branch"), name || "main");
+    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name, n) => {
+      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${name}` : "Show everything" }, icon(name ? "shell" : "branch"), ...(name ? [$("b", {}, String(n)), $("span", {}, name)] : ["main"]));
       b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); term.querySelectorAll(".agent").forEach((row) => { row.open = !!name && row.dataset.who === name; }); draw(); };
       return b;
     }));

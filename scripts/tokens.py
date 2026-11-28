@@ -105,6 +105,9 @@ ICONS = {
     'fill="currentColor"/>',
     "pause": '<rect x="3.5" y="3" width="3.2" height="10" rx="1" fill="currentColor"/>'
     '<rect x="9.3" y="3" width="3.2" height="10" rx="1" fill="currentColor"/>',
+    # a worker's shell
+    "shell": f'<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2" {STROKE}/>'
+    + _line("M4.8 6.3 7 8l-2.2 1.7M8.6 10h2.6"),
     # an agent
     "agent": _line(_SPARK),
 }
