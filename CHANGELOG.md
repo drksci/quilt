@@ -111,3 +111,4 @@
 - Every push and pull request runs `scripts/check` on Linux and builds the site. A macOS job runs the tests there without blocking a merge, to learn what works on that platform.
 - A copied or cloned view on macOS failed because BSD grep reads `-Z` as "decompress". The search for files that record the main checkout's path now uses `--null`, which both greps understand. Found by the first run of the tests on macOS.
 - Six more benchmark tasks from everyday tools, each verified (the parent fails the withheld tests and the commit passes): bat, jq, yt-dlp, black, and two from Git itself.
+- quilt is ported to Rust in `rust/` (binary `git-quilt`). It passes the whole conformance suite, 226 passed and 2 skipped, the same two the Python build skips. A check builds it and runs that suite on every pull request. The Python build is still the one installed.
