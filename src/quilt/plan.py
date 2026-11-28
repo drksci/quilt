@@ -34,6 +34,7 @@ in. quilt does not know or care which.
     name = "helpers"                       # the plan's branch; leave out for no plan branch
     declare = "sh plans/declare-helpers.sh"  # leave out if `helpers` already holds the outline
     check = "pytest -q"                    # used where a merge needs a check
+    shared = true                          # leave out: a check runs alone, with a private localhost
 
     [[fill]]
     branch = "fill-slugify"
@@ -52,7 +53,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import locks, merge, patches, view
+from . import alone, locks, merge, patches, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git
@@ -156,6 +157,7 @@ ROUNDS = 3  # how many times a fill may be sent back before the plan stops
 def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = True) -> Log:
     plan, log = load(path), Log(log_path, repo)
     name, check = plan.get("name"), plan.get("check")
+    shared = bool(plan.get("shared"))
     fills = plan["fill"]
     declared = plan.get("declare")
 
@@ -178,7 +180,7 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
     if name and not declared:  # the outline was committed beforehand, so it is read, not trusted
         if not log.step("outline", name, lambda: _outlined(repo, name, fills)):
             return log
-        if not log.step("check", name, lambda: _outline_check(repo, name, check)):
+        if not log.step("check", name, lambda: _outline_check(repo, name, check, shared)):
             return log
     elif wanted and not log.step("patches", name or "", lambda: _marked(repo, name, wanted)):
         return log
@@ -212,7 +214,7 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
 
         def action():
             try:
-                return 0, merge.merge(repo, branch, check, within=verify)
+                return 0, merge.merge(repo, branch, check, within=verify, shared=shared)
             except merge.CheckFailed as error:
                 failed.append(str(error))
                 return (
@@ -317,7 +319,9 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
         log.step("merge", branch, lambda said=said: _raise(said))
         state["refused"] = True
     if name and merge_plan and not state["refused"] and not state["halted"]:
-        log.step("merge", name, lambda: merge.merge(repo, name, check, always=bool(check)))
+        log.step(
+            "merge", name, lambda: merge.merge(repo, name, check, always=bool(check), shared=shared)
+        )
     return log
 
 
@@ -395,7 +399,7 @@ def _outlined(repo: str, name: str, fills: list[dict]) -> str:
     return f"The outline on {name} has {len(have)} patches, each with a fill.{note}"
 
 
-def _outline_check(repo: str, name: str, check: str | None) -> str:
+def _outline_check(repo: str, name: str, check: str | None, shared: bool = False) -> str:
     """The check passes on the outline, before any fill starts."""
     check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
     if not check:
@@ -403,16 +407,19 @@ def _outline_check(repo: str, name: str, check: str | None) -> str:
     trial = f"quilt-outline-{name}"
     git(repo, "update-ref", tasks.ref(trial), tasks.tip(repo, name))
     try:
-        code, output = view.run_captured(repo, trial, ["sh", "-c", check])
+        code, output = view.run_captured(repo, trial, ["sh", "-c", check], alone=not shared)
     finally:
         view.remove(repo, trial)
         attempt(repo, "update-ref", "-d", tasks.ref(trial))
     if code != 0:
         tail = "\n".join(output.rstrip().splitlines()[-30:])
+        hint = ""
+        if not shared and alone.needed_outside(output):
+            hint = " " + alone.NEEDS_NETWORK.format(run="put `shared = true` in the plan file")
         raise GitError(
             f"{tail}\nThe check `{check}` fails on the outline in '{name}', so no fill was "
             f"started. Fix the stand-ins on the branch with `git quilt run {name} -- COMMAND`, "
-            "commit, and run the plan again."
+            f"commit, and run the plan again.{hint}"
         )
     return f"The outline passes the check (`{check}`)."
 

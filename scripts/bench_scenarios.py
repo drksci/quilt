@@ -177,7 +177,7 @@ SCENARIOS = [
         ],
         # What a person or an agent does by hand when told of the conflict: keep its own
         # version of the function, and both changelog entries.
-        "settle": "git checkout --ours src/flask/demo_helpers.py 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+        "settle": "git checkout --ours src/flask/demo_helpers.py 2>/dev/null; perl -ni -e 'print unless /^<<<<<<< / || /^=======$/ || /^>>>>>>> /' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
     },
     {
         "key": "signature",
@@ -228,7 +228,7 @@ SCENARIOS = [
                 ),
             },
         ],
-        "settle": "git merge -q --no-edit main; sed -i 's/clamp(9, 0, 5)/clamp(9, low=0, high=5)/' tests/test_demo_helpers.py; git add -A; git commit -qm 'Call clamp with keywords' 2>/dev/null; true",
+        "settle": "git merge -q --no-edit main; perl -pi -e 's/clamp\\(9, 0, 5\\)/clamp(9, low=0, high=5)/' tests/test_demo_helpers.py; git add -A; git commit -qm 'Call clamp with keywords' 2>/dev/null; true",
     },
 ]
 
@@ -315,6 +315,10 @@ HARNESSES = {
     "outline": {"name": "outline", "setup": "", "preface": ""},
 }
 AGENT, HARNESS = "claude", "default"
+# The page an agent is told to follow, given to every agent run after this is set (the quilt
+# arm sets it): its text goes in as the agent's own instructions, and a `git-quilt` is put on its
+# PATH, as the page says to use `git quilt` where that works. The orchestrator is not given it.
+GUIDE: Path | None = None
 
 
 def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
@@ -322,9 +326,17 @@ def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
     asked = scratch / f"ask-{tag}.txt"
     asked.write_text(HARNESSES[HARNESS]["preface"] + prompt)
     command = AGENTS[AGENT]["command"].format(prompt=asked, model=LIVE)
+    on_path = ""
+    if GUIDE and not tag.endswith("orchestrator"):
+        shim = scratch / "bin"
+        shim.mkdir(exist_ok=True)
+        (shim / "git-quilt").unlink(missing_ok=True)
+        (shim / "git-quilt").symlink_to(QUILT)
+        command += f' --append-system-prompt "$(cat {GUIDE})"'
+        on_path = f"env PATH={shim}:$PATH "
     script = scratch / f"run-{tag}.sh"
     script.write_text(
-        f"exec python3 {HERE}/bench_agent.py {scratch}/told-{tag}.jsonl -- sh -c '{command}'\n"
+        f"exec {on_path}python3 {HERE}/bench_agent.py {scratch}/told-{tag}.jsonl -- sh -c '{command}'\n"
     )
     return f"sh {script}"
 
@@ -700,7 +712,7 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             arm.step(
                 "settle",
                 agent["branch"],
-                "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
+                "git checkout --theirs src 2>/dev/null; perl -ni -e 'print unless /^<<<<<<< / || /^=======$/ || /^>>>>>>> /' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
             )
     out = finish(arm, scenario, disk)
     if LIVE:

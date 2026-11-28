@@ -16,6 +16,7 @@
 use std::collections::BTreeSet;
 use std::fs;
 
+use crate::alone;
 use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::{attempt, git, git_with, raw};
@@ -26,7 +27,8 @@ use crate::{locks, patches, task, view};
 /// Merge a task and return what happened, as text for a person or an agent.
 ///
 /// `within` says that the branch it merges into is a plan's, whose outline already passed the
-/// check, so a fill that changes a signature is checked there too, not only at the end.
+/// check, so a fill that changes a signature is checked there too, not only at the end. The check
+/// runs alone, with a private localhost, unless `shared` asks for the network.
 pub fn merge(
     repo: &str,
     name: &str,
@@ -34,6 +36,7 @@ pub fn merge(
     checked: bool,
     always: bool,
     within: bool,
+    shared: bool,
 ) -> Result<String> {
     if let Ok(inside) = std::env::var(view::INSIDE) {
         bail!(
@@ -187,7 +190,7 @@ pub fn merge(
         };
         match found {
             Some(check) => {
-                run_check(repo, name, &commit, &check, short(&branch))?;
+                run_check(repo, name, &commit, &check, short(&branch), shared)?;
                 format!("Tests passed first (`{check}`): {reason}.")
             }
             None => format!(
@@ -342,7 +345,14 @@ fn finish(repo: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
-fn run_check(repo: &str, name: &str, commit: &str, check: &str, branch: &str) -> Result<()> {
+fn run_check(
+    repo: &str,
+    name: &str,
+    commit: &str,
+    check: &str,
+    branch: &str,
+    shared: bool,
+) -> Result<()> {
     let trial = format!("quilt-merging-{name}");
     git(repo, &["update-ref", &task::reference(&trial)?, commit])?;
     let ran = view::run_captured(
@@ -352,6 +362,7 @@ fn run_check(repo: &str, name: &str, commit: &str, check: &str, branch: &str) ->
         None,
         None,
         &[],
+        !shared,
     );
     view::remove(repo, &trial)?;
     attempt(repo, &["update-ref", "-d", &task::reference(&trial)?], &[])?;
@@ -359,8 +370,16 @@ fn run_check(repo: &str, name: &str, commit: &str, check: &str, branch: &str) ->
     if code != 0 {
         let all: Vec<&str> = output.trim_end().lines().collect();
         let tail = all[all.len().saturating_sub(30)..].join("\n");
+        let hint = if !shared && alone::needed_outside(&output) {
+            format!(
+                " {} `git quilt merge {name} --shared`.",
+                alone::NEEDS_NETWORK
+            )
+        } else {
+            String::new()
+        };
         return Err(Error::check_failed(format!(
-            "'{name}' merges cleanly, and the check `{check}` then fails, so nothing was merged.\n{tail}\nFix it on the branch: bring it up to date with `git quilt run {name} -- git merge {branch}`, run the check there, and merge again."
+            "'{name}' merges cleanly, and the check `{check}` then fails, so nothing was merged.\n{tail}\nFix it on the branch: bring it up to date with `git quilt run {name} -- git merge {branch}`, run the check there, and merge again.{hint}"
         )));
     }
     Ok(())

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The tests and benchmark scripts edit files with `perl -pi` and not `sed -i`, which BSD `sed` on macOS rejects, so the non-blocking `macos` CI job can pass on honest terms.
 - Added an animated hero (`docs/img/hero-{light,dark}.svg`, drawn by `scripts/demo_topology.py` from the httpx run) at the top of the README and the landing page. The README and landing page now follow one order, each claim links its evidence, and "How it works" walks the seven steps once, with each picture shown once.
 - Added `docs/scenarios.md`: 24 cases of parallel work (same patch, signatures, shared files, failures, environment), each run with a worktree per agent and with quilt, with the real output and a state for each.
 - `git quilt plan` takes the outline first. A plan file that names a branch and has no `declare` reads the outline already committed there: it brings a branch that is out of date up to date (`update`), refuses a branch with no outline, refuses a patch no fill is for or a marker that names a branch that is no fill (`outline`), and runs the check on the outline before any fill starts (`check`). `declare` still works.

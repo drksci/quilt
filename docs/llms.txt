@@ -23,6 +23,7 @@ echo "$QUILT_BRANCH"
 You are already inside that branch's view. Work exactly as you normally would.
 
 - Edit files, run tests and builds, and use `git` as usual.
+- Run the tests as `git quilt alone -- COMMAND`, for example `git quilt alone -- pytest`. Your command then has a private `localhost`, so a test server that binds a fixed port cannot clash with another agent's. It has no outside network: where a test needs one, run it without `alone`.
 - Stay on your branch. Do not switch branches.
 - When you stop, anything you have not committed is committed to the branch for you.
 - You do not merge your own branch. Whoever started you does that.
@@ -42,6 +43,7 @@ git quilt merge BRANCH
 
 - `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
 - `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
+- `run BRANCH --alone -- COMMAND` runs it with a private `localhost` and no outside network, as `git quilt alone` does. Use it for tests. `merge` runs its check that way; if the check needed the network, add `--shared`.
 - `merge` merges the branch into the main line. If a function's signature changed, the repository's check command runs on the result first.
 
 To start another agent on its own branch, start its process inside the view:

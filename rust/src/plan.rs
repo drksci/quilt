@@ -31,6 +31,7 @@
 //! name = "helpers"                         # the plan's branch; leave out for no plan branch
 //! declare = "sh plans/declare-helpers.sh"  # leave out if `helpers` already holds the outline
 //! check = "pytest -q"                      # used where a merge needs a check
+//! shared = true                            # leave out: a check runs alone, with a private localhost
 //!
 //! [[fill]]
 //! branch = "fill-slugify"
@@ -49,6 +50,7 @@ use std::time::Instant;
 use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
+use crate::alone;
 use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::{attempt, git};
@@ -199,6 +201,7 @@ struct Fill {
 struct Plan {
     name: Option<String>,
     check: Option<String>,
+    shared: bool,
     declare: Option<String>,
     fills: Vec<Fill>,
 }
@@ -286,6 +289,10 @@ fn load(path: &str) -> Result<Plan> {
     Ok(Plan {
         name,
         check: text_of(&plan, "check"),
+        shared: plan
+            .get("shared")
+            .and_then(toml::Value::as_bool)
+            .unwrap_or(false),
         declare,
         fills,
     })
@@ -333,6 +340,7 @@ fn command(
         None,
         fresh,
         &env,
+        false,
     )?;
     Ok(Said::Ran(code, output))
 }
@@ -375,6 +383,7 @@ struct Context<'a> {
     repo: &'a str,
     name: Option<&'a str>,
     check: Option<&'a str>,
+    shared: bool,
     verify: bool,
     log: &'a Recorder,
     /// What went wrong in a fill's thread, for the plan to stop on.
@@ -415,8 +424,15 @@ impl<'e> Context<'e> {
     ) -> Result<bool> {
         let branch = ready.fill.branch.as_str();
         let mut failed: Vec<String> = Vec::new();
-        let action = || match merge::merge(self.repo, branch, self.check, true, false, self.verify)
-        {
+        let action = || match merge::merge(
+            self.repo,
+            branch,
+            self.check,
+            true,
+            false,
+            self.verify,
+            self.shared,
+        ) {
             Ok(text) => Ok(Said::Ran(0, text)),
             Err(error) if error.1 => {
                 failed.push(error.0);
@@ -673,7 +689,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         if !log.step(
             "check",
             name,
-            || outline_check(repo, name, check).map(Said::Text),
+            || outline_check(repo, name, check, plan.shared).map(Said::Text),
             None,
         )? {
             return Ok(());
@@ -720,6 +736,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         repo,
         name,
         check,
+        shared: plan.shared,
         verify: name.is_some() && declared.is_none(),
         log,
         errors: Mutex::new(Vec::new()),
@@ -747,7 +764,10 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         log.step(
             "merge",
             name,
-            || merge::merge(repo, name, check, true, check.is_some(), false).map(Said::Text),
+            || {
+                merge::merge(repo, name, check, true, check.is_some(), false, plan.shared)
+                    .map(Said::Text)
+            },
             None,
         )?;
     }
@@ -776,6 +796,7 @@ fn update(repo: &str, name: &str) -> Result<String> {
         None,
         None,
         &[],
+        false,
     )?;
     if code != 0 {
         bail!(
@@ -879,7 +900,7 @@ fn outlined(repo: &str, name: &str, fills: &[Fill]) -> Result<String> {
 }
 
 /// The check passes on the outline, before any fill starts.
-fn outline_check(repo: &str, name: &str, check: Option<&str>) -> Result<String> {
+fn outline_check(repo: &str, name: &str, check: Option<&str>, shared: bool) -> Result<String> {
     let found = match check {
         Some(c) => Some(c.to_string()),
         None => status::first_look(repo)?.check_commands.into_iter().next(),
@@ -899,6 +920,7 @@ fn outline_check(repo: &str, name: &str, check: Option<&str>) -> Result<String> 
         None,
         None,
         &[],
+        !shared,
     );
     view::remove(repo, &trial)?;
     attempt(repo, &["update-ref", "-d", &task::reference(&trial)?], &[])?;
@@ -906,8 +928,16 @@ fn outline_check(repo: &str, name: &str, check: Option<&str>) -> Result<String> 
     if code != 0 {
         let all: Vec<&str> = output.trim_end().lines().collect();
         let tail = all[all.len().saturating_sub(30)..].join("\n");
+        let hint = if !shared && alone::needed_outside(&output) {
+            format!(
+                " {} put `shared = true` in the plan file.",
+                alone::NEEDS_NETWORK
+            )
+        } else {
+            String::new()
+        };
         bail!(
-            "{tail}\nThe check `{check}` fails on the outline in '{name}', so no fill was started. Fix the stand-ins on the branch with `git quilt run {name} -- COMMAND`, commit, and run the plan again."
+            "{tail}\nThe check `{check}` fails on the outline in '{name}', so no fill was started. Fix the stand-ins on the branch with `git quilt run {name} -- COMMAND`, commit, and run the plan again.{hint}"
         );
     }
     Ok(format!("The outline passes the check (`{check}`)."))

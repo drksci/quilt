@@ -129,13 +129,14 @@ fn call(repo: &str, name: &str, args: &Value) -> Result<String> {
                 None,
                 None,
                 &[],
+                false,
             )?;
             let first = format!("{}\n[exit status {code}]", output.trim_end());
             let mut said = vec![first.trim_start().to_string()];
             said.extend(status::concerns(repo, &branch, None)?);
             Ok(said.join("\n"))
         }
-        "quilt_merge" => merge::merge(repo, &arg(args, "task")?, None, true, false, false),
+        "quilt_merge" => merge::merge(repo, &arg(args, "task")?, None, true, false, false, false),
         "quilt_survey" => {
             let count = match args.get("commits") {
                 Some(Value::Number(n)) => n.as_u64().unwrap_or(200) as usize,

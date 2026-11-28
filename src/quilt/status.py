@@ -436,6 +436,9 @@ def brief(found: dict) -> str:
             "- Edit files, run the tests and builds, and use `git` as usual: commit, diff, log, "
             "push. The installed dependencies are already here.",
             "- Stay on this branch. Do not switch branches or check out another one.",
+            "- To run the tests without clashing on a port with another agent, use "
+            "`git quilt alone -- COMMAND`. It gives the command a private `localhost` and no "
+            "outside network.",
             "- When you stop, anything you have not committed is committed to the branch for "
             "you. Nothing is lost.",
             "- To see what the other branches are changing, run `git quilt status`.",

@@ -354,7 +354,7 @@ def test_run_merge_runs_the_found_check_and_stops_when_it_fails(repo):
     repo.write("scripts/check", "#!/bin/sh\necho CHECK-FAILED\nexit 1\n", 0o755)
     repo.commit("add a failing check")
     new = "def alpha(x, y)"
-    script = f"sed -i 's/def alpha(x)/{new}/' lib.py"
+    script = f"perl -pi -e 's/def alpha\\(x\\)/{new}/' lib.py"
     done = repo.quilt("run", "quick", "--merge", "--", "sh", "-c", script)
     assert done.code == 1 and "CHECK-FAILED" in done.err and "nothing was merged" in done.err
     assert new not in repo.blob("main", "lib.py") and "quick" in repo.branches()

@@ -45,6 +45,7 @@ from pathlib import Path
 
 import reflink_copy
 
+from . import alone as private
 from . import task as tasks
 from .git import GitError, git
 
@@ -230,10 +231,18 @@ def _make(repo: str, task: str, tier: str | None, start: str | None, root: Path,
 
 
 def run(
-    repo: str, task: str, argv: list[str], tier: str | None = None, start: str | None = None
+    repo: str,
+    task: str,
+    argv: list[str],
+    tier: str | None = None,
+    start: str | None = None,
+    alone: bool = False,
 ) -> int:
-    """Run a command in the task's view and return its exit status."""
-    return _spawn(repo, task, argv, tier, start=start).returncode
+    """Run a command in the task's view and return its exit status.
+
+    `alone` gives the command a private localhost, where one can be made.
+    """
+    return _spawn(repo, task, argv, tier, start=start, alone=alone).returncode
 
 
 def run_captured(
@@ -243,6 +252,7 @@ def run_captured(
     tier: str | None = None,
     start: str | None = None,
     env: dict[str, str] | None = None,
+    alone: bool = False,
 ) -> tuple[int, str]:
     """Run a command in the task's view and return its exit status and its output."""
     done = _spawn(
@@ -252,6 +262,7 @@ def run_captured(
         tier,
         start=start,
         extra=env,
+        alone=alone,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -260,7 +271,14 @@ def run_captured(
 
 
 def _spawn(
-    repo: str, task: str, argv: list[str], tier: str | None, start=None, extra=None, **pipes
+    repo: str,
+    task: str,
+    argv: list[str],
+    tier: str | None,
+    start=None,
+    extra=None,
+    alone=False,
+    **pipes,
 ):
     view = materialise(repo, task, tier, start)
     synced = view.root / "synced"
@@ -271,6 +289,8 @@ def _spawn(
         )
     env = {**os.environ, **({} if tasks._has_identity(repo) else IDENTITY), INSIDE: task}
     env.update(extra or {})
+    if alone:  # only the command: the saving before and after it keeps the network
+        argv = private.wrap(argv)
     try:
         if view.tier != OVERLAY:
             session = ["sh", "-c", SESSION, "quilt", str(synced), *argv]
