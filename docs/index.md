@@ -41,11 +41,11 @@ title: Many agents, one repository
 <a href="design#a-view-the-repository-privately">How views work</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py">tests</a>
 </div>
 <table>
-<thead><tr><th>Four agents on httpx</th><th>A worktree each</th><th>A view each</th></tr></thead>
+<thead><tr><th>Four agents on WordPress (<a href="status#wordpress-seven-real-changes-both-ways">run</a>)</th><th>A worktree each</th><th>A view each</th></tr></thead>
 <tbody>
 <tr><td>Copies of the repository</td><td>4</td><td>1</td></tr>
-<tr><td>Dependencies installed</td><td>4 times, about 1 s each</td><td>never</td></tr>
-<tr><td>Disk added</td><td>94 MB</td><td>3 MB, and 41 MB in a second run</td></tr>
+<tr><td>Set up</td><td>4 times, about 2 s each</td><td>never</td></tr>
+<tr><td>Disk added</td><td>414 MB</td><td>1 MB</td></tr>
 </tbody>
 </table>
 </section>
@@ -59,11 +59,12 @@ title: Many agents, one repository
 </div>
 <div markdown="1">
 
-```python
-# httpx/_client.py, in the outline
-def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
-    # quilt:patch proxy.map
-    ...  # a stand-in, so everything that calls this already runs
+```php
+// src/wp-includes/script-loader.php, in the outline
+function wp_remove_surrounding_empty_script_tags( $contents ) {
+	// quilt:patch script.strip
+	return $contents; // a stand-in, so its six callers already run
+}
 ```
 
 </div>
@@ -133,18 +134,18 @@ def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
 <section class="idea">
 <div>
 <small><svg class="ic" style="color:var(--merge)" aria-hidden="true"><use href="pages/icons.svg#check"/></svg>Results</small>
-<h2>One real task, both tools</h2>
-<p>The httpx request above, four Claude Code agents (Sonnet 5.5), both tools from the same outline. quilt matched the result with no install and less disk, and it was slower: one agent's tests stalled on a port another's were holding.</p>
-<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">Every figure and the log</a> · <a href="benchmarks">Method</a>
+<h2>Seven WordPress changes, both tools</h2>
+<p>Seven real changes from WordPress's history, three of them security fixes, each split four ways. No model is involved: the change's own diff stands in for the agents, so this measures the tools.</p>
+<p>With real agents, one httpx task has been run both ways: quilt matched the result with less disk and was slower, 229 s against 72 s.</p>
+<a href="status#wordpress-seven-real-changes-both-ways">Every row</a> · <a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">The real-agent run</a> · <a href="benchmarks">Method</a>
 </div>
 <table>
-<thead><tr><th></th><th>git worktree</th><th>quilt</th></tr></thead>
+<thead><tr><th>Across the seven</th><th>git worktree</th><th>quilt</th></tr></thead>
 <tbody>
-<tr><td>Withheld tests passing</td><td>76 of 79</td><td>76 of 79</td></tr>
+<tr><td>Withheld tests passing</td><td>all, in all seven</td><td>all, in all seven</td></tr>
 <tr><td>Merges refused</td><td>0</td><td>0</td></tr>
-<tr><td>Dependencies installed</td><td>4 times</td><td>never</td></tr>
-<tr><td>Disk added</td><td>94 MB</td><td>3 MB, and 41 MB in a second run</td></tr>
-<tr><td>Wall time</td><td>72 s</td><td>229 s, and 791 s in a second run</td></tr>
+<tr><td>Disk added</td><td>341 to 583 MB</td><td>1 MB</td></tr>
+<tr><td>Wall time</td><td>4.0 to 6.6 s</td><td>2.2 to 5.4 s</td></tr>
 </tbody>
 </table>
 </section>

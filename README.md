@@ -59,40 +59,41 @@ An agent works in a view: a thin layer over the one repository that holds only w
 
 You already do this in tests. To test code that calls a service nobody has written yet, you mock it: agree the interface, fake the body, build against it. quilt does that in the repository.
 
-Take a real request from [httpx](https://github.com/encode/httpx/commit/f8981f3d). Before the agents start, the shared piece goes in with its final shape and a stand-in body:
+Take the request in the picture above, a real one from [WordPress](https://github.com/WordPress/wordpress-develop/commit/8c0adc93): one careful helper for stripping script tags, used in six places. Laid out for quilt, the helper goes in first with its final shape and a stand-in body:
 
-```python
-# httpx/_client.py, in the outline
-def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
-    # quilt:patch proxy.map
-    ...  # a stand-in, so everything that calls this already runs
+```php
+// src/wp-includes/script-loader.php, in the outline
+function wp_remove_surrounding_empty_script_tags( $contents ) {
+	// quilt:patch script.strip
+	return $contents; // a stand-in, so everything that calls this already runs
+}
 ```
 
-quilt calls that piece a patch, as in a patchwork quilt (not a diff file). Whoever plans the work writes it, usually the agent you asked. The comment is how it follows the piece, so a rename or a move does not lose it. `Client` and `AsyncClient` already call `_get_proxy_map`, so the other three agents build from the first minute, and one agent writes the real body and deletes the comment.
+quilt calls that piece a patch, as in a patchwork quilt (not a diff file). Whoever plans the work writes it, usually the agent you asked. The comment is how it follows the piece, so a rename or a move does not lose it. The other three agents can call the helper from the first minute, and one agent writes the real body and deletes the comment.
 
 The commit that holds the patches is the outline. A plan names the outline's branch, the check command, and who fills what:
 
 ```toml
-name = "proxy"            # the branch that holds the outline
-check = "pytest -q"       # run on the outline, and wherever a merge needs it
+name = "script-tags"                 # the branch that holds the outline
+check = "vendor/bin/phpunit --group dependencies"   # run on the outline, and wherever a merge needs it
 
 [[fill]]
-branch = "client"
-patches = ["proxy.map"]
-run = "claude -p 'Fill in _get_proxy_map in httpx/_client.py. Keep its signature.'"
+branch = "helper"
+patches = ["script.strip"]
+run = "claude -p 'Fill in wp_remove_surrounding_empty_script_tags. Keep its signature.'"
 
 [[fill]]
-branch = "api"
-run = "claude -p 'Add proxy= to every top-level function in httpx/_api.py.'"
+branch = "widgets"
+run = "claude -p 'Use the helper in the archives and categories widgets.'"
 ```
 
-`git quilt plan proxy.toml` checks the outline, starts every fill at once in a view of its own, and merges each as it finishes.
+`git quilt plan script-tags.toml` checks the outline, starts every fill at once in a view of its own, and merges each as it finishes.
 
 A patch is whatever size the work is ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_patches.py)):
 
 | Patch | Where the comment goes | quilt reports it as |
 |---|---|---|
-| A function or method | in its body or doc comment | `httpx/_client.py::BaseClient._get_proxy_map` |
+| A function or method | in its body or doc comment | `src/wp-includes/script-loader.php::wp_remove_surrounding_empty_script_tags` |
 | A whole class | in the class's doc comment | `app/cache.py::Cache` |
 | A whole file | on its first line | `docs/caching.md:1` |
 | A config or SQL block | on the line above it | `deploy/config.yaml:1` |
