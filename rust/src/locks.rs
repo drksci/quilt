@@ -7,7 +7,7 @@
 //! A lock does not stand in the way of an edit. It is reported when a command in a view ends, and
 //! it stops a merge. A person can hold a lock on a unit, a file or a directory, which keeps every
 //! branch from merging a change to it: that is how a specification or a test is kept from being
-//! edited to fit the code. A lock taken for a task reserves a unit for the branch that will fill
+//! edited to fit the code. An assignment to a task gives a unit to the branch that will fill
 //! it, and may name a unit that does not exist yet.
 //!
 //! A task's lock lapses when the task has been idle for a while, so a crashed agent does not hold

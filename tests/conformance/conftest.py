@@ -33,6 +33,15 @@ FILES = {
 }
 
 
+NOTICE = "git quilt: ports are shared here"
+
+
+def without_notice(err: str) -> str:
+    """Standard error without quilt's one-off note that ports are shared, which a machine with no
+    `pasta` prints on every run, for tests that are about something else."""
+    return "".join(line for line in err.splitlines(True) if not line.startswith(NOTICE))
+
+
 @dataclass
 class Result:
     code: int

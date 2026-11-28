@@ -4,6 +4,7 @@ import re
 import shlex
 
 import pytest
+from conftest import without_notice
 
 SIGNATURES = [
     ("lib.py", "def alpha(x)", "def alpha(x, y)", "alpha()"),
@@ -314,7 +315,9 @@ def test_an_untracked_file_where_the_merge_adds_one_stops_the_merge_and_says_how
 def test_a_renamed_function_assigned_by_name_is_followed_and_its_assignment_moves(repo):
     repo.quilt("assign", "--for", "owner", "lib.py::alpha")
     moved = repo.sh("ren", "perl -pi -e 's/def alpha[(]/def alpha2(/' lib.py")
-    assert moved.code == 0 and moved.err == ""  # no warning at the end of the run either
+    assert (
+        moved.code == 0 and without_notice(moved.err) == ""
+    )  # no warning at the end of the run either
     done = repo.quilt("merge", "ren")
     assert done.code == 0, done.both
     assert "lib.py::alpha is now lib.py::alpha2; its assignment to 'owner' follows it." in done.out
@@ -356,7 +359,7 @@ def test_a_check_that_fails_for_a_package_only_the_branch_installed_says_to_inst
     assert "one" in repo.branches()
 
 
-def test_a_merge_that_changes_a_signature_says_that_a_change_of_layout_counts_too(repo):
+def test_a_merge_that_changes_only_the_layout_of_a_signature_says_that_it_counts(repo):
     repo.write("scripts/check", "#!/bin/sh\nexit 0\n", 0o755)
     repo.commit("check")
     repo.change("one", "lib.py", "def alpha(x):", "def alpha( x ):")
@@ -364,7 +367,8 @@ def test_a_merge_that_changes_a_signature_says_that_a_change_of_layout_counts_to
     assert (
         done.code == 0 and "Tests passed first (`scripts/check`): it changes alpha()." in done.out
     )
-    assert "a change of layout alone counts too (no format rule is built)" in done.out
+    assert "Only the layout of a signature changed, and a signature is compared as text" in done.out
+    assert "(no format rule is built)" in done.out
 
 
 def test_a_main_checkout_on_no_branch_has_nothing_to_merge_into(repo):
@@ -453,3 +457,77 @@ def test_two_branches_that_add_the_same_lines_in_the_same_place_merge_without_a_
     done = repo.quilt("merge", "two")
     assert done.code == 0, done.both
     assert repo.blob("main", "lib.py").count("ProxyTypes = ") == 1
+
+
+# Two stand-ins on neighbouring lines, as an outline written compactly leaves them.
+PATCH = "quilt" + ":patch"
+COMPACT = (
+    "def base():\n    return 0\n"
+    f"# {PATCH} c.one for fill-a\ndef one():\n    return 1\n"
+    f"# {PATCH} c.two for fill-b\ndef two():\n    return 2\n"
+)
+
+
+def fill_compact(repo):
+    repo.put("plan", {"c.py": COMPACT})
+    first = COMPACT.replace(f"# {PATCH} c.one for fill-a\n", "").replace("return 1", "return 11")
+    second = COMPACT.replace(f"# {PATCH} c.two for fill-b\n", "").replace("return 2", "return 22")
+    for branch, text, line in (("fill-a", first, "- a\n"), ("fill-b", second, "- b\n")):
+        repo.put(
+            branch,
+            {"c.py": text, "CHANGES.md": repo.blob("main", "CHANGES.md") + line},
+            "--from",
+            "plan",
+        )
+
+
+def test_status_shows_the_changelog_and_the_stand_ins_both_branches_change(repo):
+    fill_compact(repo)
+    found = repo.overlaps()
+    assert found["CHANGES.md::<top>"]["collides"] is False
+    assert found["c.py::<top>"]["collides"] is True
+    assert sorted(found["CHANGES.md::<top>"]["tasks"]) == ["fill-a", "fill-b"]
+
+
+def test_a_branch_behind_the_one_it_started_from_is_compared_with_what_that_gained(repo):
+    fill_compact(repo)
+    assert repo.quilt("merge", "fill-a").code == 0
+    found = repo.overlaps()
+    assert sorted(found["CHANGES.md::<top>"]["tasks"]) == ["fill-b", "plan"]
+    assert found["CHANGES.md::<top>"]["collides"] is False
+    assert sorted(found["c.py::<top>"]["tasks"]) == ["fill-b", "plan"]
+    assert found["c.py::<top>"]["collides"] is True
+    assert "no two branches change" not in repo.quilt("status").out
+
+
+def test_only_the_real_conflict_is_reported_and_the_list_file_is_said_to_keep_both(repo):
+    fill_compact(repo)
+    assert repo.quilt("merge", "fill-a").code == 0
+    done = repo.quilt("merge", "fill-b")
+    assert done.code == 1
+    first = done.err.splitlines()[0]
+    assert first.endswith("both changed: c.py.") and "CHANGES.md" not in first
+    assert "CHANGES.md is a list: quilt keeps both sides' lines" in done.err
+    assert "`git merge` stops on it too, so keep every line from both sides there" in done.err
+    assert "different functions" in done.err and "A blank line between two stand-ins" in done.err
+    # The suggested merge in the view conflicts on the list as well, and keeping both settles it.
+    stopped = repo.quilt("run", "fill-b", "--", "git", "merge", "plan")
+    assert stopped.err.count("a merge is unfinished in this view") == 1
+    both = "def base():\n    return 0\ndef one():\n    return 11\ndef two():\n    return 22\n"
+    script = (
+        f"printf '{both}' > c.py && perl -ni -e 'print unless /^(<<<<<<<|=======|>>>>>>>)/' "
+        "CHANGES.md && git add c.py CHANGES.md && git commit -qm settle"
+    )
+    assert repo.sh("fill-b", script).code == 0
+    assert repo.quilt("merge", "fill-b").code == 0
+    assert "- a\n" in repo.blob("plan", "CHANGES.md") and "- b\n" in repo.blob("plan", "CHANGES.md")
+
+
+def test_a_check_command_that_cannot_start_says_so_and_merges_nothing(repo):
+    repo.change("sig", "lib.py", "def alpha(x)", "def alpha(x, y)")
+    done = repo.quilt("merge", "sig", "--check", "no-such-command-quilt")
+    assert done.code == 1
+    assert "the check `no-such-command-quilt` could not run" in done.err
+    assert "the check command failing to run, not the code failing the check" in done.err
+    assert "name another with `--check COMMAND`" in done.err
+    assert "sig" in repo.branches()

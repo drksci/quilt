@@ -128,7 +128,7 @@ def test_quilt_brief_answers_what_the_brief_command_prints(repo):
 def test_quilt_lock_assigns_a_function_to_a_branch_that_need_not_exist(repo):
     text, failed = call(repo, "quilt_lock", task="filler", surface="lib.py::gamma")
     assert not failed and text == "Assigned lib.py::gamma to 'filler'."
-    assert "lib.py::gamma  not declared yet, for filler" in repo.quilt("status").out
+    assert "lib.py::gamma  not written yet, for filler" in repo.quilt("status").out
     again, failed = call(repo, "quilt_lock", task="other", surface="lib.py::gamma")
     assert failed and "assigned to 'filler'" in again
 

@@ -11,7 +11,7 @@ import os
 import sys
 from dataclasses import asdict
 
-from . import __version__, alone, locks, mcp, patches, task, view
+from . import __version__, alone, locks, mcp, patches, ports, task, view
 from . import merge as merges
 from . import plan as plans
 from . import status as statuses
@@ -20,6 +20,10 @@ from .survey import KINDS, SHAPES, Report, survey
 
 # GitHub's word for giving a piece of work to someone: `git quilt assign` is `lock`.
 ALSO = {"assign": "lock"}
+SHARED_HELP = (
+    "use the machine's own ports, not a localhost of the command's own "
+    "(the default is a private localhost that keeps the outside network)"
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument(
         "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
     )
+    x.add_argument("--shared", action="store_true", help=SHARED_HELP)
     x = command("run", "run a command on a branch: git quilt run BRANCH -- COMMAND", "task")
     x.add_argument("--from", dest="start", metavar="BRANCH", help="start a new branch there")
     x.add_argument(
@@ -58,8 +63,9 @@ def main(argv: list[str] | None = None) -> int:
     x.add_argument(
         "--alone",
         action="store_true",
-        help="give the command a private localhost, so it cannot clash on a port",
+        help="give the command a private localhost and no outside network (a test run)",
     )
+    x.add_argument("--shared", action="store_true", help=SHARED_HELP)
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
     x = command("alone", "run a command with a private localhost: git quilt alone -- COMMAND")
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
@@ -117,10 +123,13 @@ def main(argv: list[str] | None = None) -> int:
 def _dispatch(args: argparse.Namespace) -> int:
     repo, name = args.repo, ALSO.get(args.command, args.command)
     if name == "status":
-        found = statuses.status(repo)
+        found = statuses.with_ports(statuses.status(repo))
         print(json.dumps(found.as_dict(), indent=2) if args.json else statuses.render(found))
     elif name == "switch":
-        code = view.run(repo, args.task, [os.environ.get("SHELL", "sh")], args.tier, args.start)
+        net = ports.choose(False, args.shared)
+        code = view.run(
+            repo, args.task, [os.environ.get("SHELL", "sh")], args.tier, args.start, net
+        )
         _warn(repo, args.task)
         return code
     elif name == "plan":
@@ -139,12 +148,14 @@ def _dispatch(args: argparse.Namespace) -> int:
                 "no command given. Put it after `--`, as in `git quilt run BRANCH -- make test`, "
                 "or open a shell with `git quilt switch BRANCH`."
             )
+        net = ports.choose(args.alone, args.shared)
         if args.timing:
             made = view.materialise(repo, args.task, args.tier, args.start)
             took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"
             print(f"git quilt: {made.tier} view {took}", file=sys.stderr)
+            print(f"git quilt: commands get {ports.kind(net)}", file=sys.stderr)
         fresh = args.start if task.tip(repo, args.task) is None else None
-        code = view.run(repo, args.task, args.argv, args.tier, fresh, args.alone)
+        code = view.run(repo, args.task, args.argv, args.tier, fresh, net)
         if args.merge and code == 0:
             print(merges.merge(repo, args.task), file=sys.stderr)
         else:

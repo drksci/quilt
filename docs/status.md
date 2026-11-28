@@ -21,7 +21,8 @@ Everything in these tables is built and tested on Linux unless a note says other
 | `git quilt switch BRANCH` | Opens a shell on a branch. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to |
 | `git quilt run BRANCH -- COMMAND` | Runs a command on the branch. `run --merge` merges when the command succeeds |
 | `git quilt alone -- COMMAND`, `run --alone` | Runs a command in a network namespace of its own (`unshare -Urn`, then `lo` brought up with the ioctl `SIOCSIFFLAGS`, since there may be no `ip`), so `127.0.0.1` is private to the command and there is no outside network. Per command, never per view. Every check quilt runs (the merge check, the plan's check on the outline and on each merge) runs this way unless `merge --shared` or `shared = true` in the plan says otherwise. Where a namespace cannot be made, the command runs as before and quilt says once that ports are shared. Tested on Linux in both builds. Not run on macOS, where it falls back |
-| Views | Made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). `checkout` (no dependencies) is used only when asked for |
+| Private ports in a view | Every command in a view (`run`, `switch`, a plan's fills, `quilt_run`) runs as `unshare -Urm pasta ... -- COMMAND` inside the view's own namespaces: a user, mount and network namespace of its own, joined to the outside network by `pasta` (package `passt`), with no privilege. `127.0.0.1` is the command's own; the machine's addresses, routes and name servers are copied; the proxy host and port in `HTTPS_PROXY` and the like, when on loopback, and the ports in `QUILT_HOST_PORTS`, are forwarded to the same port inside; a loopback resolver is replaced by an address `pasta` forwards (`--dns-forward`). `--shared` (and `shared = true` in a plan) turn it off for one command or plan. Checks keep `alone`. Whether it works is probed once per process, with `pasta` run in its own process group under a 15 s limit and then killed, because a `pasta` that fails can leave a child holding the output. Where it does not, the command runs as before and quilt says why once. Rust build; tested on Linux, not on macOS, where it falls back |
+| Views | Made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux only), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). `checkout` (no dependencies) is used only when asked for |
 | Path rewriting | In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it |
 | `git quilt clean BRANCH` | Deletes a view and leaves the branch |
 | Saving on the way out | When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works |
@@ -41,7 +42,7 @@ What `merge` does, in order:
 1. Uses `git merge-tree`.
 2. Merges a conflicting list file as the union of both sides. A conflict in a derived file (a lockfile) is refused with the advice to regenerate it with the project's own tool and name the file.
 3. When the target is the main line, refuses with nothing changed if the main checkout has local edits to a file the merge changes, or an untracked file the merge adds.
-4. Runs the repository's check in a fresh view when a signature changed on either side. The message says that a change of layout alone counts as a change, since the signature is compared as text.
+4. Runs the repository's check in a fresh view when a signature changed on either side. Filling a patch (deleting its marker line and replacing the body) is not a signature change, wherever the marker stands. The message says that a change of layout alone counts as a change only when that is all that changed. A failed check shows the last lines of its output, and says that the check command failed to run when it could not start.
 5. Moves the target with a compare-and-swap.
 6. Updates the main checkout's files when the target is the main line, and takes step 5 back if that fails, so the checkout and the branch never differ.
 7. Moves the assignment of a function that the branch only renamed (same body) to its new name.
@@ -52,13 +53,13 @@ A branch with patches still assigned beneath it is refused. A file or directory 
 What `plan` does, in order:
 
 1. Brings the plan branch up to date with the main line if it is behind, or refuses and says how to settle the conflict.
-2. Reads the outline already on the plan branch (or runs `declare` to write it), and refuses a branch with no outline, a patch no fill is for, or a marker that names no fill.
+2. Reads the outline already on the plan branch, and refuses a branch with no outline, a patch no fill is for, or a marker that names no fill.
 3. Runs the check on the outline, before any fill starts.
 4. Assigns the patches, all or none.
 5. Runs every fill at once.
 6. Merges each fill into the plan branch as soon as it is done, then merges the plan branch with the plan's check.
 
-A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan, and the table ends by naming the step and the command to resume. Running the plan again skips each fill already merged into the plan's branch, and does not run `declare` again. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`, and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/`, in `declare*` files and in `*.plan.toml` is not a patch.
+A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan, and the table ends by naming the step and the command to resume. Running the plan again skips each fill already merged into the plan's branch. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/` and in `*.plan.toml` files is not a patch.
 
 ### Reports, tool server and benchmarks
 
@@ -141,6 +142,18 @@ Of the 7.6 s, 4.3 s is the tree-sitter parse of 1,612 file versions (2.7 ms each
 ### Start-up
 
 `git quilt --version` takes 65 ms, against 15 ms for an empty Python process. This will matter once a hook runs on every tool call, and has to be measured again then.
+
+### Private ports in a view, measured
+
+Linux 6.18 in a container, root, `passt` 0.0~git20240220 (Ubuntu 24.04's), Rust debug build. One run each unless stated.
+
+- **Choice of mechanism.** `pasta` and `slirp4netns` were both tried. `slirp4netns` attaches to a namespace made by another process, so it needs a second process and a ready signal, and the machine's loopback is reached only at `10.0.2.2`, never at `127.0.0.1:PORT`, so `HTTPS_PROXY=http://127.0.0.1:33439` stopped working inside. `pasta` runs the command itself and can forward chosen loopback ports to the same port inside (`-T PORT`). It was chosen.
+- **What failed first.** As real root, `pasta` drops to `nobody` and then cannot write its user namespace map; the command ran with no private network, or hung with a child still holding the pipe. Run inside `unshare -Ur` (as quilt does, the view's own namespace being one already) it works as root. As a non-root user it works too, if `/dev/net/tun` is readable (mode 0666, as on desktops; here it is 0600 root, which a non-root `pasta` cannot open). `pasta` with its defaults forwards ports bound inside to the machine's loopback, which would make two views clash again, so quilt passes `-t none -u none -U none`. `pasta` exits 0 when its command is killed by a signal, so the command runs under `sh -c '"$@"; exit $?'`.
+- **The proxy.** This container's `HTTPS_PROXY` is `http://127.0.0.1:33439`, on loopback. With a bare private `localhost` the agent has no network at all. With `-T 33439` a request through it returned 200 from inside, as from outside, and a direct request to `api.github.com` got the same 403 inside as outside, so direct traffic and DNS work too.
+- **Loopback resolver.** Not met in this container (`/etc/resolv.conf` names 8.8.8.8). Tried with a fake resolver on 127.0.0.53 behind a bind-mounted `resolv.conf`: unreachable from inside by itself, answered through `--dns-forward 169.254.1.1` with `nameserver 169.254.1.1`. quilt does this. Not run against a real systemd-resolved.
+- **Offline.** In a network namespace with no route, `pasta` exits 1 with `External interface not usable`, so views fall back to shared ports with a note. A private `localhost` with no network would be correct there, and is not built.
+- **Start-up.** `git quilt run w -- true` took 63, 79, 83 ms with `--shared`, 233, 407, 186 ms by default, and 80, 79, 82 ms with `--alone`. The difference, about 0.15 s, is the probe (about 70 ms, once per process) and `pasta` itself (about 70 ms, per command). A cache of the probe between processes would take off the first; it is not built, since a stale yes can hang.
+- **The httpx check, with no `alone`.** Two `git quilt run` in two views at once, each running `tests/test_main.py` and `tests/client` of httpx at its HEAD (321 tests; 28 fail on that commit in this sandbox however they are run). With `--shared`: one finished in 4.3 s with 28 failures and the other had printed one dot and was killed at 90 s. By default: 4.9 s and 5.0 s, each with the same 28 failures and 293 passes as a single run outside quilt (3.9 s). The three extra failures that `alone` gave (a proxy fetch) did not appear, since the network is kept. One pair of runs each way.
 
 ### Task refs and views
 
@@ -364,6 +377,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | Path rewriting | One case | Beyond one case, an editable Python install in flask's virtual environment |
 | Other harnesses and models | Not run | Any harness other than Claude Code, and any model other than Sonnet |
 | A merge under a running overlay view | Not verified | What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested |
+| Private ports in a view | Partly | Run on Linux as root and (with `/dev/net/tun` opened) as a non-root user, on one `passt` version (Feb 2024). Not run on macOS (falls back), against a real systemd-resolved, with a newer `passt`, or under an AppArmor profile that limits user namespaces. Connections to a host loopback service that is not named are refused, and Unix sockets in the abstract namespace (some X11 and D-Bus set-ups) are not shared; IPv6 is not passed through |
 | `gh` inside a view | Not run | `git push` to a local remote was tested, and `gh` was not run |
 | Large repositories | Not verified | `status` on a repository with more than about 3,000 tracked files (views were measured on vite, which has 3,023), and views and `status` with many old branches |
 | Two commands at once in one branch's view | Not verified | An overlay's written layer cannot be shared by two mounts |
@@ -428,4 +442,4 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
 7. Run the httpx task again in both methods, more than once, so that a stall such as the shared test port can be told from quilt's own cost; then the other two real tasks (`commander-help-groups`, `cobra-completion-desc`).
 8. Build the graph of changes (signatures, bodies, list entries and files as nodes, "uses" as edges) as one explicit module. The rules apply it implicitly today, through the unit finder, the kind rules and the merge.
-9. Run the quilt arm of httpx once more with the stronger wording in `docs/llms.txt`, to see whether agents then use `git quilt alone` and the stalls go. Offer `alone` as an option of the MCP `quilt_run` tool (not built).
+9. Run the quilt arm of httpx once more, now that every command in a view has private ports with no wording to follow, to see whether the 120 s stalls go. Offer `alone` as an option of the MCP `quilt_run` tool (not built).

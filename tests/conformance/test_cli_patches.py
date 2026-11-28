@@ -162,13 +162,100 @@ def test_a_patch_marked_in_a_python_doc_comment_is_filled_with_no_signature_chan
     assert repo.task("fill")["edges"] == []
 
 
-def test_a_patch_marked_in_a_python_body_comment_shows_as_a_signature_change_when_filled(repo):
-    # QUESTION: deleting the marker line that stands before a Python function's first statement
-    # is reported as a change of signature (`edges`), because the comment is read as part of the
-    # text before the body. A plan then sends fills back, and a merge is checked, for no reason.
+def test_a_patch_marked_in_a_python_body_comment_is_filled_with_no_signature_change(repo):
+    # The comment that stands before a Python function's first statement is read by the grammar
+    # as part of the text before the body. Deleting it is a change of body, not of signature.
     repo.put("plan", {"g.py": STUB})
     repo.put("fill-b", {"g.py": FILLED}, "--from", "plan")
-    assert repo.task("fill-b")["edges"] == ["g.py::build"]
+    assert repo.task("fill-b")["edges"] == []
+
+
+# Every place a marker may stand: the file, the stand-in and the filled text.
+POSITIONS = {
+    "python body comment": (
+        "g.py",
+        f"def build(n):\n    # {PATCH} p.build\n    raise NotImplementedError\n",
+        "def build(n):\n    return n\n",
+    ),
+    "python doc comment inside": (
+        "g.py",
+        f'def build(n):\n    """Build.\n\n    {PATCH} p.build\n    """\n'
+        "    raise NotImplementedError\n",
+        'def build(n):\n    """Build."""\n    return n\n',
+    ),
+    "python comment above": (
+        "g.py",
+        f"{PATCH.join(['# ', ' p.build'])}\ndef build(n):\n    raise NotImplementedError\n",
+        "def build(n):\n    return n\n",
+    ),
+    "ruby body comment": (
+        "g.rb",
+        f"def build(n)\n  # {PATCH} p.build\n  raise 'todo'\nend\n",
+        "def build(n)\n  n\nend\n",
+    ),
+    "lua body comment": (
+        "g.lua",
+        f"function build(n)\n  -- {PATCH} p.build\n  error('todo')\nend\n",
+        "function build(n)\n  return n\nend\n",
+    ),
+    "javascript body comment": (
+        "g.js",
+        f"function build(n) {{\n  // {PATCH} p.build\n  throw new Error('todo');\n}}\n",
+        "function build(n) {\n  return n;\n}\n",
+    ),
+    "rust doc comment above": (
+        "g.rs",
+        f"/// Build it.\n/// {PATCH} p.build\nfn build(n: u32) -> u32 {{\n    todo!()\n}}\n",
+        "/// Build it.\nfn build(n: u32) -> u32 {\n    n\n}\n",
+    ),
+}
+
+
+def _stand_in_on_main(repo, name, text):
+    # A marker is committed to the main line with plain Git, since quilt would refuse to merge it.
+    repo.write(name, text)
+    repo.commit("a stand-in")
+
+
+def test_filling_a_body_and_deleting_its_marker_merges_with_no_check_in_every_position(repo):
+    for label, (name, stub, filled) in POSITIONS.items():
+        _stand_in_on_main(repo, name, stub)
+        repo.put("fill", {name: filled})
+        assert repo.task("fill")["edges"] == [], label
+        done = repo.quilt("merge", "fill", "--check", "false")
+        assert done.code == 0, label + done.both
+        assert "No tests needed: no signature changed." in done.out, label
+        repo.write(name, "")  # the next position starts clean
+        repo.commit("clear")
+        repo.git("rm", "-q", "--cached", name)
+        repo.git("commit", "-qm", "drop")
+
+
+def test_a_real_signature_change_in_a_filled_stand_in_still_runs_the_check(repo, tmp_path):
+    for label, (name, stub, filled) in POSITIONS.items():
+        _stand_in_on_main(repo, name, stub)
+        resigned = filled.replace("build(n", "build(n, extra", 1).replace(
+            "build(n: u32", "build(n: u32, extra: u32", 1
+        )
+        assert resigned != filled, label
+        repo.put("fill", {name: resigned})
+        done = repo.quilt("merge", "fill", "--check", "true")
+        assert done.code == 0, label + done.both
+        assert "Tests passed first (`true`): it changes build()." in done.out, label
+        assert "layout" not in done.out, label  # a real change is not blamed on layout
+        repo.git("rm", "-q", name)
+        repo.git("commit", "-qm", "drop")
+
+
+def test_the_layout_sentence_is_shown_only_when_the_signature_changed_in_whitespace_alone(repo):
+    repo.change("spaced", "lib.py", "def alpha(x):", "def alpha( x ):")
+    done = repo.quilt("merge", "spaced", "--check", "true")
+    assert "Tests passed first (`true`): it changes alpha()." in done.out
+    assert "Only the layout of a signature changed" in done.out
+    repo.change("real", "lib.py", "def beta(x):", "def beta(x, y=1):", base="main")
+    done = repo.quilt("merge", "real", "--check", "true")
+    assert "Tests passed first (`true`): it changes beta()." in done.out
+    assert "layout" not in done.out
 
 
 def test_a_patch_can_be_a_class_a_page_a_config_block_or_a_sql_file(repo):

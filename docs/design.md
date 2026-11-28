@@ -74,7 +74,7 @@ Each agent gets a view on its own branch, started from the outline. A view is th
 
 An agent works on an ordinary Git branch, in its view. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
 
-On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+On Linux a view is an overlay mount; the overlay view is Linux only, and macOS and other systems get a clone or copy view. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/hole-dark.svg"><img alt="" src="img/icons/hole-light.svg" width="20" height="20" align="top"></picture> 4. Each agent fills its patch
 
@@ -121,7 +121,7 @@ This is how the rules are understood, not yet a separate module. The code applie
 
 ## A worked workflow: four functions in one file
 
-The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`. They are shown with the marker quilt now puts on each patch; the logged run named the same functions with the plan file's older `holes` key, which is still accepted:
+The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`. They are shown with the marker quilt puts on each patch:
 
 ```python
 def slugify(text):
@@ -207,7 +207,7 @@ The branch is an ordinary Git branch, checked out in its view. Git itself refuse
 
 ### A view is the repository, privately
 
-Tests and builds are native processes that need real files. A view is a linked Git worktree whose files are borrowed, not checked out. There are four tiers, finest first.
+Tests and builds are native processes that need real files. A view is a linked Git worktree whose files are borrowed, not checked out. There are four tiers, finest first. **The overlay view is Linux only.** macOS and other systems get a clone view (on a filesystem that can clone) or a copy view, which are slower to make and bigger, and give the same results.
 
 | Tier | Where | How the files arrive | Cost to make |
 |---|---|---|---|
@@ -217,6 +217,8 @@ Tests and builds are native processes that need real files. A view is a linked G
 | checkout | anywhere, only when asked for | `git worktree add` | a checkout, then installing or building the dependencies |
 
 quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
+
+A view holds files, not sockets, so two views would still share the machine's ports. A command that runs in a view therefore also gets a network namespace of its own, made by `pasta` (from passt), which copies the machine's addresses, routes and name servers so the outside network still works. `127.0.0.1` is the command's own, and the machine's loopback is reached only for the proxy the environment names and for ports listed in `QUILT_HOST_PORTS`. Where `pasta` is missing or refused, the command runs with the machine's ports and quilt says so once. [usage.md](usage.md#private-ports-in-a-view) has the details.
 
 The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several branches each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
 
@@ -241,8 +243,8 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 
 1. Refuses if the branch changes something locked or assigned to another branch, has not changed a patch assigned to it, or still has patches assigned beneath it that are not filled.
 2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
-3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
-4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with patches still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+3. If something remains, refuses and says so, naming only what truly conflicts: the agent runs `git merge` inside its own view and settles it as in any Git merge. Plain Git does not know that a list keeps both sides' lines, so the message also names each list file that quilt would have kept in full, which Git will stop on in the view. Where each side changed different functions of a file but on neighbouring lines, the message says so and that a blank line between two stand-ins avoids it. quilt does not merge such a file by function: it would have to put the file back together from pieces, and a mistake there would be silent. Git's merge stays the coarse tier until a measurement shows that this is the bottleneck.
+4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with patches still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Deleting a `quilt:patch` marker line is a change of body wherever the marker stands, so filling a patch is not a signature change. A failing check shows the last lines of its output; if the command could not start (exit 126 or 127, `not found`, `No module named`), the message says the check command failed to run, not the code. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
 6. If the target is the main line, brings the main checkout's files up to it. Removes the branch's view and locks, and the branch.
 
@@ -280,12 +282,12 @@ Earlier drafts had every edit ask for a lock first. That needs something to inte
 
 ### A plan is a procedure
 
-Deciding how to cut a change into patches belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the check, and for each fill its branch, its patches (or markers that name the branch), its prompt and the command that fills it. The older `holes`, a list of `PATH::NAME`, is still accepted.
+Deciding how to cut a change into patches belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the check, and for each fill its branch, its patches (or markers that name the branch), its prompt and the command that fills it.
 
 The idea is the one a test uses when it mocks a dependency. Before the agents start, whoever splits the work writes the shared seams: the types, the signatures, and for each function a stand-in body that works, each marked `quilt:patch ID for BRANCH`. That outline is committed to the plan's branch and checked. Every agent then builds against the real signatures from its first minute, and a fill, which changes a body only, merges without a check. An early real run did without this: one agent imported a type another had not yet merged, the check failed, and settling cost more than the work (see [status](status.md)).
 
 1. Bring the plan's branch up to date with the main line, if it is behind. A conflict stops the plan and says how to settle it.
-2. Read the outline on the plan's branch: every patch has a fill, every fill's patch has a marker. Or, with `declare`, run the command that writes it.
+2. Read the outline on the plan's branch: every patch has a fill, every fill's patch has a marker.
 3. Run the check on the outline. A failure stops the plan before any fill starts.
 4. Assign every patch, all or none.
 5. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
@@ -308,7 +310,7 @@ A fill whose command fails stops the plan: fills that finish after it are not me
 
 "Mentions" is textual: the function's name, of three letters or more, appears in the lines the fill added to a file that holds functions. Words in a changelog or a document do not count, since `get` or `request` there is prose. A fill that depends on the changed function without naming it is not updated.
 
-Marker text in a plan file or a declare script is not a patch: a file under a `plans/` directory, one whose name starts with `declare` and one named `*.plan.toml` are skipped when markers are read, since those files write markers as text.
+Marker text in a plan file or in a script that writes an outline is not a patch: a file under a `plans/` directory and one named `*.plan.toml` are skipped when markers are read, since those files write markers as text.
 
 Not built: resuming a plan part-way, adding or dropping patches while a plan runs, a check that a fill changed only what was assigned to it, and a merge of a code file's conflicting loose text (imports, for example) as the union of both sides. That last one would sometimes be right and sometimes duplicate a line, and a check does not always see the difference, so a conflict there goes to whoever settles it.
 
@@ -316,8 +318,8 @@ Not built: resuming a plan part-way, adding or dropping patches while a plan run
 
 A patch is a function that the plan's branch already has, with a stand-in body and a marker, assigned to the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the assignment.
 
-1. **Declare.** An orchestrator, a person or the plan's `declare` command adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
-2. **Assign.** `git quilt lock --for BRANCH PATH::NAME…` assigns each patch to a branch, all or none.
+1. **Outline.** An orchestrator or a person adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
+2. **Assign.** `git quilt assign --for BRANCH PATH::NAME…` assigns each patch to a branch, all or none.
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes a body only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its assignment. When none is left, the plan branch merges into the main line, as one change.
 
@@ -328,11 +330,11 @@ A patch is better found by a marker than by a path and a name, which a rename or
 - A branch that removes a marker assigned to another branch is refused, until that assignment is released (`git quilt unlock --for BRANCH`, or by removing the `for` words).
 - Renaming, moving or re-signing is allowed to any branch. A signature change takes the checked path as before.
 
-Edge cases. A marker inside a string literal counts, because quilt does not read the language. Two markers with one ID are one patch in two places, open until both go. A file marked `linguist-generated` in `.gitattributes` is not searched, which keeps documentation and vendored text from being read as patches. A formatter that wraps the comment so that the ID leaves the line hides the marker. Changing an ID is a removal and an addition. The old `holes` mechanism and its locks work as before.
+Edge cases. A marker inside a string literal counts, because quilt does not read the language. Two markers with one ID are one patch in two places, open until both go. A file marked `linguist-generated` in `.gitattributes` is not searched, which keeps documentation and vendored text from being read as patches. A formatter that wraps the comment so that the ID leaves the line hides the marker. Changing an ID is a removal and an addition.
 
 So there are two levels of merge. Fills merge into the plan in any order, and the plan merges into the main line once. The main line never carries a stand-in, and a plan with a patch still open is refused.
 
-`git quilt status` lists each patch as not declared yet, open, or being filled, and under each branch the open patches found by marker, with where each now is and who it is for.
+`git quilt status` lists each patch as not written yet, open, or being filled, and under each branch the open patches found by marker, with where each now is and who it is for.
 
 The survey says how much of real work has this shape.
 
@@ -344,7 +346,7 @@ The survey says how much of real work has this shape.
 | Change or remove a signature | 20.2% | 14.0% |
 | Pairs where the later commit uses a function the earlier one added | 4 of 3,472 | 2 of 3,472 |
 
-Between 80% and 86% of commits change no signature. The last row is small because these are maintenance histories, where work is rarely planned as declare-then-fill. It says the paradigm has to be chosen by whoever plans the work, and does not arise by itself.
+Between 80% and 86% of commits change no signature. The last row is small because these are maintenance histories, where work is rarely planned as outline-then-fill. It says the paradigm has to be chosen by whoever plans the work, and does not arise by itself.
 
 What a fill's merge does not promise: that the body is right. A wrong body is wrong about itself, and is found the way it would be in any workflow. It does not invalidate another branch's work, which is the only thing quilt's check is for. Where a repository's check command is a proof checker, a signature can carry a proof obligation and the check is proof; quilt does nothing special to get it.
 
@@ -411,6 +413,7 @@ Checked against the sources on 2026-11-28.
 
 - **Unprivileged overlayfs.** Linux 5.11 allows overlayfs to be mounted by a process holding `CAP_SYS_ADMIN` in the user namespace that owns its mount namespace ([Linux 5.11](https://kernelnewbies.org/Linux_5.11), [user_namespaces(7)](https://man7.org/linux/man-pages/man7/user_namespaces.7.html)). The `userxattr` option stores overlay metadata in `user.overlay.` attributes, for unprivileged mounts. Lower layers may be shared between mounts; an upper or work directory may not ([overlayfs](https://docs.kernel.org/filesystems/overlayfs.html)). Observed here on Linux 6.18, as root and as an unprivileged user.
 - **Changes beneath an overlay.** "Changes to the underlying filesystems while part of a mounted overlay filesystem are not allowed." The behaviour is undefined, though it will not crash or deadlock (same page).
+- **The overlay view is Linux only.** overlayfs and user namespaces are Linux features, so macOS and other systems get a clone or copy view. The macOS job in CI (`.github/workflows/check.yml`) runs the tests with the overlay tests skipped; it does not exercise an overlay.
 - **fuse-overlayfs** is an overlay implementation in FUSE for rootless containers, maintained under the `containers` organisation, for kernel 4.18 or later ([repository](https://github.com/containers/fuse-overlayfs)). It is a possible tier for older kernels and is not built.
 - **Reflinks on Linux.** `FICLONE` needs both files on one filesystem and fails where the filesystem lacks support ([ioctl_ficlone(2)](https://man7.org/linux/man-pages/man2/ioctl_ficlone.2.html)). Btrfs supports it ([Btrfs](https://btrfs.readthedocs.io/en/latest/Reflink.html)) and XFS enables it by default ([mkfs.xfs(8)](https://man7.org/linux/man-pages/man8/mkfs.xfs.8.html)). No primary source was read for ext4. Observed here: `cp --reflink=always` on ext4 fails with "Operation not supported".
 - **APFS clones.** `clonefile(2)` appeared in OS X 10.12 and needs source and destination on one filesystem. Its manual says "Cloning directories with these functions is strongly discouraged. Use copyfile(3) to clone directories instead" ([clonefile(2)](https://keith.github.io/xcode-man-pages/clonefile.2.html)). `copyfile(3)` with `COPYFILE_CLONE` and `COPYFILE_RECURSIVE` clones each entry, and not atomically ([copyfile(3)](https://keith.github.io/xcode-man-pages/copyfile.3.html)). `cp -c` uses `clonefile(2)` and falls back to copying ([cp(1)](https://keith.github.io/xcode-man-pages/cp.1.html)). There is no supported clone of a whole tree in one call. Nothing here has been run on macOS.
@@ -449,7 +452,7 @@ Each entry was read at the linked page on 2026-11-28. Absence of a feature means
 - [bors-ng](https://github.com/bors-ng/bors-ng): tests a merge on a staging branch, in batches, then fast-forwards. Archived in April 2024.
 - [Mergiraf](https://mergiraf.org/): a merge driver for Git that parses the revisions with tree-sitter.
 - [Jujutsu](https://github.com/jj-vcs/jj): the working copy is a commit, descendants are rebased automatically, and conflicts are recorded in commits.
-- [Pijul](https://pijul.org/): independent changes apply in any order with the same result. [Darcs](https://darcs.net/Features) is patch-based; its claim to commuting patches was not confirmed at a page that loaded.
+- [Pijul](https://pijul.org/): independent changes apply in any order with the same result. [Darcs](https://darcs.net/Features) is patch-based; that it commutes patches was not confirmed at a page that loaded.
 
 ### Unfinished programs and specifications
 
@@ -470,6 +473,6 @@ On the pages read, no tool:
 2. pairs a kernel overlay on Linux with clones on macOS;
 3. judges overlaps between branches in flight below the level of the file, with a rule per kind of file.
 
-This is absence in what was read, and several tools were not read: par, uzi, ccmanager, Nimbalyst, Superset, Emdash, boq, Sapling's virtual filesystem, git-branchless and Graphite. boq is reported to use overlayfs and should be read before any claim of novelty for points 1 and 2.
+This is absence in what was read, and several tools were not read: par, uzi, ccmanager, Nimbalyst, Superset, Emdash, boq, Sapling's virtual filesystem, git-branchless and Graphite. boq is reported to use overlayfs and should be read before any statement of novelty for points 1 and 2.
 
 The parts that others already do well are worth noting. Worktrunk shares dependency directories by copy-on-write without a mount, and treehouse's pool keeps warm worktrees. On macOS, where quilt has no overlay, a quilt clone view is close to what those tools make. GitButler is the nearest in spirit, and differs in sharing one filesystem between agents where quilt gives each its own.

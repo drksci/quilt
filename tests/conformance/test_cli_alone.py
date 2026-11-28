@@ -78,7 +78,7 @@ def binder(tmp_path):
 def test_a_command_run_alone_binds_a_port_that_is_taken_on_the_machine(repo, need_alone, binder):
     port = free_port()
     with held(port):
-        plain = repo.quilt("run", "w", "--", "sh", "-c", f"{binder} {port}")
+        plain = repo.quilt("run", "w", "--shared", "--", "sh", "-c", f"{binder} {port}")
         assert plain.code == 1 and "cannot bind" in plain.out
         alone = repo.quilt("run", "w", "--alone", "--", "sh", "-c", f"{binder} {port}")
         assert alone.code == 0 and alone.out == "bound\n" and alone.err == ""
@@ -105,7 +105,7 @@ def test_two_commands_in_two_views_hold_the_same_port_at_once_only_when_alone(
 
     for done in go(["--alone"], "alone"):
         assert done.code == 0 and done.out == "both bound\n", done.both
-    sharing = go([], "plain")
+    sharing = go(["--shared"], "plain")
     assert any(done.code != 0 for done in sharing), "the machine's own ports were not shared"
     assert any("cannot bind" in done.out for done in sharing)
 
@@ -123,7 +123,7 @@ def test_an_agent_inside_a_view_can_run_a_test_alone_and_keeps_its_own_network(
     with held(port):
         quilt = shlex.quote(repo.binary)
         script = f"{binder} {port}; echo outer=$?; {quilt} alone -- {binder} {port}"
-        done = repo.quilt("run", "w", "--", "sh", "-c", script)
+        done = repo.quilt("run", "w", "--shared", "--", "sh", "-c", script)
         assert done.code == 0, done.both
         assert "cannot bind" in done.out and "outer=1" in done.out
         assert done.out.endswith("bound\n")

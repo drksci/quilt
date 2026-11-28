@@ -4,7 +4,7 @@
 
 Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. It needs `git` and `uv`.
 
-Whatever test command you are given, run it as `git quilt alone -- COMMAND`, for example `git quilt alone -- pytest tests/`. It gives the command a private `localhost`, so a test server on a fixed port cannot clash with another agent's, and two test runs that did clash would hang each other. It has no outside network: where a test needs one, run it without `alone`.
+Every command you run on a branch has a `localhost` of its own and the usual outside network, so a test server on a fixed port cannot clash with another agent's. Run your tests as you normally would. Nothing needs choosing. Where quilt says ports are shared here, two test runs that use one port can hang each other, and `git quilt alone -- COMMAND` runs one with a private `localhost` and no outside network.
 
 ## First
 
@@ -44,7 +44,7 @@ git quilt merge BRANCH
 
 - `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
 - `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
-- `run BRANCH --alone -- COMMAND` runs it with a private `localhost` and no outside network, as `git quilt alone` does. Use it for tests. `merge` runs its check that way; if the check needed the network, add `--shared`.
+- `run` gives the command a private `localhost` and keeps the outside network. `--shared` gives it the machine's own ports instead, and `--alone` a private `localhost` with no outside network. `merge` runs its check with no outside network; if the check needed the network, add `--shared`. A service on the machine's own loopback is not reachable from a view, except the proxy in `HTTPS_PROXY`; name other ports in `QUILT_HOST_PORTS=5432,6379`.
 - `merge` merges the branch into the main line. If a function's signature changed, the repository's check command runs on the result first.
 
 To start another agent on its own branch, start its process inside the view:
@@ -86,9 +86,11 @@ run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}
 git quilt plan search.toml
 ```
 
-It brings the plan's branch up to date with the main line, checks that every patch has a fill, runs the check on the outline, and only then runs every fill at once. Each fill merges into the plan's branch as soon as it is done, without waiting for another. The plan merges into the main line once no patch is open, with the check. If the outline is refused, the message says what to fix; fix it on the plan's branch and run the plan again. The older `declare = "COMMAND"` key, which writes the outline from a script, and `holes = ["PATH::NAME"]` still work.
+It brings the plan's branch up to date with the main line, checks that every patch has a fill, runs the check on the outline, and only then runs every fill at once. Each fill merges into the plan's branch as soon as it is done, without waiting for another. The plan merges into the main line once no patch is open, with the check. If the outline is refused, the message says what to fix; fix it on the plan's branch and run the plan again.
 
 To fill a patch, replace the stand-in body and delete the marker line. A patch is open while its marker is there and filled once a branch removes it. A branch cannot merge while a patch assigned to it still has its marker, cannot remove a marker assigned to another branch, and the main line never carries an open patch. A patch may be renamed, moved or re-signed by any branch, because quilt follows its marker. `git quilt status` lists the open patches of each branch with where each now is.
+
+Leave a blank line between two stand-ins that sit next to each other in one file. When two fills change neighbouring lines, Git reads them as one change and the second merge conflicts, though each fill touched only its own function.
 
 Make each patch a working stand-in, not a blank:
 
@@ -110,7 +112,7 @@ Nothing you write is refused. Problems are reported when a command ends and when
 - You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
 - You removed the `quilt:patch` marker of a patch assigned to another branch, or left your own marker in place: put the first back, and fill the second. A patch is released, whether the plan file or a `for BRANCH` marker assigned it, with `git quilt unlock --for BRANCH`.
 - You changed a function assigned to another branch: undo it, or ask whoever started you to release it with `git quilt unlock PATH::NAME`.
-- The check command failed: nothing was merged. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again.
+- The check command failed: nothing was merged. The last lines of its output are shown. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again. If the message says the check command could not run (`not found`, `No module named`, exit 126 or 127), the command itself is broken, not your code: tell whoever started you, or name another with `git quilt merge BRANCH --check COMMAND`.
 
 ## More
 

@@ -51,6 +51,17 @@ _probed: list[str | None] = []  # the problem, once found out; None when a priva
 _said = [False]
 
 
+def said() -> bool:
+    """Whether quilt has said, in this process, that ports are shared."""
+    return _said[0]
+
+
+def say(text: str) -> None:
+    """Say that ports are shared. One message for the whole process, whichever asks first."""
+    _said[0] = True
+    print(f"git quilt: {text}", file=sys.stderr)
+
+
 def _wrapper(argv: list[str]) -> list[str]:
     return ["unshare", "-Urn", sys.executable, "-I", "-S", "-c", _UP, *argv]
 
@@ -81,12 +92,10 @@ def wrap(argv: list[str]) -> list[str]:
     why = problem()
     if why is None:
         return _wrapper(argv)
-    if not _said[0]:
-        _said[0] = True
-        print(
-            f"git quilt: ports are shared here ({why}), so this ran without a private "
-            "network. Two commands that bind the same port at once will clash.",
-            file=sys.stderr,
+    if not said():
+        say(
+            f"ports are shared here ({why}), so this ran without a private "
+            "network. Two commands that bind the same port at once will clash."
         )
     return argv
 

@@ -26,19 +26,8 @@ use crate::units;
 
 /// A lock on this surface assigns a patch, by ID, to a branch.
 pub const PATCH: &str = "patch:";
-pub const WORD: &str = "quilt:patch";
-const ID: &str = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?";
-
-// The marker ends its line, but for whatever closes the comment. So a sentence that only
-// mentions the words ("a quilt:patch marker for the reader") is not taken for a marker. The part
-// after the words is matched here; that the words are not preceded by a backtick or a word
-// character is checked where they are found, since this engine has no look-behind.
-static AFTER: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r#"^[ \t]+({ID})(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?[ \t]*(?:\*/|-->|"{{3}}|'{{3}})?[ \t]*\r?$"#
-    ))
-    .unwrap()
-});
+pub use crate::units::WORD;
+use crate::units::{AFTER, ID};
 static VALID: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!("^{ID}$")).unwrap());
 
 #[derive(Debug, Clone)]

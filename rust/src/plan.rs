@@ -5,10 +5,10 @@
 //!
 //! 1. outline: the plan's branch holds the shared seams (types, signatures with working
 //!    stand-ins, each marked `quilt:patch ID for BRANCH`). Either the orchestrator committed them
-//!    there before the plan ran, or the plan's `declare` command writes them. A branch committed
+//!    there before the plan ran, or the plan's older `declare` command writes them. A branch committed
 //!    beforehand is brought up to date with the main line, its patches are checked against the
 //!    fills, and the check runs on it, all before any fill starts;
-//! 2. reserve: lock each patch for the branch that will fill it, all or none;
+//! 2. assign: give each patch to the branch that will fill it, all or none;
 //! 3. fill: run every fill's command at once, each on its own branch started from the plan's
 //!    branch, in its own view;
 //! 4. merge each fill into the plan's branch as soon as it is done, without waiting for another.
@@ -31,7 +31,8 @@
 //! name = "helpers"                         # the plan's branch; leave out for no plan branch
 //! declare = "sh plans/declare-helpers.sh"  # leave out if `helpers` already holds the outline
 //! check = "pytest -q"                      # used where a merge needs a check
-//! shared = true                            # leave out: a check runs alone, with a private localhost
+//! shared = true                            # leave out: each fill has a localhost of its own
+//!                                          # and each check one with no network
 //!
 //! [[fill]]
 //! branch = "fill-slugify"
@@ -54,6 +55,7 @@ use crate::alone;
 use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::{attempt, git};
+use crate::ports::Net;
 use crate::{locks, merge, patches, status, task, view};
 
 /// How many times a fill may be sent back before the plan stops.
@@ -152,11 +154,15 @@ impl Recorder {
             .lines()
             .filter(|l| !l.trim().is_empty())
             .collect();
-        let tail = &last[last.len().saturating_sub(12)..];
+        // A step that failed keeps more of what it printed, since the table shows it.
+        let (lines, chars_kept) = if ok { (12, 1500) } else { (40, 4000) };
+        let tail = &last[last.len().saturating_sub(lines)..];
         let joined = tail.join("\n");
         let output: String = {
             let chars: Vec<char> = joined.chars().collect();
-            chars[chars.len().saturating_sub(1500)..].iter().collect()
+            chars[chars.len().saturating_sub(chars_kept)..]
+                .iter()
+                .collect()
         };
         let mut entry = Map::new();
         entry.insert("phase".into(), json!(std::mem::take(&mut phase)));
@@ -320,6 +326,7 @@ fn command(
     start: Option<&str>,
     note: &str,
     fill: Option<&Fill>,
+    net: Net,
 ) -> Result<Said> {
     let fresh = if task::tip(repo, branch)?.is_none() {
         start
@@ -342,7 +349,7 @@ fn command(
         None,
         fresh,
         &env,
-        false,
+        net,
     )?;
     Ok(Said::Ran(code, output))
 }
@@ -399,6 +406,15 @@ fn short_name(unit: &str) -> &str {
 }
 
 impl<'e> Context<'e> {
+    /// What a fill's command gets: its own localhost, or the machine's ports if the plan says so.
+    fn net(&self) -> Net {
+        if self.shared {
+            Net::Shared
+        } else {
+            Net::Private
+        }
+    }
+
     /// Run a fill in a thread of its own, from round `first_round`.
     fn start<'s>(
         &'e self,
@@ -553,7 +569,17 @@ impl<'e> Context<'e> {
             let ran = self.log.step(
                 if sent == 0 { "fill" } else { "replan" },
                 branch,
-                || command(repo, branch, &fill.run, self.name, &note, Some(fill)),
+                || {
+                    command(
+                        repo,
+                        branch,
+                        &fill.run,
+                        self.name,
+                        &note,
+                        Some(fill),
+                        self.net(),
+                    )
+                },
                 None,
             )?;
             if !ran {
@@ -634,6 +660,7 @@ impl<'e> Context<'e> {
                 self.name,
                 "",
                 None,
+                Net::Shared, // Git only: it binds no port
             )?;
         }
         Ok(())
@@ -660,6 +687,11 @@ pub fn run(repo: &str, path: &str, log_path: Option<&str>, merge_plan: bool) -> 
 fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<()> {
     let (name, check) = (plan.name.as_deref(), plan.check.as_deref());
     let mut declared = plan.declare.as_deref();
+    let net = if plan.shared {
+        Net::Shared
+    } else {
+        Net::Private
+    };
     // A fill that already merged into the plan's branch is not run again: its branch is gone and
     // its merge is in the plan's history. The outline is there already too, and running `declare`
     // again could write the stand-ins over what the fills put in.
@@ -702,7 +734,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         if !log.step(
             "declare",
             name,
-            || command(repo, name, declared, None, "", None),
+            || command(repo, name, declared, None, "", None, net),
             None,
         )? {
             return Ok(());
@@ -746,7 +778,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         );
         if !take.is_empty()
             && !log.step(
-                "reserve",
+                "assign",
                 &fill.branch,
                 || {
                     locks::take(repo, &fill.branch, &take, locks::TASK, None)?;
@@ -850,7 +882,7 @@ fn update(repo: &str, name: &str) -> Result<String> {
         None,
         None,
         &[],
-        false,
+        Net::Shared, // Git only: it binds no port
     )?;
     if code != 0 {
         bail!(
@@ -884,7 +916,7 @@ fn outlined(repo: &str, name: &str, fills: &[Fill]) -> Result<String> {
             format!("no different from {into}")
         };
         bail!(
-            "The plan branch '{name}' has no outline: it is {why}. Commit the shared signatures, each with a working stand-in marked `{} ID for BRANCH`, to it with `git quilt run {name} -- COMMAND`, then run the plan again. Or give the plan a `declare` command that writes them.",
+            "The plan branch '{name}' has no outline: it is {why}. Commit the shared signatures, each with a working stand-in marked `{} ID for BRANCH`, to it with `git quilt run {name} -- COMMAND`, then run the plan again.",
             patches::WORD
         );
     };
@@ -974,14 +1006,23 @@ fn outline_check(repo: &str, name: &str, check: Option<&str>, shared: bool) -> R
         None,
         None,
         &[],
-        !shared,
+        if shared { Net::Shared } else { Net::Alone },
     );
     view::remove(repo, &trial)?;
     attempt(repo, &["update-ref", "-d", &task::reference(&trial)?], &[])?;
     let (code, output) = ran?;
     if code != 0 {
-        let all: Vec<&str> = output.trim_end().lines().collect();
-        let tail = all[all.len().saturating_sub(30)..].join("\n");
+        let tail = merge::tail_of(&output);
+        if merge::did_not_start(code, &output) {
+            let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+            bail!(
+                "The check `{check}` could not run on the outline in '{name}' (it exited with {code}), so no fill was started.\n{tail}\n{} Then run the plan again.",
+                merge::not_started_advice(
+                    &main,
+                    "name another command as `check` in the plan file"
+                )
+            );
+        }
         let hint = if !shared && alone::needed_outside(&output) {
             format!(
                 " {} put `shared = true` in the plan file.",
@@ -1019,7 +1060,7 @@ fn marked(repo: &str, name: Option<&str>, wanted: &[&String]) -> Result<String> 
         .collect();
     if !missing.is_empty() {
         bail!(
-            "The plan lists patches that have no marker on {}: {}. Make the declare command write `{} ID` in each stand-in (in its doc comment or a comment line in its body), then run the plan again.",
+            "The plan lists patches that have no marker on {}: {}. Make the outline carry `{} ID` in each stand-in (in its doc comment or a comment line in its body), then run the plan again.",
             name.unwrap_or("the current branch"),
             missing.join(", "),
             patches::WORD
@@ -1041,7 +1082,16 @@ pub fn render(log: &Log) -> String {
             phase,
             s["who"].as_str().unwrap_or("")
         );
-        if !ok || phase == "merge" || phase == "park" || phase == "resume" {
+        if !ok {
+            // A step that failed shows the last lines of what it printed, not only the last one:
+            // for a check, that is the failing command's own output.
+            let printed = s["output"].as_str().unwrap_or("");
+            let said = s["said"].as_str().unwrap_or("");
+            let shown = if printed.is_empty() { said } else { printed };
+            for text in shown.lines() {
+                line.push_str(&format!("\n{:27}{text}", ""));
+            }
+        } else if phase == "merge" || phase == "park" || phase == "resume" {
             line.push_str(&format!("\n{:27}{}", "", s["said"].as_str().unwrap_or("")));
         }
         lines.push(line);

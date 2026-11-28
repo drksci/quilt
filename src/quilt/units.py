@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import functools
 import hashlib
+import re
 from dataclasses import dataclass
 
 import tree_sitter
@@ -24,6 +25,16 @@ import tree_sitter_language_pack as pack
 
 TOP = ""
 MAX_BYTES = 1_000_000
+WORD = "quilt:patch"
+ID = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?"
+# The marker ends its line, but for whatever closes the comment. So a sentence that only
+# mentions the words ("a quilt:patch marker for the reader") is not taken for a marker.
+MARK = re.compile(
+    rf"(?<![`\w]){WORD}[ \t]+({ID})"
+    r"(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?"
+    r"""[ \t]*(?:\*/|-->|\"{3}|'{3})?[ \t]*\r?$""",
+    re.MULTILINE,
+)
 
 
 @dataclass(frozen=True)
@@ -31,6 +42,7 @@ class Unit:
     edge: str
     interior: str
     lines: frozenset[str] = frozenset()  # only the file's own unit carries its lines
+    tokens: str = ""  # the edge less all whitespace: tells a change of layout from a real one
 
 
 @dataclass
@@ -88,9 +100,11 @@ def units(path: str, data: bytes) -> dict[str, Unit] | None:
 
     for f in found:
         inner = [(c.start, c.end) for c in found if c.parent is f]
+        edge = _unmarked(data[f.start : f.body_start])
         out[f.path] = Unit(
-            _hash(data[f.start : f.body_start]),
+            _hash(edge),
             _hash(_without(data, f.body_start, f.end, inner)),
+            tokens=_hash("".join(edge.decode("utf-8", "replace").split()).encode()),
         )
     top = [(f.start, f.end) for f in found if f.parent is None]
     loose = _without(data, 0, len(data), top)
@@ -136,6 +150,25 @@ def _without(data: bytes, start: int, end: int, holes: list[tuple[int, int]]) ->
         at = b
     parts.append(data[at:end])
     return b"\0".join(parts)
+
+
+def _unmarked(edge: bytes) -> bytes:
+    """The text before a body, less any line that holds only a patch marker.
+
+    Some grammars put a comment that stands before a body's first statement outside the body, so
+    in the text before it. Filling a patch deletes that line, and that is a change of body, not of
+    signature. A line counts only when nothing but comment punctuation stands before the marker,
+    so a signature that ends in a marker comment is still compared in full.
+    """
+    if WORD.encode() not in edge:
+        return edge
+    keep = []
+    for line in edge.decode("utf-8", "replace").splitlines(keepends=True):
+        found = MARK.search(line)
+        if found and not any(c.isalnum() for c in line[: found.start()]):
+            continue
+        keep.append(line)
+    return "".join(keep).encode()
 
 
 def _hash(data: bytes) -> str:

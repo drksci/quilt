@@ -20,9 +20,10 @@ use crate::alone;
 use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::{attempt, git, git_with, raw};
+use crate::ports::Net;
 use crate::status::{self, Status};
 use crate::survey::{DERIVED, LIST, file_kind};
-use crate::{locks, patches, task, view};
+use crate::{locks, patches, task, units, view};
 
 /// Merge a task and return what happened, as text for a person or an agent.
 ///
@@ -123,7 +124,13 @@ pub fn merge(
 
     let renamed = status::followed(repo, name, &mine)?;
 
-    let (tree, unsettled, derived) = merged_tree(repo, &head, &tip)?;
+    let Merged {
+        tree,
+        unsettled,
+        derived,
+        united,
+        apart,
+    } = merged_tree(repo, &head, &tip)?;
     if !unsettled.is_empty() {
         let update = format!("`git quilt run {name} -- git merge {}`", short(&branch));
         let mut said = format!(
@@ -157,6 +164,24 @@ pub fn merge(
                 ));
             }
         }
+        if !united.is_empty() {
+            // Git's own merge in the view does not know that a list keeps both sides' lines.
+            let (one, noun) = if united.len() == 1 {
+                ("it", "is a list")
+            } else {
+                ("them", "are lists")
+            };
+            said.push_str(&format!(
+                " {} {noun}: quilt keeps both sides' lines, but `git merge` stops on {one} too, so keep every line from both sides there.",
+                united.join(", ")
+            ));
+        }
+        if !apart.is_empty() {
+            said.push_str(&format!(
+                " In {} each branch changed different functions, but on neighbouring lines, which Git reads as one change. A blank line between two stand-ins keeps their lines apart.",
+                apart.join(", ")
+            ));
+        }
         return Err(Error::new(said));
     }
     if into.is_none() {
@@ -189,14 +214,10 @@ pub fn merge(
     // branch relies on, so it merges unchecked. A signature change can, from either side: when
     // this branch changes one, or when the main line changed one after this branch began, so that
     // the branch was written against the old one.
-    let edges: Vec<String> = mine
-        .tasks
-        .iter()
-        .find(|t| t.name == name)
-        .map(|t| t.edges.clone())
-        .unwrap_or_default();
+    let ours = mine.tasks.iter().find(|t| t.name == name);
+    let edges: Vec<String> = ours.map(|t| t.edges.clone()).unwrap_or_default();
     let began = began(repo, &head, &tip)?;
-    let moved = status::edges_between(repo, &began, &head)?;
+    let (moved, moved_layout) = status::edge_changes(repo, &began, &head)?;
     let reason = if !edges.is_empty() {
         format!("it changes {}", names(&edges))
     } else if !moved.is_empty() {
@@ -208,16 +229,25 @@ pub fn merge(
     } else {
         "asked for".to_string()
     };
-    // The signature is compared as text, so a change of layout alone counts as a change.
-    let layout = if edges.is_empty() && moved.is_empty() {
-        ""
+    // A signature is compared as text, so a change of layout alone counts as a change. Say so only
+    // when that is the likely cause: every changed signature differs in whitespace only.
+    let plain: std::collections::BTreeSet<&String> = ours
+        .map(|t| t.layout.iter())
+        .into_iter()
+        .flatten()
+        .chain(moved_layout.iter())
+        .collect();
+    let layout = if (!edges.is_empty() || !moved.is_empty())
+        && edges.iter().chain(moved.iter()).all(|e| plain.contains(e))
+    {
+        " Only the layout of a signature changed, and a signature is compared as text, so that counts as a change (no format rule is built)."
     } else {
-        " A signature is compared as text, so a change of layout alone counts too (no format rule is built)."
+        ""
     };
     let note = if !checked {
         "Tests skipped, as asked.".to_string()
     } else if let (Some(into), false, false) = (&into, always, within) {
-        // A plan with holes still open cannot pass a check. The rule is applied to the plan as a
+        // A plan with patches still open cannot pass a check. The rule is applied to the plan as a
         // whole when it merges into the main line.
         format!("No tests needed: '{into}' is checked when it merges into the main line.")
     } else if edges.is_empty() && moved.is_empty() && !always {
@@ -439,6 +469,34 @@ fn finish(repo: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// The last lines of what a check printed, for a message.
+pub fn tail_of(output: &str) -> String {
+    let all: Vec<&str> = output.trim_end().lines().collect();
+    if all.is_empty() {
+        return "(the check printed nothing)".to_string();
+    }
+    all[all.len().saturating_sub(30)..].join("\n")
+}
+
+/// Whether a failed check never ran, as its exit status or its output says: the shell could not
+/// find or start the command, or a module the command imports at start-up is missing. The code
+/// under test was not looked at.
+pub fn did_not_start(code: i32, output: &str) -> bool {
+    static SHELL: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let shell = SHELL.get_or_init(|| {
+        regex::Regex::new(r"(?im)no module named|: command not found|: not found\s*$|^(?:sh|bash|zsh|dash): .*not found")
+            .expect("the pattern is fixed")
+    });
+    code == 126 || code == 127 || shell.is_match(output)
+}
+
+/// What to do when the check command itself could not run.
+pub fn not_started_advice(main: &str, other: &str) -> String {
+    format!(
+        "That is the check command failing to run, not the code failing the check. Run it by hand in {main} to see why. The check runs in a fresh view that has the packages installed in {main}, so install what it needs there with the project's own install command, or {other}."
+    )
+}
+
 fn run_check(
     repo: &str,
     name: &str,
@@ -456,14 +514,21 @@ fn run_check(
         None,
         None,
         &[],
-        !shared,
+        if shared { Net::Shared } else { Net::Alone },
     );
     view::remove(repo, &trial)?;
     attempt(repo, &["update-ref", "-d", &task::reference(&trial)?], &[])?;
     let (code, output) = ran?;
     if code != 0 {
-        let all: Vec<&str> = output.trim_end().lines().collect();
-        let tail = all[all.len().saturating_sub(30)..].join("\n");
+        let tail = tail_of(&output);
+        let unrun = did_not_start(code, &output);
+        if unrun && !alone::missing_dependency(&output) {
+            let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+            return Err(Error::check_failed(format!(
+                "'{name}' merges cleanly, but the check `{check}` could not run (it exited with {code}), so nothing was merged.\n{tail}\n{}",
+                not_started_advice(&main, "name another with `--check COMMAND`")
+            )));
+        }
         let hint = if !shared && alone::needed_outside(&output) {
             format!(
                 " {} `git quilt merge {name} --shared`.",
@@ -486,7 +551,8 @@ fn run_check(
             );
         }
         return Err(Error::check_failed(format!(
-            "'{name}' merges cleanly, and the check `{check}` then fails, so nothing was merged.\n{tail}\n{fix}{hint}"
+            "'{name}' merges cleanly, and the check `{check}` then {}, so nothing was merged.\n{tail}\n{fix}{hint}",
+            if unrun { "could not run" } else { "fails" }
         )));
     }
     Ok(())
@@ -494,7 +560,19 @@ fn run_check(
 
 /// The merged tree, the paths that neither Git nor a kind rule could settle, and which of those
 /// are generated files.
-fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>, Vec<String>)> {
+/// A merged tree, and what neither Git nor a kind rule could settle.
+struct Merged {
+    tree: String,
+    unsettled: Vec<String>,
+    /// Of those, the generated files.
+    derived: Vec<String>,
+    /// List files that Git conflicted on and the union settled.
+    united: Vec<String>,
+    /// Unsettled code files in which each side changed other functions than the other.
+    apart: Vec<String>,
+}
+
+fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<Merged> {
     let (code, out) = attempt(
         repo,
         &[
@@ -516,7 +594,13 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
     let tree = lines.next().unwrap_or("").to_string();
     let conflicted: Vec<&str> = lines.collect();
     if code == 0 {
-        return Ok((tree, vec![], vec![]));
+        return Ok(Merged {
+            tree,
+            unsettled: vec![],
+            derived: vec![],
+            united: vec![],
+            apart: vec![],
+        });
     }
     let start = git(repo, &["merge-base", head, tip])?.trim().to_string();
     let scratch = tempfile::tempdir()?;
@@ -524,6 +608,8 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
     let env = [("GIT_INDEX_FILE", index.as_str())];
     let mut unsettled = Vec::new();
     let mut derived = Vec::new();
+    let mut united = Vec::new();
+    let mut apart = Vec::new();
     git_with(repo, &["read-tree", &tree], None, &env)?;
     for path in conflicted {
         let sides = [
@@ -537,12 +623,15 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
                 let present: Vec<&[u8]> = sides.iter().flatten().map(Vec::as_slice).collect();
                 if file_kind(path, &present) == DERIVED {
                     derived.push(path.to_string());
+                } else if different_functions(path, &sides) {
+                    apart.push(path.to_string());
                 }
             }
-            Some(united) => {
+            Some(blob) => {
+                united.push(path.to_string());
                 let listing = git(repo, &["ls-tree", head, "--", path])?;
                 let mode = listing.split_whitespace().next().unwrap_or("100644");
-                let info = format!("{mode},{united},{path}");
+                let info = format!("{mode},{blob},{path}");
                 git_with(repo, &["update-index", "--cacheinfo", &info], None, &env)?;
             }
         }
@@ -550,7 +639,38 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
     let written = git_with(repo, &["write-tree"], None, &env)?
         .trim()
         .to_string();
-    Ok((written, unsettled, derived))
+    Ok(Merged {
+        tree: written,
+        unsettled,
+        derived,
+        united,
+        apart,
+    })
+}
+
+/// Whether, in a code file, each side changed functions that the other did not touch.
+///
+/// Only a hint for the message: the merge itself is still left to Git.
+fn different_functions(path: &str, sides: &[Option<Vec<u8>>; 3]) -> bool {
+    let [Some(ours), Some(base), Some(theirs)] = sides else {
+        return false;
+    };
+    let (Some(ours), Some(base), Some(theirs)) = (
+        units::units(path, ours),
+        units::units(path, base),
+        units::units(path, theirs),
+    ) else {
+        return false;
+    };
+    let changed = |side: &units::Units| -> BTreeSet<String> {
+        side.keys()
+            .chain(base.keys())
+            .filter(|k| !k.is_empty() && side.get(*k) != base.get(*k))
+            .cloned()
+            .collect()
+    };
+    let (mine, other) = (changed(&ours), changed(&theirs));
+    !mine.is_empty() && !other.is_empty() && mine.is_disjoint(&other)
 }
 
 fn blob(repo: &str, at: &str, path: &str) -> Option<Vec<u8>> {

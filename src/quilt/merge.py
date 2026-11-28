@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import tempfile
 
-from . import alone, locks, patches, view
+from . import alone, locks, patches, ports, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git, raw
@@ -145,8 +145,9 @@ def merge(
     # another branch relies on, so it merges unchecked. A signature change can, from either
     # side: when this branch changes one, or when the main line changed one after this
     # branch began, so that the branch was written against the old one.
-    edges = next((t.edges for t in mine.tasks if t.name == task), [])
-    moved = statuses.edges_between(repo, _began(repo, head, tip), head)
+    ours = next((t for t in mine.tasks if t.name == task), None)
+    edges = ours.edges if ours else []
+    moved, moved_layout = statuses.edge_changes(repo, _began(repo, head, tip), head)
     reason = (
         f"it changes {_names(edges)}"
         if edges
@@ -154,11 +155,13 @@ def merge(
         if moved
         else "asked for"
     )
-    # The signature is compared as text, so a change of layout alone counts as a change.
+    # A signature is compared as text, so a change of layout alone counts as a change. Say so
+    # only when that is the likely cause: every changed signature differs in whitespace only.
+    plain = set(ours.layout if ours else []) | set(moved_layout)
     layout = (
-        " A signature is compared as text, so a change of layout alone counts too (no format "
-        "rule is built)."
-        if edges or moved
+        " Only the layout of a signature changed, and a signature is compared as text, so that "
+        "counts as a change (no format rule is built)."
+        if (edges or moved) and set(edges) | set(moved) <= plain
         else ""
     )
     if not checked:
@@ -301,7 +304,9 @@ def _check(
     trial = f"quilt-merging-{task}"
     git(repo, "update-ref", tasks.ref(trial), commit)
     try:
-        code, output = view.run_captured(repo, trial, ["sh", "-c", check], alone=not shared)
+        code, output = view.run_captured(
+            repo, trial, ["sh", "-c", check], net=ports.SHARED if shared else ports.ALONE
+        )
     finally:
         view.remove(repo, trial)
         attempt(repo, "update-ref", "-d", tasks.ref(trial))

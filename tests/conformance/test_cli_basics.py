@@ -227,3 +227,56 @@ def test_survey_writes_nothing(repo):
     before = repo.git("for-each-ref")
     repo.quilt("survey")
     assert repo.git("for-each-ref") == before and repo.git("status", "--porcelain") == ""
+
+
+def run_on_a_terminal(repo, *args):
+    """Run the binary with a pseudo-terminal as standard output, as a person's shell would."""
+    import os
+    import pty
+    import subprocess
+
+    master, slave = pty.openpty()
+    try:
+        done = subprocess.run(
+            [repo.binary, *args],
+            cwd=repo.path,
+            stdout=slave,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            env=repo.env(),
+            timeout=120,
+            check=False,
+        )
+        os.close(slave)
+        said = b""
+        while True:
+            try:
+                chunk = os.read(master, 4096)
+            except OSError:
+                break
+            if not chunk:
+                break
+            said += chunk
+    finally:
+        os.close(master)
+    return done.returncode, said.decode(errors="replace"), done.stderr
+
+
+def test_run_says_what_it_saved_to_a_person_at_a_terminal_and_nothing_to_a_pipe(repo):
+    piped = repo.quilt("run", "piped", "--", "sh", "-c", "echo a >> notes.txt")
+    assert piped.code == 0 and piped.out == "" and piped.err == ""  # data stays clean
+    code, out, err = run_on_a_terminal(
+        repo, "run", "saved", "--", "sh", "-c", "echo a >> notes.txt"
+    )
+    assert code == 0 and err == ""
+    assert "saved to 'saved': 1 file changed (notes.txt)." in out
+    assert "git quilt merge saved" in out
+    code, out, _ = run_on_a_terminal(repo, "run", "saved", "--", "true")
+    assert "nothing new was saved to 'saved'." in out
+
+
+def test_brief_with_no_rule_files_says_whom_to_ask(repo):
+    done = repo.quilt("brief")
+    assert done.code == 0
+    assert "Ask the person who gave you the task before assuming a process." in done.out

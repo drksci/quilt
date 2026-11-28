@@ -102,6 +102,8 @@ pub struct Touched {
     pub unit_file: BTreeMap<String, String>,
     pub delta: BTreeMap<String, (Lines, Lines)>,
     pub edge_changed: BTreeSet<String>,
+    /// Edges that differ in whitespace only.
+    pub layout_only: BTreeSet<String>,
     /// Names of units this commit added.
     pub added: BTreeSet<String>,
     /// Words in the lines this commit added.
@@ -404,7 +406,12 @@ pub fn touched_by(
                     }
                 }
                 (Some(b), Some(a)) if a.edge == b.edge => {}
-                _ => {
+                (before, after) => {
+                    if let (Some(b), Some(a)) = (before, after)
+                        && a.tokens == b.tokens
+                    {
+                        out.layout_only.insert(unit.clone());
+                    }
                     out.edge_changed.insert(unit);
                 }
             }

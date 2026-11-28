@@ -34,7 +34,8 @@ in. quilt does not know or care which.
     name = "helpers"                       # the plan's branch; leave out for no plan branch
     declare = "sh plans/declare-helpers.sh"  # leave out if `helpers` already holds the outline
     check = "pytest -q"                    # used where a merge needs a check
-    shared = true                          # leave out: a check runs alone, with a private localhost
+    shared = true                          # leave out: each fill has a localhost of its own
+                                           # and each check one with no network
 
     [[fill]]
     branch = "fill-slugify"
@@ -53,7 +54,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import alone, locks, merge, patches, view
+from . import alone, locks, merge, patches, ports, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git
@@ -187,7 +188,8 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
         if fill and fill.get("prompt_file"):
             line = line.replace("{prompt_file}", shlex.quote(fill["prompt_file"]))
             env |= {"QUILT_PROMPT_FILE": fill["prompt_file"], "QUILT_PROMPT": fill["prompt"]}
-        return view.run_captured(repo, branch, ["sh", "-c", line], start=fresh, env=env)
+        net = ports.SHARED if shared else ports.PRIVATE
+        return view.run_captured(repo, branch, ["sh", "-c", line], start=fresh, env=env, net=net)
 
     if name and _behind(repo, name) and not log.step("update", name, lambda: _update(repo, name)):
         return log
@@ -369,6 +371,7 @@ def _update(repo: str, name: str) -> str:
         repo,
         name,
         ["sh", "-c", f"git merge -q --no-edit {into} || {{ git merge --abort; exit 1; }}"],
+        net=ports.SHARED,  # Git only: it binds no port
     )
     if code != 0:
         raise GitError(
@@ -437,7 +440,9 @@ def _outline_check(repo: str, name: str, check: str | None, shared: bool = False
     trial = f"quilt-outline-{name}"
     git(repo, "update-ref", tasks.ref(trial), tasks.tip(repo, name))
     try:
-        code, output = view.run_captured(repo, trial, ["sh", "-c", check], alone=not shared)
+        code, output = view.run_captured(
+            repo, trial, ["sh", "-c", check], net=ports.SHARED if shared else ports.ALONE
+        )
     finally:
         view.remove(repo, trial)
         attempt(repo, "update-ref", "-d", tasks.ref(trial))

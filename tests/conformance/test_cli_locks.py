@@ -208,7 +208,7 @@ def test_a_branch_started_from_another_may_not_merge_while_a_function_for_a_fill
     stub = "\n\ndef gamma(x):\n    return x\n"
     repo.put("base", {"lib.py": repo.blob("main", "lib.py") + stub})
     repo.quilt("assign", "--for", "filler", "lib.py::gamma")
-    assert "lib.py::gamma  not declared yet, for filler" in repo.quilt("status").out
+    assert "lib.py::gamma  not written yet, for filler" in repo.quilt("status").out
     repo.edit("filler", "echo started > extra.txt", "--from", "base")
     assert "lib.py::gamma  open, for filler" in repo.quilt("status").out
     done = repo.quilt("merge", "base")

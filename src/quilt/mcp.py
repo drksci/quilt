@@ -90,7 +90,7 @@ def call(repo: str, name: str, args: dict) -> str:
     from .cli import render  # here, because cli imports this module
 
     if name == "quilt_status":
-        return statuses.render(statuses.status(repo))
+        return statuses.render(statuses.with_ports(statuses.status(repo)))
     if name == "quilt_brief":
         return statuses.brief(statuses.first_look(repo))
     if name == "quilt_lock":

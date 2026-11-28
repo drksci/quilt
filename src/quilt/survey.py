@@ -67,6 +67,7 @@ class Touched:
     unit_file: dict[str, str] = field(default_factory=dict)
     delta: dict[str, tuple[frozenset[str], frozenset[str]]] = field(default_factory=dict)
     edge_changed: set[str] = field(default_factory=set)
+    layout_only: set[str] = field(default_factory=set)  # edges that differ in whitespace only
     added: set[str] = field(default_factory=set)  # names of units this commit added
     mentions: set[str] = field(default_factory=set)  # words in the lines this commit added
     code: bool = False
@@ -223,6 +224,8 @@ def _touched(commit: Commit, blobs: Blobs, cache: dict, generated: set[str], r: 
                 out.added.update(WORD.findall(name.rpartition(".")[2].partition("#")[0])[-1:])
             elif after is None or after.edge != before.edge:
                 out.edge_changed.add(unit)
+                if after is not None and after.tokens == before.tokens:
+                    out.layout_only.add(unit)
     return out
 
 

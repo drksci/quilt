@@ -17,13 +17,28 @@
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use sha1::{Digest, Sha1};
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Language, Node, Parser, Query, QueryCursor, Tree};
 
 pub const TOP: &str = "";
 pub const MAX_BYTES: usize = 1_000_000;
+pub const WORD: &str = "quilt:patch";
+pub const ID: &str = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?";
+
+// The marker ends its line, but for whatever closes the comment. So a sentence that only
+// mentions the words ("a quilt:patch marker for the reader") is not taken for a marker. The part
+// after the words is matched here; that the words are not preceded by a backtick or a word
+// character is checked where they are found, since this engine has no look-behind.
+pub static AFTER: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r#"^[ \t]+({ID})(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?[ \t]*(?:\*/|-->|"{{3}}|'{{3}})?[ \t]*\r?$"#
+    ))
+    .unwrap()
+});
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unit {
@@ -31,6 +46,8 @@ pub struct Unit {
     pub interior: String,
     /// Only the file's own unit carries its lines.
     pub lines: BTreeSet<String>,
+    /// The edge less all whitespace: tells a change of layout from a real one.
+    pub tokens: String,
 }
 
 pub type Units = BTreeMap<String, Unit>;
@@ -179,12 +196,18 @@ pub fn units(path: &str, data: &[u8]) -> Option<Units> {
     }
     let mut out = Units::new();
     for (i, f) in found.iter().enumerate() {
+        let edge = unmarked(&data[f.start..f.body_start]);
+        let flat: String = String::from_utf8_lossy(&edge)
+            .chars()
+            .filter(|c| !is_space(*c))
+            .collect();
         out.insert(
             paths[i].clone(),
             Unit {
-                edge: hash(&data[f.start..f.body_start]),
+                edge: hash(&edge),
                 interior: hash(&without(data, f.body_start, f.end, &children[i])),
                 lines: BTreeSet::new(),
+                tokens: hash(flat.as_bytes()),
             },
         );
     }
@@ -199,9 +222,42 @@ pub fn units(path: &str, data: &[u8]) -> Option<Units> {
             edge: String::new(),
             interior: hash(&loose),
             lines: lines(&flat).unwrap_or_default(),
+            tokens: String::new(),
         },
     );
     Some(out)
+}
+
+/// The text before a body, less any line that holds only a patch marker.
+///
+/// Some grammars put a comment that stands before a body's first statement outside the body, so
+/// in the text before it. Filling a patch deletes that line, and that is a change of body, not of
+/// signature. A line counts only when nothing but comment punctuation stands before the marker,
+/// so a signature that ends in a marker comment is still compared in full.
+fn unmarked(edge: &[u8]) -> Vec<u8> {
+    let text = String::from_utf8_lossy(edge);
+    if !text.contains(WORD) {
+        return edge.to_vec();
+    }
+    let mut kept = String::new();
+    for line in text.split_inclusive('\n') {
+        if !is_marker_line(line) {
+            kept.push_str(line);
+        }
+    }
+    kept.into_bytes()
+}
+
+fn is_marker_line(line: &str) -> bool {
+    line.match_indices(WORD).any(|(at, _)| {
+        let before = &line[..at];
+        let glued = before
+            .chars()
+            .next_back()
+            .is_some_and(|c| c == '`' || c.is_alphanumeric() || c == '_');
+        let rest = line[at + WORD.len()..].trim_end_matches('\n');
+        !glued && !before.chars().any(char::is_alphanumeric) && AFTER.is_match(rest)
+    })
 }
 
 fn is_space(c: char) -> bool {

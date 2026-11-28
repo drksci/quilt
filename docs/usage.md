@@ -20,7 +20,7 @@ In any repository, on its main branch, run a command on a new branch, check what
 $ git quilt run fix-login -- sh -c "echo '# note' >> src/search.py"
 $ git quilt status
 main  a5b71c9f
-└─ fix-login  1 edit, 1 file, idle 0 s, overlay view
+└─ fix-login  1 edit, 1 file, idle 0 s, view: overlay
        list    src/search.py::<top>
 
 no two branches change the same file or function
@@ -35,11 +35,11 @@ The branch is made if it is new. When the command ends, quilt commits whatever i
 | Command | What it does |
 |---|---|
 | [`git quilt run BRANCH -- COMMAND`](#run-a-command-or-an-agent-on-a-branch) | Runs a command or an agent on a branch. `--merge` merges when it succeeds |
-| [`git quilt alone -- COMMAND`](#run-tests-alone) | Runs a command with a private `localhost`, so it cannot clash on a port. `run BRANCH --alone` does the same on a branch |
+| [`git quilt alone -- COMMAND`](#private-ports-in-a-view) | Runs a command with a private `localhost` and no outside network. `run BRANCH --alone` does the same on a branch. A command in a view has a private `localhost` already, and keeps the network; `--shared` turns that off |
 | [`git quilt switch BRANCH`](#run-a-command-or-an-agent-on-a-branch) | Opens a shell on a branch, made if new. `--from OTHER` starts it from another branch |
 | [`git quilt status`](#see-what-is-in-flight) | Shows branches in flight, overlaps, patches and locks. `--json` gives data |
 | [`git quilt merge BRANCH`](#merge-a-branch) | Merges into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check`, `--shared` |
-| [`git quilt plan FILE`](#plan-a-change) | Declares patches, fills them in parallel, merges |
+| [`git quilt plan FILE`](#plan-a-change) | Checks the outline, fills the patches in parallel, merges |
 | [`git quilt assign --for BRANCH PATH...`](#assign-a-function-or-lock-a-file) | Gives files or functions to one branch |
 | [`git quilt lock PATH...`](#assign-a-function-or-lock-a-file) | Keeps every branch from merging a change to a file, a directory or a function |
 | [`git quilt locks`, `unlock`](#assign-a-function-or-lock-a-file) | Lists and releases locks and assignments |
@@ -61,6 +61,8 @@ git quilt switch fix-login               # or a shell on a branch
 
 The agent edits files and uses `git` as it normally would. The main checkout is not switched or written to.
 
+When the command ends and standard output is a terminal, `run` prints one line saying what was saved to which branch: `git quilt: saved to 'fix-login': 2 files changed (src/auth.py, tests/test_auth.py). Merge it with `git quilt merge fix-login`.` Into a pipe, and for an agent's captured output, it prints nothing, so a command's output stays clean to read as data.
+
 With `--merge`, the branch merges as soon as the command succeeds:
 
 ```console
@@ -68,9 +70,45 @@ $ git quilt run c4 --merge -- sh -c "echo z > new.txt"
 Merged 'c4' into main as 146754e2. No tests needed: no signature changed.
 ```
 
-## Run tests alone
+## Private ports in a view
 
-Two agents that run the same test suite at once clash when the suite binds a fixed port, such as 8000 on `localhost`. A view holds files, not ports, so it does not prevent that. `alone` runs one command in a network of its own: `127.0.0.1` is private to the command, and there is no outside network. It is for one command at a time, since an agent needs the network and a test run seldom does.
+Two agents that run the same test suite at once clash when the suite binds a fixed port, such as 8000 on `localhost`. A view holds files, not ports, so it does not prevent that on its own. So every command that runs in a view (`run`, `switch`, a plan's fills) runs in a network of its own: `127.0.0.1` is private to the command, and the machine's outside network is still reached. Nobody has to choose anything.
+
+```console
+$ python3 serve.py            # a test server on the machine holds port 8765
+$ git quilt run a -- python3 serve.py
+bound ok
+$ git quilt run a --shared -- python3 serve.py
+OSError: [Errno 98] Address already in use
+$ git quilt run a --timing -- true
+git quilt: overlay view reused
+git quilt: commands get private ports (pasta) and the outside network
+```
+
+This is done with `pasta`, from the `passt` package (`apt install passt`, `dnf install passt`). It needs no privilege. It adds about 0.15 s to each command (see [status](status.md#private-ports-in-a-view-measured)). What the command sees:
+
+- Its own `127.0.0.1`. Nothing it binds can be reached from the machine or from another view, and a port the machine holds does not stop it binding that port.
+- The machine's addresses, routes and name servers, so the outside network and DNS work. A name server on loopback, such as systemd-resolved's `127.0.0.53`, is passed through to the machine's own.
+- Not the machine's own loopback. Two kinds of service on it are still reached, at the same port on the command's own `127.0.0.1`: the proxy named by `HTTPS_PROXY`, `HTTP_PROXY` or `ALL_PROXY` (either case) when it is on loopback, because an agent's own traffic may depend on it, and any ports named in `QUILT_HOST_PORTS`, a comma-separated list that may hold ranges. Nothing else on the machine's loopback is reachable, so a database there needs its port named:
+
+```console
+$ QUILT_HOST_PORTS=5432,6379 git quilt run a -- pytest
+```
+
+`--shared` on `run` and `switch`, and `shared = true` at the top of a plan file, give the command the machine's own ports instead. They also stop the note below.
+
+Where this cannot be done (`pasta` is not installed, this is not Linux, the kernel refuses a user namespace, or `pasta` finds no network to copy, as on a machine that is offline), the command runs as before, with the machine's ports, and quilt says so once for the process and says what would fix it. It never fails a command for that:
+
+```console
+$ git quilt run a -- python3 serve.py
+git quilt: ports are shared here (`pasta` is not installed), so two views that bind the same port at once will clash. Install passt, which provides `pasta`, to give each view its own localhost, or pass --shared to stop this message.
+```
+
+`git quilt status` and `git quilt init` say which applies (`view: overlay, private ports`, and a `ports` line). Abstract Unix sockets (some X11 and D-Bus set-ups) belong to a network namespace, so a command cannot reach the machine's; named sockets under a path are unaffected. Only IPv4 is passed through.
+
+### Run tests alone
+
+A test run seldom needs the outside network, and a run with none cannot fail for want of one that is slow or missing. `alone` runs one command in a network with nothing outside it: `127.0.0.1` is private and there is no route out.
 
 ```console
 $ python3 serve.py            # another agent's test server holds port 8765
@@ -81,7 +119,7 @@ $ git quilt alone -- python3 serve.py       # the same, from inside a view
 bound ok
 ```
 
-`git quilt alone -- COMMAND` works inside a view, where an agent already is, and anywhere else. `git quilt run BRANCH --alone -- COMMAND` does the same on a branch. The command's output and exit status are its own.
+`git quilt alone -- COMMAND` works inside a view, where an agent already is, and anywhere else. `git quilt run BRANCH --alone -- COMMAND` does the same on a branch. `--alone` and `--shared` together are refused. The command's output and exit status are its own.
 
 Every check quilt runs is a test run, so it runs alone by default: the check in `git quilt merge`, and the plan's check on the outline and on each merge. A check that needs the network is run with `git quilt merge BRANCH --shared`, or `shared = true` at the top of the plan file. If a check fails in a way that suggests it needed the network (a host that does not resolve, a refused connection to an address that is not local), the message says so:
 
@@ -99,7 +137,7 @@ $ QUILT_NO_ALONE=1 git quilt alone -- python3 serve.py
 git quilt: ports are shared here (QUILT_NO_ALONE is set), so this ran without a private network. Two commands that bind the same port at once will clash.
 ```
 
-`QUILT_NO_ALONE=1`, as above, makes quilt treat a private network as unavailable. It exists to test that fallback. Another reason reads, for example, `the kernel refused a new network namespace (...)`.
+`QUILT_NO_ALONE=1`, as above, makes quilt treat a private network as unavailable, for `alone` and for views alike. It exists to test that fallback. Another reason reads, for example, `the kernel refused a new network namespace (...)`.
 
 ## See what is in flight
 
@@ -108,9 +146,9 @@ git quilt: ports are shared here (QUILT_NO_ALONE is set), so this ran without a 
 ```console
 $ git quilt status
 main  aebde34b
-├─ a  1 edit, 1 file, idle 0 s, overlay view
+├─ a  1 edit, 1 file, idle 0 s, view: overlay
 │      list    src/search.py::<top>
-└─ b  1 edit, 1 file, idle 0 s, overlay view
+└─ b  1 edit, 1 file, idle 0 s, view: overlay
        list    CHANGES.md::<top>
 
 no two branches change the same file or function
@@ -121,9 +159,9 @@ When two branches change one function, the overlap is marked:
 ```console
 $ git quilt status
 main  24d4cf78
-├─ c1  1 edit, 1 file, idle 1 s, overlay view
+├─ c1  1 edit, 1 file, idle 1 s, view: overlay
 │    ! code    src/search.py::clamp
-└─ c2  1 edit, 1 file, idle 1 s, overlay view
+└─ c2  1 edit, 1 file, idle 1 s, view: overlay
      ! code    src/search.py::clamp
 
 overlaps
@@ -132,7 +170,7 @@ overlaps
 
 Each overlap says what the merge will do. A changelog or a list file merges as the union of both sides (`entries commute`) and a lockfile is regenerated, not merged. For the loose text of a code file (its imports, or functions added at the end) and for a file one branch renames while another edits it, quilt asks Git, which will do the same at merge time: `collide`, `merge is clean, as the edits are apart` or `merge follows the rename`. A branch that an agent makes for itself inside its view (`git branch spare`) is part of that agent's work and is not shown as another agent.
 
-A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches` in the text, and under `holes` in the JSON.
+A branch that has fallen behind the branch it started from (for example a fill, after another fill merged into the plan's branch) is compared with what that branch has gained since, so the overlap shows before the merge refuses. A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches`.
 
 ## Merge a branch
 
@@ -151,6 +189,8 @@ git quilt: 'c2' and main both changed: src/search.py.
 Bring the branch up to date with `git quilt run c2 -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
 ```
 
+A list file that both branches changed, such as a changelog, merges as the union of both sides without any setting, and only a file that truly conflicts is reported. If quilt refuses on another file, the message names the list file as well, because `git merge` in the view stops on it too: keep every line from both sides there. When each branch changed different functions of one file but on neighbouring lines (two stand-ins with no line between them), Git reads one change and conflicts. The message says so. A blank line between two stand-ins avoids it. quilt does not merge such a file by function, since putting a file back together from its pieces is where a mistake would be silent.
+
 Two branches that both changed a lockfile (`uv.lock`, `package-lock.json`) cannot be settled by hand. The message says to bring the branch up to date, regenerate the file there with the project's own tool, commit and merge again.
 
 If the main checkout has local edits to a file the merge changes, `merge` refuses before it starts and changes nothing, as Git does:
@@ -162,7 +202,9 @@ git quilt: 'a' was not merged: /path/to/repo has local changes to CHANGES.md, wh
 
 Local edits to other files do not stop a merge, and are left as they are.
 
-When a check runs, the message says why: `it changes clamp()` means the text before the function's body changed. That is a text comparison, so a formatter that only re-indents a signature counts as a change too. There is no rule for formatting yet (see [status](status.md#not-built)).
+When a check runs, the message says why: `it changes clamp()` means the text before the function's body changed. Filling a patch (replacing its stand-in body and deleting its `quilt:patch` line) is a change of body, wherever the marker stands, so it merges with `No tests needed`. The text is compared as it is, so a formatter that only re-indents a signature counts as a change too. When that is all that changed, the message says `Only the layout of a signature changed`. There is no rule for formatting yet (see [status](status.md#not-built)).
+
+When a check fails, the last lines of its output are shown, in `merge` and in every step of a `plan`. If the output or the exit status shows that the check command itself could not start (exit 126 or 127, `command not found`, `not found`), the message says the check command failed to run, not the code, and what to try: run it by hand in the main checkout, install what it needs there, or name another with `--check COMMAND` (`check` in a plan file).
 
 A check that fails with `No module named ...` (or the same in another language) usually means the branch installed a dependency in its own view. The check runs in a fresh view of the merged result, which has the packages installed in the main checkout and not the branch's. Install the dependency in the main checkout with the project's own command, then merge again.
 
@@ -243,16 +285,13 @@ Stopped at the fill step for 'fill-reset'. To resume, fix what it says, then run
 Fills already merged into 'limits' (fill-allow) are not run again. The others run again on the branches they have, with what they saved.
 ```
 
-A run again skips each fill that is already merged into the plan's branch (its `resume` row says which) and does not run `declare` again, since the stand-ins are on the branch and the merged fills' work is in them.
+A run again skips each fill that is already merged into the plan's branch (its `resume` row says which), since the stand-ins are on the branch and the merged fills' work is in them.
 
 A merge whose check fails after a clean merge is not refused at once. The check may be waiting for a fill that has not merged yet, so the fill is parked (`park` in the table), the others merge, and it is merged again. Only a fill whose check still fails with every other fill merged is refused, with the check's output, for whoever settles it.
-
-With `declare = "COMMAND"` in place of a committed outline, the plan runs the command on the plan's branch first, as it always has. The outline is then not checked, and the check is used only where a signature changed on a fill's merge and for the final merge. The older `holes = ["PATH::NAME"]` key still works.
 
 | Key | Meaning |
 |---|---|
 | `name` | The plan's branch. Leave it out and each fill merges into the main line |
-| `declare` | A command that writes the outline on the plan's branch. Leave it out if the branch already holds it |
 | `check` | The check command |
 | `branch`, `run` | A fill's branch, and the command that fills it. `{note}` and `QUILT_NOTE` hold what changed |
 | `patches` | The patches the fill writes, by ID. Leave it out where each marker says `for BRANCH` |
@@ -270,9 +309,8 @@ A patch is marked by `quilt:patch ID` in a comment inside its function, in any l
 - quilt finds the marker by searching the text. The patch stays tracked when its function is renamed, moved to another file or given a new signature.
 - Filling a patch means replacing the stand-in body and deleting the marker line.
 - A branch cannot merge while a patch assigned to it still has its marker. A branch that removes another branch's marker is refused.
-- Marker text in a file under a `plans/` directory, in a file whose name starts with `declare`, and in one named `*.plan.toml` is not a patch. Those are where a plan writes markers as text.
+- Marker text in a file under a `plans/` directory, and in one named `*.plan.toml`, is not a patch. Those are where a plan writes markers as text.
 - `git quilt unlock --for BRANCH` releases what is assigned to a branch, both by the plan file and by markers that say `for BRANCH`. The patch is then open and for no one.
-- The older `holes = ["PATH::NAME"]` key still works. The plan fails after `declare` if a listed ID has no marker.
 
 ## Assign a function, or lock a file
 
@@ -283,7 +321,7 @@ $ git quilt assign --for a src/search.py::clamp
 Assigned src/search.py::clamp to a.
 ```
 
-`lock` is the same command. Without `--for`, it keeps every branch from changing the path. That is how tests or a specification are kept from being edited to fit the code.
+`lock` is your own lock, not an assignment: it keeps every branch from merging a change to the path. That is how tests or a specification are kept from being edited to fit the code. `assign` gives work to one branch; `lock` keeps work out of every branch.
 
 ```console
 $ git quilt lock tests/

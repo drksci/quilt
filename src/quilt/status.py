@@ -13,7 +13,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import locks, patches, view
+from . import locks, patches, ports, view
 from . import task as tasks
 from .git import Blobs, Commit, GitError, attempt, changes, git, raw
 from .locks import PERSON, Lock
@@ -41,6 +41,7 @@ class TaskState:
     files: list[str] = field(default_factory=list)
     surfaces: dict[str, str] = field(default_factory=dict)  # surface to kind
     edges: list[str] = field(default_factory=list)  # units whose signature it changes or removes
+    layout: list[str] = field(default_factory=list)  # those of `edges` that differ in layout only
     patches: list[PatchState] = field(default_factory=list)  # patches still open on the branch
 
 
@@ -62,6 +63,9 @@ class Status:
     locks: list[Lock] = field(default_factory=list)
     # A function assigned to a branch is a patch: not declared yet, open, or being filled.
     holes: dict[str, str] = field(default_factory=dict)
+    # Whether a command in a view has a localhost of its own: "private" or "shared". Empty when
+    # no branch has a view, since finding out costs a moment.
+    ports: str = ""
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -119,6 +123,7 @@ def status(repo: str, only: str | None = None) -> Status:
                     sorted(c.path for c in changed),
                     dict(sorted(touched[name].units.items())),
                     sorted(touched[name].edge_changed),
+                    sorted(touched[name].layout_only),
                     [
                         PatchState(
                             m.id,
@@ -241,14 +246,20 @@ def words_added(repo: str, old: str, new: str) -> set[str]:
 
 def edges_between(repo: str, old: str, new: str) -> list[str]:
     """The units whose signature changed or went away between two commits."""
+    return edge_changes(repo, old, new)[0]
+
+
+def edge_changes(repo: str, old: str, new: str) -> tuple[list[str], list[str]]:
+    """The units whose signature changed or went away between two commits, and those of them
+    that differ in layout only."""
     if old == new:
-        return []
+        return [], []
     blobs = Blobs(repo)
     try:
         touched = _touched(Commit(new, changes(repo, old, new)), blobs, {}, set(), Report())
     finally:
         blobs.close()
-    return sorted(touched.edge_changed)
+    return sorted(touched.edge_changed), sorted(touched.layout_only)
 
 
 def renames(repo: str, task: str) -> dict[str, str]:
@@ -342,6 +353,14 @@ def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
     return out
 
 
+def with_ports(s: Status) -> Status:
+    """Say whether commands in a view have a localhost of their own. Asking costs a moment, so
+    only the commands that show it ask."""
+    if any(t.view for t in s.tasks):
+        s.ports = "shared" if ports.problem() else "private"
+    return s
+
+
 def render(s: Status) -> str:
     lines = [f"{s.branch}  {s.head[:8]}"]
     if not s.tasks:
@@ -359,6 +378,8 @@ def render(s: Status) -> str:
             notes.append(f"{t.behind} behind")
         if t.view:
             notes.append(f"{t.view} view")
+            if s.ports:
+                notes.append(f"{s.ports} ports")
         onto = "" if t.onto == s.branch else f" (onto {t.onto})"
         lines.append(f"{fork} {t.name}{onto}  " + ", ".join(notes))
         shared = {o.surface: o for o in s.overlaps if t.name in o.tasks}
@@ -459,6 +480,8 @@ def first_look(repo: str) -> dict:
         "tracked_files": len(tracked),
         "branch": _branch(repo),
         "view": tier,
+        "ports": "shared" if ports.problem() else "private",
+        "ports_note": ports.note(),
         "untracked_at_top": sorted(
             p.name for p in root.iterdir() if p.name != ".git" and not _tracked(p.name, tracked)
         ),
@@ -482,6 +505,7 @@ def render_first_look(found: dict) -> str:
         "",
         f"  tracked files        {found['tracked_files']}",
         f"  view                 {found['view']}  ({VIEW_NOTE[found['view']]})",
+        f"  ports                {found['ports']}  ({found['ports_note']})",
         "  shared with views    " + listed(found["untracked_at_top"], "nothing untracked"),
         "  rule files found     " + listed(found["rule_files"], "none"),
         "  tool directories     " + listed(found["tool_directories"], "none"),
@@ -556,9 +580,19 @@ def brief(found: dict) -> str:
             "- Edit files, run the tests and builds, and use `git` as usual: commit, diff, log, "
             "push. The installed dependencies are already here.",
             "- Stay on this branch. Do not switch branches or check out another one.",
-            "- To run the tests without clashing on a port with another agent, use "
-            "`git quilt alone -- COMMAND`. It gives the command a private `localhost` and no "
-            "outside network.",
+            *(
+                [
+                    "- Every command you run has a `localhost` of its own, so a test server on a "
+                    "fixed port cannot clash with another agent's. The outside network works as "
+                    "usual. Nothing needs choosing."
+                ]
+                if found["ports"] == "private"
+                else [
+                    "- Ports are shared on this machine, so a test server on a fixed port can "
+                    "clash with another agent's. `git quilt alone -- COMMAND` gives a command a "
+                    "private `localhost` and no outside network."
+                ]
+            ),
             "- When you stop, anything you have not committed is committed to the branch for "
             "you. Nothing is lost.",
             "- To see what the other branches are changing, run `git quilt status`.",

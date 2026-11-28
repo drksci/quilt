@@ -46,6 +46,7 @@ from pathlib import Path
 import reflink_copy
 
 from . import alone as private
+from . import ports
 from . import task as tasks
 from .git import GitError, git
 
@@ -236,13 +237,15 @@ def run(
     argv: list[str],
     tier: str | None = None,
     start: str | None = None,
-    alone: bool = False,
+    net: str = ports.PRIVATE,
 ) -> int:
     """Run a command in the task's view and return its exit status.
 
-    `alone` gives the command a private localhost, where one can be made.
+    `net` says what the command gets: its own localhost with the outside network kept
+    (PRIVATE, the default), its own localhost and no network (ALONE), or the machine's own
+    ports (SHARED). Where a private localhost cannot be made, the command runs as with SHARED.
     """
-    return _spawn(repo, task, argv, tier, start=start, alone=alone).returncode
+    return _spawn(repo, task, argv, tier, start=start, net=net).returncode
 
 
 def run_captured(
@@ -252,7 +255,7 @@ def run_captured(
     tier: str | None = None,
     start: str | None = None,
     env: dict[str, str] | None = None,
-    alone: bool = False,
+    net: str = ports.PRIVATE,
 ) -> tuple[int, str]:
     """Run a command in the task's view and return its exit status and its output."""
     done = _spawn(
@@ -262,7 +265,7 @@ def run_captured(
         tier,
         start=start,
         extra=env,
-        alone=alone,
+        net=net,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -277,7 +280,7 @@ def _spawn(
     tier: str | None,
     start=None,
     extra=None,
-    alone=False,
+    net=ports.PRIVATE,
     **pipes,
 ):
     view = materialise(repo, task, tier, start)
@@ -289,8 +292,11 @@ def _spawn(
         )
     env = {**os.environ, **({} if tasks._has_identity(repo) else IDENTITY), INSIDE: task}
     env.update(extra or {})
-    if alone:  # only the command: the saving before and after it keeps the network
+    # Only the command is isolated: the saving before and after it is Git's, and keeps the network.
+    if net == ports.ALONE:
         argv = private.wrap(argv)
+    elif net == ports.PRIVATE:
+        argv = ports.wrap(argv)
     try:
         if view.tier != OVERLAY:
             session = ["sh", "-c", SESSION, "quilt", str(synced), *argv]

@@ -88,7 +88,11 @@ fn arg(args: &Value, key: &str) -> Result<String> {
 
 fn call(repo: &str, name: &str, args: &Value) -> Result<String> {
     match name {
-        "quilt_status" => Ok(status::render(&status::status(repo, None)?)),
+        "quilt_status" => {
+            let mut found = status::status(repo, None)?;
+            status::with_ports(&mut found);
+            Ok(status::render(&found))
+        }
         "quilt_brief" => Ok(status::brief(&status::first_look(repo)?)),
         "quilt_lock" => {
             let (branch, surface) = (arg(args, "task")?, arg(args, "surface")?);
@@ -129,7 +133,7 @@ fn call(repo: &str, name: &str, args: &Value) -> Result<String> {
                 None,
                 None,
                 &[],
-                false,
+                crate::ports::Net::Private,
             )?;
             let first = format!("{}\n[exit status {code}]", output.trim_end());
             let mut said = vec![first.trim_start().to_string()];

@@ -33,6 +33,17 @@ pub const NEEDS_NETWORK: &str = "The check ran with a private network, and its o
 static PROBED: OnceLock<Option<String>> = OnceLock::new();
 static SAID: AtomicBool = AtomicBool::new(false);
 
+/// Whether quilt has said, in this process, that ports are shared.
+pub fn said() -> bool {
+    SAID.load(Ordering::SeqCst)
+}
+
+/// Say that ports are shared. One message for the whole process, whichever asks first.
+pub fn say(text: &str) {
+    SAID.store(true, Ordering::SeqCst);
+    out::say(text);
+}
+
 fn wrapper(argv: &[String]) -> Vec<String> {
     let me = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("git-quilt"));
     let mut full: Vec<String> = ["unshare", "-Urn"].map(String::from).to_vec();
@@ -90,8 +101,8 @@ pub fn wrap(argv: &[String]) -> Vec<String> {
     match problem() {
         None => wrapper(argv),
         Some(why) => {
-            if !SAID.swap(true, Ordering::SeqCst) {
-                out::say(&format!(
+            if !said() {
+                say(&format!(
                     "ports are shared here ({why}), so this ran without a private network. Two commands that bind the same port at once will clash."
                 ));
             }

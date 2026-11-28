@@ -113,7 +113,7 @@ def test_a_plan_declares_fills_in_parallel_merges_them_and_merges_the_plan(repo,
     steps = phases(rows(done))
     assert steps[:2] == [("declare", "search"), ("patches", "search")]
     assert {s for s in steps[2:5]} == {
-        ("reserve", f"search-{n}") for n in ("index", "query", "rank")
+        ("assign", f"search-{n}") for n in ("index", "query", "rank")
     }
     # Each fill merges as soon as it is done, in whatever order they finish, and the plan last.
     for n in ("index", "query", "rank"):
@@ -474,7 +474,7 @@ def test_a_patch_can_be_given_to_a_fill_by_the_plan_file_in_place_of_a_marker(re
     plan = outline_plan(repo, tmp_path, by_marker=False, check=f"touch {tmp_path}/checked")
     done = repo.quilt("plan", plan)
     assert done.code == 0, done.both
-    assert ("reserve", "search-index") in phases(rows(done))
+    assert ("assign", "search-index") in phases(rows(done))
 
 
 def test_a_check_that_fails_on_the_outline_starts_no_fill_and_says_what_to_do(repo, tmp_path):
@@ -487,6 +487,29 @@ def test_a_check_that_fails_on_the_outline_starts_no_fill_and_says_what_to_do(re
     assert "fails on the outline in 'search', so no fill was started" in done.out
     assert "git quilt run search -- COMMAND" in done.out and "run the plan again" in done.out
     assert repo.git("rev-parse", "main") == head and repo.lock_refs() == []
+
+
+def test_a_check_that_fails_on_the_outline_shows_the_last_lines_it_printed(repo, tmp_path):
+    plan = outline_plan(repo, tmp_path, check="echo FIRST-LINE; echo SECOND-LINE; exit 1")
+    done = repo.quilt("plan", plan)
+    assert done.code == 1
+    assert "FIRST-LINE" in done.out and "SECOND-LINE" in done.out
+    assert "Fix the stand-ins" in done.out  # the check ran, so the stand-ins are what to fix
+
+
+@pytest.mark.parametrize(
+    "check", ["python3 -m no_such_module_quilt", "no-such-command-quilt --flag"]
+)
+def test_a_check_command_that_cannot_start_is_not_blamed_on_the_stand_ins(repo, tmp_path, check):
+    plan = outline_plan(repo, tmp_path, check=check)
+    done = repo.quilt("plan", plan)
+    assert done.code == 1
+    assert "could not run on the outline in 'search' (it exited with" in done.out
+    assert "so no fill was started" in done.out
+    assert "the check command failing to run, not the code failing the check" in done.out
+    assert "Fix the stand-ins" not in done.out
+    assert "name another command as `check` in the plan file" in done.out
+    assert "no_such_module_quilt" in done.out or "no-such-command-quilt" in done.out
 
 
 def test_the_outline_check_is_run_on_the_outline_and_changes_nothing_on_the_branch(repo, tmp_path):
@@ -537,7 +560,7 @@ def test_a_plan_branch_with_no_outline_is_refused_and_says_how_to_make_one(repo,
     assert done.code == 1 and (True, "outline", "search") in rows(done)
     assert "The plan branch 'search' has no outline" in done.out
     assert ("no different from main" if exists else "not there") in done.out
-    assert "git quilt run search -- COMMAND" in done.out and "`declare` command" in done.out
+    assert "git quilt run search -- COMMAND" in done.out and "declare" not in done.out
     assert [p for p in phases(rows(done)) if p[0] == "fill"] == []
 
 

@@ -35,6 +35,7 @@ use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::git;
 use crate::out;
+use crate::ports::{self, Net};
 use crate::task;
 
 pub const OVERLAY: &str = "overlay";
@@ -319,7 +320,7 @@ pub fn run(
     argv: &[String],
     tier: Option<&str>,
     start: Option<&str>,
-    alone: bool,
+    net: Net,
 ) -> Result<i32> {
     Ok(spawn(
         repo,
@@ -330,7 +331,7 @@ pub fn run(
         &[],
         How {
             captured: false,
-            alone,
+            net,
         },
     )?
     .0)
@@ -344,21 +345,21 @@ pub fn run_captured(
     tier: Option<&str>,
     start: Option<&str>,
     env: &[(String, String)],
-    alone: bool,
+    net: Net,
 ) -> Result<(i32, String)> {
     let how = How {
         captured: true,
-        alone,
+        net,
     };
     let (code, output) = spawn(repo, task, argv, tier, start, env, how)?;
     Ok((code, String::from_utf8_lossy(&output).into_owned()))
 }
 
-/// How a command is run: whether its output is kept, and whether it gets a private localhost.
+/// How a command is run: whether its output is kept, and what network it gets.
 #[derive(Clone, Copy)]
 struct How {
     captured: bool,
-    alone: bool,
+    net: Net,
 }
 
 fn spawn(
@@ -387,11 +388,11 @@ fn spawn(
     }
     env.push((INSIDE.to_string(), task.to_string()));
     env.extend(extra.iter().cloned());
-    // Only the command is made alone: the saving before and after it keeps the network.
-    let argv = &if how.alone {
-        alone::wrap(argv)
-    } else {
-        argv.to_vec()
+    // Only the command is isolated: the saving before and after it is Git's, and keeps the network.
+    let argv = &match how.net {
+        Net::Alone => alone::wrap(argv),
+        Net::Private => ports::wrap(argv),
+        Net::Shared => argv.to_vec(),
     };
 
     let mut cmd;

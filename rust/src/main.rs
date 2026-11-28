@@ -11,11 +11,14 @@ mod merge;
 mod out;
 mod patches;
 mod plan;
+mod ports;
 mod status;
 mod survey;
 mod task;
 mod units;
 mod view;
+
+use std::io::IsTerminal;
 
 use clap::{Args, Parser, Subcommand};
 
@@ -64,6 +67,10 @@ enum Command {
         task: String,
         #[command(flatten)]
         tier: Tier,
+        /// use the machine's own ports, not a localhost of the command's own (the default is a
+        /// private localhost that keeps the outside network)
+        #[arg(long)]
+        shared: bool,
     },
     /// run a command on a branch: git quilt run BRANCH -- COMMAND
     Run {
@@ -76,9 +83,13 @@ enum Command {
         /// merge the branch if the command succeeds
         #[arg(long)]
         merge: bool,
-        /// give the command a private localhost, so it cannot clash on a port
+        /// give the command a private localhost and no outside network (a test run)
         #[arg(long)]
         alone: bool,
+        /// use the machine's own ports, not a localhost of the command's own (the default is a
+        /// private localhost that keeps the outside network)
+        #[arg(long)]
+        shared: bool,
         /// what to run
         #[arg(last = true, value_name = "-- command")]
         argv: Vec<String>,
@@ -94,14 +105,22 @@ enum Command {
     },
     /// delete a branch's view on disk; the branch stays
     Clean { task: String },
-    /// lock a file, directory or function against every branch, or assign it to one branch
-    #[command(visible_alias = "assign")]
+    /// assign files or functions to a branch to fill: git quilt assign --for BRANCH PATH...
+    Assign {
+        /// a path, or a function as PATH::NAME; all or none
+        #[arg(required = true)]
+        surface: Vec<String>,
+        /// the branch that is to fill them
+        #[arg(long = "for", value_name = "BRANCH", required = true)]
+        task: Option<String>,
+    },
+    /// lock a file, directory or function so no branch can merge a change to it (your own lock)
     Lock {
         /// a path, or a function as PATH::NAME; all or none
         #[arg(required = true)]
         surface: Vec<String>,
-        /// assign it to a branch to fill (`git quilt assign` is the same command)
-        #[arg(long = "for", value_name = "BRANCH")]
+        /// the same as `git quilt assign --for BRANCH`
+        #[arg(long = "for", value_name = "BRANCH", hide = true)]
         task: Option<String>,
     },
     /// list the locks
@@ -133,7 +152,7 @@ enum Command {
         #[arg(long)]
         shared: bool,
     },
-    /// run a plan file: declare patches, fill them in parallel, merge
+    /// run a plan file: check the outline, fill the patches in parallel, merge
     Plan {
         file: String,
         /// write each step as a line of JSON
@@ -186,14 +205,16 @@ fn dispatch(cli: Cli) -> Result<i32> {
     let repo = cli.repo.as_str();
     match cli.command {
         Command::Status { json } => {
-            let found = status::status(repo, None)?;
+            let mut found = status::status(repo, None)?;
+            status::with_ports(&mut found);
             if json {
                 out::json(&found);
             } else {
                 out::line(&status::render(&found));
             }
         }
-        Command::Switch { task, tier } => {
+        Command::Switch { task, tier, shared } => {
+            let net = ports::choose(false, shared)?;
             let shell = std::env::var("SHELL").unwrap_or_else(|_| "sh".into());
             let code = view::run(
                 repo,
@@ -201,7 +222,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
                 &[shell],
                 tier.tier.as_deref(),
                 tier.start.as_deref(),
-                false,
+                net,
             )?;
             warn(repo, &task)?;
             return Ok(code);
@@ -238,8 +259,10 @@ fn dispatch(cli: Cli) -> Result<i32> {
             timing,
             merge,
             alone,
+            shared,
             argv,
         } => {
+            let net = ports::choose(alone, shared)?;
             if argv.is_empty() {
                 return Err(Error::new(
                     "no command given. Put it after `--`, as in `git quilt run BRANCH -- make test`, or open a shell with `git quilt switch BRANCH`.",
@@ -253,13 +276,20 @@ fn dispatch(cli: Cli) -> Result<i32> {
                     Some(secs) => format!("made in {secs:.3} s"),
                 };
                 out::say(&format!("{} view {took}", made.tier));
+                out::say(&format!("commands get {}", ports::kind(net)));
             }
             let fresh = if task::tip(repo, &task)?.is_none() {
                 start
             } else {
                 None
             };
-            let code = view::run(repo, &task, &argv, kind, fresh, alone)?;
+            let before = task::tip(repo, &task)?;
+            let code = view::run(repo, &task, &argv, kind, fresh, net)?;
+            if !merge && std::io::stdout().is_terminal() {
+                // A person at a terminal gets one line saying what was saved. A pipe or an agent
+                // gets nothing added, since a command's output may be read as data.
+                saved_line(repo, &task, before.as_deref())?;
+            }
             if merge && code == 0 {
                 out::note(&merge::merge(repo, &task, None, true, false, false, false)?);
             } else {
@@ -279,7 +309,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
             return alone::run(&argv);
         }
         Command::Clean { task } => view::remove(repo, &task)?,
-        Command::Lock { surface, task } => {
+        Command::Lock { surface, task } | Command::Assign { surface, task } => {
             let (holder, by) = match &task {
                 Some(task) => (task.clone(), locks::TASK),
                 None => (locks::person(repo), locks::PERSON),
@@ -381,6 +411,44 @@ fn dispatch(cli: Cli) -> Result<i32> {
         }
     }
     Ok(0)
+}
+
+/// One line on what a command left on the branch: the files it changed, or that it changed none.
+fn saved_line(repo: &str, task: &str, before: Option<&str>) -> Result<()> {
+    let Some(after) = task::tip(repo, task)? else {
+        return Ok(());
+    };
+    let base = match before {
+        Some(commit) => commit.to_string(),
+        None => {
+            let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+            let head = git::git(&main, &["rev-parse", "HEAD"])?.trim().to_string();
+            git::git(repo, &["merge-base", &head, &after])?
+                .trim()
+                .to_string()
+        }
+    };
+    if base == after {
+        out::line(&format!("git quilt: nothing new was saved to '{task}'."));
+        return Ok(());
+    }
+    let files = git::git(repo, &["diff", "--name-only", &base, &after])?;
+    let files: Vec<&str> = files.lines().collect();
+    let shown = files.iter().take(3).copied().collect::<Vec<_>>().join(", ");
+    let more = if files.len() > 3 {
+        format!(" and {} more", files.len() - 3)
+    } else {
+        String::new()
+    };
+    out::line(&format!(
+        "git quilt: saved to '{task}': {} changed ({shown}{more}). Merge it with `git quilt merge {task}`.",
+        if files.len() == 1 {
+            "1 file".to_string()
+        } else {
+            format!("{} files", files.len())
+        }
+    ));
+    Ok(())
 }
 
 fn warn(repo: &str, task: &str) -> Result<()> {

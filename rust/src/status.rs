@@ -48,6 +48,8 @@ pub struct TaskState {
     pub surfaces: BTreeMap<String, String>,
     /// Units whose signature it changes or removes.
     pub edges: Vec<String>,
+    /// Those of `edges` that differ in layout only.
+    pub layout: Vec<String>,
     /// Patches still open on the branch.
     pub patches: Vec<PatchState>,
 }
@@ -70,8 +72,11 @@ pub struct Status {
     pub tasks: Vec<TaskState>,
     pub overlaps: Vec<Overlap>,
     pub locks: Vec<Lock>,
-    /// A function assigned to a branch is a patch: not declared yet, open, or being filled.
+    /// A function assigned to a branch is a patch: not written yet, open, or being filled.
     pub holes: BTreeMap<String, String>,
+    /// Whether a command in a view has a localhost of its own: "private" or "shared". Empty when
+    /// no branch has a view, since finding out costs a moment.
+    pub ports: String,
 }
 
 /// The paths on which Git cannot merge two branches, by the pair, or None where it cannot say.
@@ -102,6 +107,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         overlaps: vec![],
         locks: vec![],
         holes: BTreeMap::new(),
+        ports: String::new(),
     };
     // Work in flight is every local branch with commits the main line does not have.
     let listed = git(
@@ -115,6 +121,9 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         ],
     )?;
     let mut touched: Vec<(String, Touched)> = Vec::new();
+    // What the branch a task was started from has gained since: those changes are not in the
+    // task, so they can collide with it. Task to its parent and what the parent gained.
+    let mut gained: BTreeMap<String, (String, Touched)> = BTreeMap::new();
     let mut deleted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new(); // files each removes
     let held = locks::held(repo)?;
     let given = patches::owners(&held);
@@ -152,6 +161,21 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
                 &BTreeSet::new(),
                 &mut Report::new(),
             )?;
+            let behind = start != under;
+            if let (Some(parent), true) = (&onto, behind) {
+                let news = changes(repo, &start, &under)?;
+                let fresh = survey::touched_by(
+                    &Commit {
+                        sha: under.clone(),
+                        changes: news,
+                    },
+                    &mut blobs,
+                    &mut cache,
+                    &BTreeSet::new(),
+                    &mut Report::new(),
+                )?;
+                gained.insert(name.to_string(), (parent.clone(), fresh));
+            }
             let count = |range: String| -> Result<usize> {
                 Ok(git(repo, &["rev-list", "--count", &range])?
                     .trim()
@@ -188,6 +212,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
                 files,
                 surfaces: found.units.clone(),
                 edges: found.edge_changed.iter().cloned().collect(),
+                layout: found.layout_only.iter().cloned().collect(),
                 patches: marks,
             });
             touched.push((name.to_string(), found));
@@ -207,7 +232,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
                 if exists(repo, &at, &lock.surface) {
                     "open"
                 } else {
-                    "not declared yet"
+                    "not written yet"
                 }
             };
             out.holes.insert(lock.surface.clone(), state.to_string());
@@ -217,6 +242,24 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
     for (name, t) in &touched {
         for surface in t.units.keys() {
             holders.entry(surface).or_default().push(name);
+        }
+    }
+    // A branch that has fallen behind the branch it was started from is not one line of work with
+    // it any more, for the surfaces that the parent has since changed and the branch changes too.
+    let mut stale: BTreeSet<(&str, &str, &str)> = BTreeSet::new(); // parent, branch, surface
+    for (name, (parent, fresh)) in &gained {
+        let Some((_, mine)) = touched.iter().find(|(n, _)| n == name) else {
+            continue;
+        };
+        if !touched.iter().any(|(n, _)| n == parent) {
+            continue;
+        }
+        for surface in fresh.units.keys().filter(|u| mine.units.contains_key(*u)) {
+            let held = holders.entry(surface).or_default();
+            if !held.contains(&parent.as_str()) {
+                held.push(parent);
+            }
+            stale.insert((parent, name, surface));
         }
     }
     let onto: BTreeMap<&str, &str> = out
@@ -310,7 +353,11 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         let names: Vec<&str> = names
             .iter()
             .copied()
-            .filter(|n| !names.iter().any(|m| n != m && within(n, m)))
+            .filter(|n| {
+                !names
+                    .iter()
+                    .any(|m| n != m && within(n, m) && !stale.contains(&(*n, *m, *surface)))
+            })
             .collect();
         if names.len() < 2 {
             continue;
@@ -320,10 +367,23 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
             .enumerate()
             .flat_map(|(i, a)| names[i + 1..].iter().map(move |b| (*a, *b)))
             .collect();
+        // What a branch changed on this surface, for a comparison with `other`: a parent that the
+        // other has fallen behind is taken for what it has gained since.
+        let side = |n: &str, other: &str| -> &Touched {
+            match gained.get(other) {
+                Some((_, fresh)) if stale.contains(&(n, other, *surface)) => fresh,
+                _ => find(n),
+            }
+        };
         let mut clash = pairs
             .iter()
-            .any(|(a, b)| collides(surface, find(b), find(a)));
-        let kind = find(names[0]).units[*surface].clone();
+            .any(|(a, b)| collides(surface, side(b, a), side(a, b)));
+        let kind = names
+            .iter()
+            .find_map(|n| find(n).units.get(*surface))
+            .or_else(|| gained.values().find_map(|(_, f)| f.units.get(*surface)))
+            .cloned()
+            .unwrap_or_default();
         let mut verdict = if clash {
             "collide".to_string()
         } else {
@@ -394,8 +454,14 @@ pub fn words_added(repo: &str, old: &str, new: &str) -> Result<BTreeSet<String>>
 
 /// The units whose signature changed or went away between two commits.
 pub fn edges_between(repo: &str, old: &str, new: &str) -> Result<Vec<String>> {
+    Ok(edge_changes(repo, old, new)?.0)
+}
+
+/// The units whose signature changed or went away between two commits, and those of them that
+/// differ in layout only.
+pub fn edge_changes(repo: &str, old: &str, new: &str) -> Result<(Vec<String>, Vec<String>)> {
     if old == new {
-        return Ok(vec![]);
+        return Ok((vec![], vec![]));
     }
     let mut blobs = Blobs::new(repo)?;
     let found = survey::touched_by(
@@ -408,7 +474,10 @@ pub fn edges_between(repo: &str, old: &str, new: &str) -> Result<Vec<String>> {
         &BTreeSet::new(),
         &mut Report::new(),
     )?;
-    Ok(found.edge_changed.into_iter().collect())
+    Ok((
+        found.edge_changed.into_iter().collect(),
+        found.layout_only.into_iter().collect(),
+    ))
 }
 
 /// The functions a branch only renamed or moved, as the old surface and the new one.
@@ -601,7 +670,10 @@ pub fn render(s: &Status) -> String {
             notes.push(format!("{} behind", t.behind));
         }
         if let Some(tier) = &t.view {
-            notes.push(format!("{tier} view"));
+            notes.push(format!("view: {tier}"));
+            if !s.ports.is_empty() {
+                notes.push(format!("{} ports", s.ports));
+            }
         }
         let onto = if t.onto == s.branch {
             String::new()
@@ -770,6 +842,8 @@ pub struct FirstLook {
     pub tracked_files: usize,
     pub branch: String,
     pub view: String,
+    pub ports: String,
+    pub ports_note: String,
     pub untracked_at_top: Vec<String>,
     pub rule_files: Vec<String>,
     pub tool_directories: Vec<String>,
@@ -779,6 +853,14 @@ pub struct FirstLook {
 }
 
 /// What quilt found in this repository. Reads only.
+/// Say whether commands in a view have a localhost of their own. Asking costs a moment, so only
+/// the commands that show it ask.
+pub fn with_ports(found: &mut Status) {
+    if found.tasks.iter().any(|t| t.view.is_some()) {
+        found.ports = crate::ports::word().to_string();
+    }
+}
+
 pub fn first_look(repo: &str) -> Result<FirstLook> {
     let root = view::main_checkout(repo)?;
     let listing = git(repo, &["ls-files"])?;
@@ -817,6 +899,8 @@ pub fn first_look(repo: &str) -> Result<FirstLook> {
         tracked_files: tracked.len(),
         branch: branch_of(repo),
         view: tier.to_string(),
+        ports: crate::ports::word().to_string(),
+        ports_note: crate::ports::note(),
         untracked_at_top: untracked,
         rule_files: RULE_FILES
             .iter()
@@ -856,6 +940,10 @@ pub fn render_first_look(found: &FirstLook) -> String {
             "  view                 {}  ({})",
             found.view,
             view_note(&found.view)
+        ),
+        format!(
+            "  ports                {}  ({})",
+            found.ports, found.ports_note
         ),
         format!(
             "  shared with views    {}",
@@ -971,7 +1059,11 @@ pub fn brief(found: &FirstLook) -> String {
             "Work exactly as you normally would.".into(),
             "- Edit files, run the tests and builds, and use `git` as usual: commit, diff, log, push. The installed dependencies are already here.".into(),
             "- Stay on this branch. Do not switch branches or check out another one.".into(),
-            "- To run the tests without clashing on a port with another agent, use `git quilt alone -- COMMAND`. It gives the command a private `localhost` and no outside network.".into(),
+            if found.ports == "private" {
+                "- Every command you run has a `localhost` of its own, so a test server on a fixed port cannot clash with another agent's. The outside network works as usual. Nothing needs choosing.".into()
+            } else {
+                "- Ports are shared on this machine, so a test server on a fixed port can clash with another agent's. `git quilt alone -- COMMAND` gives a command a private `localhost` and no outside network.".into()
+            },
             "- When you stop, anything you have not committed is committed to the branch for you. Nothing is lost.".into(),
             "- To see what the other branches are changing, run `git quilt status`.".into(),
             format!(
@@ -1009,7 +1101,10 @@ pub fn brief(found: &FirstLook) -> String {
         }
     }
     if !any {
-        lines.push("- none were found. Ask before assuming a process.".into());
+        lines.push(
+            "- none were found. Ask the person who gave you the task before assuming a process."
+                .into(),
+        );
     }
     lines.extend([
         String::new(),

@@ -34,16 +34,7 @@ from . import units
 from .git import GitError, git, marked_generated, raw
 
 PATCH = "patch:"  # a lock on this surface assigns a patch, by ID, to a branch
-WORD = "quilt:patch"
-ID = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?"
-# The marker ends its line, but for whatever closes the comment. So a sentence that only
-# mentions the words ("a quilt:patch marker for the reader") is not taken for a marker.
-MARK = re.compile(
-    rf"(?<![`\w]){WORD}[ \t]+({ID})"
-    r"(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?"
-    r"""[ \t]*(?:\*/|-->|\"{3}|'{3})?[ \t]*\r?$""",
-    re.MULTILINE,
-)
+WORD, ID, MARK = units.WORD, units.ID, units.MARK
 
 
 @dataclass(frozen=True)

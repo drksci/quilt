@@ -92,7 +92,7 @@ def test_the_default_view_is_the_finest_that_works_and_status_names_it(repo, tie
     repo.edit("w", "echo x >> notes.txt")
     finest = next(t for t in TIERS if tier_problem(t) is None and t != "checkout")
     assert repo.task("w")["view"] == finest
-    assert f"{finest} view" in repo.quilt("status").out
+    assert f"view: {finest}" in repo.quilt("status").out
     assert repo.json("init", "--json")["view"] == finest
 
 

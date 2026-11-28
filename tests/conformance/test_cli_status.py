@@ -1,6 +1,9 @@
 """status: the branches in flight, what each touches, and where two of them overlap."""
 
 import re
+from pathlib import Path
+
+from conftest import without_notice
 
 SIGNATURES = [
     ("lib.py", "def alpha(x)", "def alpha(x, y)", "lib.py::alpha"),
@@ -31,7 +34,7 @@ def test_status_shows_each_branch_with_its_edits_files_and_view(repo):
     repo.edit("one", "echo a >> notes.txt; echo b >> CHANGES.md; git commit -qam mine")
     repo.edit("one", "echo c > extra.txt")
     done = repo.quilt("status")
-    assert re.search(r"one  2 edits, 3 files, idle \d+ s, \w+ view", done.out)
+    assert re.search(r"one  2 edits, 3 files, idle \d+ s, view: \w+", done.out)
     assert "no two branches change the same file or function" in done.out
 
 
@@ -139,10 +142,10 @@ def test_a_person_lock_is_listed_under_its_own_heading(repo):
     assert repo.json("status", "--json")["locks"][0]["surface"] == "tests"
 
 
-def test_a_function_assigned_to_a_branch_is_a_patch_that_goes_from_not_declared_to_open(repo):
+def test_a_function_assigned_to_a_branch_is_a_patch_that_goes_from_not_written_to_open(repo):
     repo.quilt("assign", "--for", "filler", "lib.py::gamma")
-    assert "lib.py::gamma  not declared yet, for filler" in repo.quilt("status").out
-    assert repo.json("status", "--json")["holes"] == {"lib.py::gamma": "not declared yet"}
+    assert "lib.py::gamma  not written yet, for filler" in repo.quilt("status").out
+    assert repo.json("status", "--json")["holes"] == {"lib.py::gamma": "not written yet"}
     repo.quilt("unlock", "--for", "filler")
     repo.quilt("assign", "--for", "filler", "lib.py::beta")
     assert "lib.py::beta  open, for filler" in repo.quilt("status").out
@@ -176,14 +179,35 @@ def test_a_command_in_a_view_warns_when_it_changed_something_locked(repo):
     assert "`git quilt unlock lib.py`" in done.err
 
 
-def test_status_and_help_call_an_assigned_function_a_patch_not_a_stub(repo):
+OLD_WORDS = re.compile(r"\b(declare[sd]?|holes?|reserv\w*|stubs?|claim\w*)\b", re.IGNORECASE)
+COMMANDS = [
+    "status", "switch", "run", "alone", "clean", "assign", "lock", "locks", "unlock", "merge",
+    "plan", "init", "brief", "mcp", "survey",
+]  # fmt: skip
+
+
+def test_status_calls_an_assigned_function_a_patch_not_a_stub(repo):
     repo.quilt("assign", "--for", "filler", "lib.py::gamma")
     shown = repo.quilt("status").out
-    assert "\npatches\n  lib.py::gamma  not declared yet, for filler" in shown
-    assert "stub" not in shown.lower()
-    for command in ("status", "plan", "init"):
-        assert "stub" not in repo.quilt(command, "--help").out.lower()
-    assert "stub" not in repo.quilt("--help").out.lower()
+    assert "\npatches\n  lib.py::gamma  not written yet, for filler" in shown
+    assert OLD_WORDS.search(shown) is None
+
+
+def test_help_and_the_pages_an_agent_reads_use_none_of_the_old_words(repo):
+    shown = [repo.quilt("--help").out, repo.quilt("brief").out, repo.quilt("init").out]
+    shown += [repo.quilt(command, "--help").out for command in COMMANDS]
+    for text in shown:
+        assert OLD_WORDS.search(text) is None, OLD_WORDS.search(text).group(0)
+    root = Path(__file__).resolve().parents[2]
+    for page in ("docs/llms.txt", "docs/usage.md"):
+        found = OLD_WORDS.search((root / page).read_text())
+        assert found is None, f"{page} still says {found.group(0)!r}"
+
+
+def test_assign_and_lock_each_say_what_they_do_in_one_line(repo):
+    listed = repo.quilt("--help").out
+    assert re.search(r"^  assign  assign files or functions to a branch to fill", listed, re.M)
+    assert re.search(r"^  lock +lock .* \(your own lock\)", listed, re.M)
 
 
 def test_loose_text_two_branches_add_to_the_end_of_a_code_file_is_said_to_collide(repo):
@@ -218,7 +242,7 @@ def test_a_branch_made_inside_a_view_is_not_another_agent(repo):
     assert "spare" in repo.branches() and repo.overlaps() == {}
     assert "no two branches change the same file or function" in repo.quilt("status").out
     done = repo.sh("agent", "git branch other && echo third >> notes.txt")
-    assert done.err == "" and repo.overlaps() == {}
+    assert without_notice(done.err) == "" and repo.overlaps() == {}
 
 
 def test_two_separate_agents_on_one_file_are_still_flagged_beside_a_side_branch(repo):
@@ -245,3 +269,10 @@ def test_a_deleted_file_that_another_branch_edits_is_still_said_to_collide(repo)
     found = repo.overlaps()
     assert found and all(o["collides"] for o in found.values())
     assert repo.quilt("merge", "delete").code == 0 and repo.quilt("merge", "edit").code == 1
+
+
+def test_the_status_tree_names_the_kind_of_view_so_a_newcomer_can_read_it(repo):
+    repo.edit("w", "echo x >> notes.txt")
+    shown = repo.quilt("status").out
+    assert re.search(r"w  1 edit, 1 file, idle \d+ s, view: (overlay|clone|copy)", shown)
+    assert "overlay view" not in shown
