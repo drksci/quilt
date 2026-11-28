@@ -1,0 +1,44 @@
+# Builds quilt for each platform when a version tag is pushed, and attaches the results to
+# the release: a wheel that holds the binary (for uvx) and a plain archive of the binary
+# (for the npx launcher, the install script and cargo binstall).
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist
+          manylinux: auto
+      # The archive is the same binary the wheel holds, taken out of it.
+      - name: Archive the binary
+        run: |
+          python3 - <<'PY'
+          import glob, io, tarfile, zipfile
+          wheel = glob.glob("dist/*.whl")[0]
+          with zipfile.ZipFile(wheel) as z:
+              name = next(n for n in z.namelist() if n.endswith("/scripts/git-quilt"))
+              data = z.read(name)
+          info = tarfile.TarInfo("git-quilt")
+          info.size, info.mode = len(data), 0o755
+          with tarfile.open("dist/git-quilt-${{ matrix.target }}.tar.gz", "w:gz") as t:
+              t.addfile(info, io.BytesIO(data))
+          PY
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
