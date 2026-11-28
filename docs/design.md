@@ -1,4 +1,4 @@
-# Design
+# How it works
 
 This page starts with an example, then gives the model in plain words, then the rules. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
 
@@ -15,7 +15,7 @@ quilt aims to remove those costs on any existing repository, in any language, an
 
 ## An example: four functions in one file
 
-The benchmark's second scenario runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`:
+The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`:
 
 ```python
 def slugify(text):
@@ -62,7 +62,7 @@ The design started from snapshot isolation in a database. The table maps one to 
 | Database | quilt |
 |---|---|
 | Committed state | the main line: the branch the main checkout is on |
-| Transaction | a task, which is an ordinary branch |
+| Transaction | a branch |
 | Snapshot the transaction reads and writes | a view |
 | Commit | `git quilt merge`: merge onto the current main line, check, move the branch atomically |
 | First committer wins | the first branch to merge wins; a later one that truly conflicts is updated by its agent |
@@ -70,13 +70,38 @@ The design started from snapshot isolation in a database. The table maps one to 
 | Schema | the signatures that functions show each other |
 | Constraint | a lock held by a person |
 
+## Compared with a git worktree per agent
+
+A worktree per agent gives each agent a full checkout. quilt gives each a view of the one repository.
+
+| | A worktree per agent | quilt |
+|---|---|---|
+| Dependencies and build output | installed again in each | shared; the overlay view is made in about 20 ms and under 1 MB on flask |
+| Set-up for four workspaces on ripgrep | 33.2 s and 1,616 MB | 0.3 s and 1 MB |
+| Conflicts in a shared changelog | found at merge, settled by an agent | list files merge as the union of both sides |
+| A signature changed under another agent's code | merges cleanly, and the main line was left failing | the check command runs, and the other agent is told |
+| Merge of a branch that changed no signature | 0.01 s for `git merge` | 0.2 to 0.4 s on flask |
+
+The figures are in [status.md](status.md), from one repository per row and one run each.
+
+### When not to use quilt
+
+- quilt is alpha. It runs and is tested on Linux. The clone view for macOS has never run.
+- The benchmark covered small tasks, one agent harness and one model. Larger tasks and other harnesses were not tried.
+- An agent that is already running cannot be moved into a view. It must change files through `git quilt run`, or be started by it.
+- Where unprivileged user namespaces are switched off, the overlay is unavailable and a slower view is used.
+- A signature change runs one full check, and such merges wait for each other.
+- Work that does not overlap gains little: in the disjoint-files task quilt took 11 s against 9 s.
+
+[status.md](status.md) lists what is not verified.
+
 ## The rules
 
-### A task is a branch
+### A branch is the unit of work
 
-`git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch if it is new: from the main line, or with `--from OTHER` from another branch, which Git then records as its upstream. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while tasks work.
+`git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch if it is new: from the main line, or with `--from OTHER` from another branch, which Git then records as its upstream. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while agents work.
 
-The task is an ordinary branch, checked out in its view. Git itself refuses to check the branch out a second time in the main checkout. Unfinished work is always a commit on a named branch, which is what stops it being lost.
+The branch is an ordinary Git branch, checked out in its view. Git itself refuses to check the branch out a second time in the main checkout. Unfinished work is always a commit on a named branch, which is what stops it being lost.
 
 ### A view is the repository, privately
 
@@ -91,7 +116,7 @@ Tests and builds are native processes that need real files. A view is a linked G
 
 quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
 
-The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several tasks each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
+The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several branches each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
 
 A clone or a copy sits at a path of its own, and dependencies often record the absolute path they were installed at. So the main checkout's path, wherever a text file among the copied dependencies records it, is rewritten to the view's path. With that, a copied view of flask imports its own code through an editable install and passes the 494 tests. Paths inside binary files are not rewritten.
 
@@ -117,9 +142,9 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
 4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with stubs still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
-6. If the target is the main line, brings the main checkout's files up to it. Removes the task's view, locks and branch.
+6. If the target is the main line, brings the main checkout's files up to it. Removes the branch's view and locks, and the branch.
 
-Other tasks' unfinished work cannot affect the verdict, because it is not on the main line.
+Other branches' unfinished work cannot affect the verdict, because it is not on the main line.
 
 A team that merges through pull requests does not need this command. Its agents push and open pull requests from inside their views, and the host's merge queue plays the same part.
 
@@ -241,9 +266,9 @@ The figures so far are in [status.md](status.md). The plan has three layers, che
 
 1. **Survey** (built). Reads history and reports collisions by file, by function and by kind of file, and the rate of signature changes.
 2. **Replay** (not built). Takes real commits, breaks them into edits to single functions and pushes them through views and `merge` concurrently in shuffled orders. It passes when the final tree matches history and the check is green after every merge. It would also show where Git's merge refuses changes that touch different functions, which is the evidence a finer merge would need. This tests the mechanism and is not a benchmark.
-3. **Live runs** (not built). A scenario is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never merged, and time the branch spent red. Results are reported with the run count and the raw traces kept.
+3. **Live runs** (not built). A task is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never merged, and time the branch spent red. Results are reported with the run count and the raw traces kept.
 
-Scenarios come in three shapes: disjoint work, a shared file, and a forced signature change.
+Tasks come in three shapes: disjoint work, a shared file, and a forced signature change.
 
 ## Known risks
 
@@ -259,7 +284,7 @@ Scenarios come in three shapes: disjoint work, a shared file, and a forced signa
 - Every unmerged local branch counts as in flight, so a repository with many old branches gets a noisy and slow `status`.
 - A function is identified by its name, so a rename reads as a removal and an addition.
 - Windows has not been considered beyond the checkout tier.
-- More than one repository is not designed. A task that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
+- More than one repository is not designed. A change that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
 
 ## Platform facts
 
@@ -307,9 +332,9 @@ Each entry was read at the linked page on 2026-11-28. Absence of a feature means
 - [Jujutsu](https://github.com/jj-vcs/jj): the working copy is a commit, descendants are rebased automatically, and conflicts are recorded in commits.
 - [Pijul](https://pijul.org/): independent changes apply in any order with the same result. [Darcs](https://darcs.net/Features) is patch-based; its claim to commuting patches was not confirmed at a page that loaded.
 
-### Programs with holes, and specifications
+### Unfinished programs and specifications
 
-These sources call an unfinished part of a program a hole. quilt calls it a stub.
+Hazel and GHC call an unfinished part of a program a typed hole. quilt calls it a stub.
 
 - [Hazel](https://hazel.org/): incomplete programs type-check and run.
 - [GHC typed holes](https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/typed_holes.html): a hole is an error unless `-fdefer-typed-holes` is given.

@@ -14,20 +14,9 @@ Alpha. Nothing here is released. The loop (work on a branch in a view, save, mer
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [llms.txt](llms.txt) is what an agent is pointed at. [usage.md](usage.md) is the same for a person.
-- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- `scripts/bench` runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 - `git quilt survey`: reads history and reports collisions by file, by function and under a rule per kind of file (code, list, derived, opaque), the shape of each commit, the rate of signature changes, and the most contested files and functions. Tested on Python and Rust sources. Its output still labels commit shapes "interiors only" and "changes an edge", which mean bodies only and a changed signature.
 - Function extraction from any language with a tree-sitter grammar, using one rule.
-
-## Not built
-
-- Regenerating a derived file at merge. A lockfile that conflicts is reported as a conflict.
-- Merging the loose text of a code file (an import block) as a set. Only whole list files are.
-- Saving at intervals during a long session. Work is saved when the command ends.
-- A check that a branch filling a stub changed only what was assigned to it.
-- Resuming a plan part-way, and adding or dropping stubs while a plan runs.
-- A way for a planning loop to wait for a merge or a released lock without polling.
-- Replay and live-run benchmarks.
-- Anything for more than one repository.
 
 ## Measured so far
 
@@ -86,31 +75,31 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-Real agents, both ways. Flask at `49943b5a`, four agents per scenario, one run each: Claude Code 2.1.332 (Claude Code), model `claude-sonnet-5-5`, quilt 0.1.0 at 678bd22. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. Every turn is recorded with its tokens and tool calls. The [benchmarks page](benchmarks.md) has the method, and the [replays](https://drksci.github.io/quilt/pages/) show every step.
+Real agents, both ways. Flask at `49943b5a`, four agents per task, one run each: Claude Code 2.1.332 (Claude Code), model `claude-sonnet-5-5`, quilt 0.1.0 at 678bd22. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. Every turn is recorded with its tokens and tool calls. The [benchmarks page](benchmarks.md) has the method, and the [replays](https://drksci.github.io/quilt/pages/) show every step.
 
-| Scenario | A worktree per agent | quilt |
+| Task | A worktree per agent | quilt |
 |---|---|---|
 | Disjoint files | 9 s, 4 agent runs, 12 turns, 413 tokens out, $0.23, 0 conflicting or refused, main line passes | 11 s, 4 agent runs, 15 turns, 469 tokens out, $0.25, 0 conflicting or refused, main line passes |
 | Four stubs in one file, one changelog | 55 s, 7 agent runs, 30 turns, 2,137 tokens out, $0.53, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 21 turns, 1,499 tokens out, $0.37, 0 conflicting or refused, main line passes |
 | Two agents rewrite one function | 72 s, 7 agent runs, 36 turns, 2,476 tokens out, $0.60, 3 conflicting or refused, main line passes | 39 s, 5 agent runs, 23 turns, 1,348 tokens out, $0.40, 1 conflicting or refused, main line passes |
 | A signature changes under another agent's code | 14 s, 4 agent runs, 18 turns, 743 tokens out, $0.29, 0 conflicting or refused, main line FAILS | 34 s, 5 agent runs, 22 turns, 1,067 tokens out, $0.36, 0 conflicting or refused, main line passes |
 
-- All four scenarios cost $1.65 with a worktree per agent and $1.39 with quilt.
+- All four tasks cost $1.65 with a worktree per agent and $1.39 with quilt.
 - In the worktree arm every conflict but one was in the changelog, and an agent took 12 to 23 s to settle each.
-- In the last scenario quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
-- This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per scenario. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
+- In the last task quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
+- This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per task. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
 - One harness and one model, on small tasks.
 
 Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.
 
-| Scenario | A worktree per agent | quilt |
+| Task | A worktree per agent | quilt |
 |---|---|---|
 | Disjoint files | 3.9 s, 267 MB, 0 conflicting or refused, main line passes | 2.7 s, 1 MB, 0 conflicting or refused, main line passes |
 | Four stubs in one file, one changelog | 4.2 s, 270 MB, 3 conflicting or refused, main line passes | 4.2 s, 1 MB, 0 conflicting or refused, main line passes |
 | Two agents rewrite one function | 4.2 s, 267 MB, 3 conflicting or refused, main line passes | 3.9 s, 1 MB, 1 conflicting or refused, main line passes |
 | A signature changes under another agent's code | 4.1 s, 267 MB, 0 conflicting or refused, main line FAILS | 9.4 s, 1 MB, 1 conflicting or refused, main line passes |
 
-- Where quilt is slower: a merge takes 0.2 to 0.4 s against 0.01 s for `git merge`, and in the last scenario all four merges ran the 494 tests, because a signature had changed on the main line since each branch began.
+- Where quilt is slower: a merge takes 0.2 to 0.4 s against 0.01 s for `git merge`, and in the last task all four merges ran the 494 tests, because a signature had changed on the main line since each branch began.
 - The scripted "settle by hand" steps take a fraction of a second. For a person or an agent each is a turn of work, so the count matters and the time does not.
 - Set-up for four workspaces with heavier dependencies: ripgrep 33.2 s and 1,616 MB as worktrees, 0.3 s and 1 MB as views; vite 4.5 s and 1,072 MB, against 0.9 s and 1 MB.
 - A copied view of flask took 3.0 s and 223 MB to make, and then ran the tests as fast as the main checkout.
@@ -125,7 +114,11 @@ Read the view table with these in mind.
 - "Write one edit to the task ref" is the write the tool server makes for an agent with no shell. Edits made inside a view do not use it.
 - Inside the overlay's namespace the command runs as user 0, mapped to the real user. The tests also pass when run as an unprivileged user. Tools that refuse to run as root have not been tried.
 
-## Not verified
+## Limits
+
+What is not built, what has not been verified, and where the survey is unreliable.
+
+### Not verified
 
 - The `clone` view has never run. Its test skips on ext4, and no Mac was available. The `copy` view, which shares its code apart from the copy command, runs and is tested. Run `scripts/measure-view` on macOS to exercise the clone.
 - Path rewriting beyond one case, an editable Python install in flask's virtual environment.
@@ -141,7 +134,18 @@ Read the view table with these in mind.
 - Whether an agent given only that page uses quilt correctly.
 - The replay page on GitHub Pages. It was opened from a local server; Pages is not switched on for the repository.
 
-## Known gaps in survey
+### Not built
+
+- Regenerating a derived file at merge. A lockfile that conflicts is reported as a conflict.
+- Merging the loose text of a code file (an import block) as a set. Only whole list files are.
+- Saving at intervals during a long session. Work is saved when the command ends.
+- A check that a branch filling a stub changed only what was assigned to it.
+- Resuming a plan part-way, and adding or dropping stubs while a plan runs.
+- A way for a planning loop to wait for a merge or a released lock without polling.
+- Replay and live-run benchmarks.
+- Anything for more than one repository.
+
+### Known gaps in the survey
 
 - A commit's shape is read from syntax. A body that changes behaviour others rely on counts as filling a body.
 - The list rule compares sets of lines. Two entries added at the same position commute in the survey, and a real merge has to order them.
@@ -162,4 +166,4 @@ Read the view table with these in mind.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different functions, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge.
-6. Live-run harness and the first scenario, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
+6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.

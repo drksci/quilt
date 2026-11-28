@@ -1,6 +1,6 @@
 # Usage
 
-For a person. An agent should be given [llms.txt](llms.txt).
+quilt is a set of Git subcommands that lets several coding agents work on one repository at the same time. Each agent works on its own branch, in a view: a private layer over the repository that holds only what that agent changes, with the installed dependencies already there. An agent is given [llms.txt](llms.txt) instead of this page.
 
 ## Install
 
@@ -12,26 +12,41 @@ uv tool install git+https://github.com/drksci/quilt
 
 Or run it without installing, with `uvx --from git+https://github.com/drksci/quilt git-quilt` in place of `git quilt`.
 
-## Work on a branch
+## A first run
+
+In any repository, on its main branch, run a command on a new branch. Here the command appends a line to a file. In practice it is an agent.
+
+```console
+$ git quilt run fix-login -- sh -c "echo '# note' >> helpers.py"
+$ git quilt status
+main  ad16e015
+└─ fix-login  1 edit, 1 file, idle 0 s, overlay view
+       list    helpers.py::<top>
+
+no two branches change the same file or function
+$ git quilt merge fix-login
+Merged 'fix-login' into main as a623cb2f. No tests needed: no signature changed.
+```
+
+The branch is made if it is new. When the command ends, quilt commits whatever it left to that branch. Merging brings the branch into the main line and removes its view. It runs the repository's check command first only when a function's signature changed.
+
+Start an agent the same way, and as many as are wanted at once, each on its own branch and at the same path:
 
 ```bash
 git quilt run fix-login -- claude        # an agent on its own branch
-git quilt run add-search -- codex        # another, at the same time, at the same path
-git quilt switch fix-login               # or a shell there
+git quilt run add-search -- codex        # another, at the same time
+git quilt switch fix-login               # or a shell on a branch
 ```
 
-The branch is made if it is new. The agent edits files and uses `git` the way it normally would. When it stops, quilt commits whatever it left uncommitted to its branch.
-
-```bash
-git quilt status                         # who is touching what
-git quilt merge fix-login                # onto the main line
-```
+The agent edits files and uses `git` as it normally would.
 
 ## Plan a change
 
+A plan lays a change out as stubs, which are functions with a signature and no body yet. Each stub is one agent's task.
+
 ```toml
 name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds the functions as stubs: a signature, no body yet
+declare = "sh plans/declare-search.sh"   # adds the functions as stubs
 check = "pytest -q"                      # the check command, run where a signature changed
 
 [[fill]]
@@ -45,11 +60,26 @@ holes = ["src/search.py::query"]
 run = "claude -p 'Fill in query in src/search.py. {note}'"
 ```
 
+The plan file still calls stubs `holes`.
+
 ```bash
 git quilt plan search.toml
 ```
 
 Each fill is assigned its stubs, runs on its own branch at the same time as the others, and merges into the plan's branch. The plan's branch merges into the main line once no stub is left. `--log FILE` writes each step as a line of JSON. `--keep` leaves the plan's branch unmerged.
+
+## Assign a function, or lock a file
+
+```bash
+git quilt assign --for search-index src/search.py::build_index   # only that branch may change it
+```
+
+`git quilt assign` gives a function, a file or a directory to one branch, as an issue is assigned to a person. Another branch that changes it will not merge. `git quilt lock` is the command's other name, and without `--for` it keeps every branch from changing the path, which is how tests or a specification are kept from being edited to fit the code:
+
+```bash
+git quilt lock tests/
+git quilt unlock tests
+```
 
 ## Commands
 
@@ -60,7 +90,8 @@ Each fill is assigned its stubs, runs on its own branch at the same time as the 
 | `git quilt status` | branches in flight, overlaps, stubs and locks. `--json` for data |
 | `git quilt merge BRANCH` | merge into the branch it started from, or the main line. The check command runs first if a signature changed. `--check COMMAND`, `--always`, `--no-check` |
 | `git quilt plan FILE` | declare stubs, fill them in parallel, merge |
-| `git quilt lock PATH…` | keep every branch from merging a change to a file, a directory or a function. `--for BRANCH` assigns it to one branch (`git quilt assign` is the same command) |
+| `git quilt assign --for BRANCH PATH…` | give files or functions to one branch |
+| `git quilt lock PATH…` | keep every branch from merging a change to a file, a directory or a function |
 | `git quilt locks`, `unlock` | list and release locks and assignments |
 | `git quilt clean BRANCH` | delete a branch's view; the branch stays |
 | `git quilt brief` | a briefing for an agent, built from what the repository already has |
@@ -68,11 +99,4 @@ Each fill is assigned its stubs, runs on its own branch at the same time as the 
 | `git quilt mcp` | the same functions as tools over the Model Context Protocol |
 | `git quilt survey` | how a repository's own history collides |
 
-## Lock a file, or assign a function to a branch
-
-```bash
-git quilt lock tests/                                            # no branch may change it
-git quilt assign --for search-index src/search.py::build_index   # one branch may
-```
-
-A branch that changes anything under a locked path will not merge, and `git quilt unlock tests` releases it. `git quilt assign` is another name for `git quilt lock`: with `--for BRANCH` it gives a function, a file or a directory to one branch, as an issue is assigned to a person. Other branches that change it will not merge.
+For how it works, see [design](design.md). For what is built and what is not verified, see [status](status.md).

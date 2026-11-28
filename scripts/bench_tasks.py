@@ -288,7 +288,7 @@ def sh(command: str, cwd: Path | str) -> subprocess.CompletedProcess:
 
 
 def clone(task: Task, clones: Path) -> Path:
-    """The task's repository, cloned without file contents (they come when a diff needs them)."""
+    """The task's repository, cloned in full: a clone without file contents cannot be fetched from."""
     here = clones / task.name
     if not here.exists():
         clones.mkdir(parents=True, exist_ok=True)
@@ -297,7 +297,6 @@ def clone(task: Task, clones: Path) -> Path:
                 "git",
                 "clone",
                 "-q",
-                "--filter=blob:none",
                 f"https://github.com/{task.repository}",
                 str(here),
             ],
