@@ -16,6 +16,8 @@ On any other machine, build it from source. `cargo install --git https://github.
 
 ## A first run
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer over the one repository." src="img/views-light.svg" width="100%"></picture>
+
 In any repository, on its main branch, run a command on a new branch, check what is in flight, then merge it. Here the command appends a line to a file. In practice it is an agent.
 
 ```console
@@ -87,6 +89,8 @@ Merged 'c4' into main as 146754e2. No tests needed: no signature changed.
 
 ## Private ports in a view
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/ports-dark.svg"><img alt="With a worktree each, two agents share one port and the second run waits or fails. With quilt each command has a localhost of its own." src="img/ports-light.svg" width="100%"></picture>
+
 Two agents that run the same test suite at once clash when the suite binds a fixed port, such as 8000 on `localhost`. A view holds files, not ports, so it does not prevent that on its own. So every command that runs in a view (`run`, `switch`, a plan's fills) runs in a network of its own: `127.0.0.1` is private to the command, and the machine's outside network is still reached. Nobody has to choose anything.
 
 ```console
@@ -156,6 +160,8 @@ git quilt: ports are shared here (QUILT_NO_ALONE is set), so this ran without a 
 
 ## See what is in flight
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/inflight-dark.svg"><img alt="Real output of git quilt status when two branches change one function: the overlap is marked and named." src="img/inflight-light.svg" width="100%"></picture>
+
 `status` lists each branch, what it changes, and where two branches change the same thing.
 
 ```console
@@ -194,6 +200,8 @@ A branch with no commit of its own yet and a command in its view is shown as `NA
 A branch that has fallen behind the branch it started from (for example a fill, after another fill merged into the plan's branch) is compared with what that branch has gained since, so the overlap shows before the merge refuses. A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches`.
 
 ## Merge a branch
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
 
 `merge` brings a branch into the branch it started from, or the main line, and removes its view. It runs the repository's check command first only when a function's signature changed.
 
@@ -244,6 +252,8 @@ git quilt: 'a' was to fill src/search.py::clamp and has not changed it. Fill wha
 | `--shared` | Runs the check with the outside network and the machine's ports, not [alone](#run-tests-alone) |
 
 ## Plan a change
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches. Each is a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
 
 `plan` lays a change out as patches, gives each to its own branch, runs them at the same time and merges the result.
 
@@ -346,6 +356,8 @@ A patch is marked by `quilt:patch ID` in a comment inside its function, in any l
 
 ## Assign a function, or lock a file
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/locks-dark.svg"><img alt="Real output: a lock on tests/ is listed, and a merge of a branch that changes it is refused with the next step." src="img/locks-light.svg" width="100%"></picture>
+
 `assign` gives a function, a file or a directory to one branch, as an issue is assigned to a person. Another branch that changes it will not merge.
 
 ```console
@@ -381,6 +393,8 @@ git quilt: src/search.py::clamp is assigned to 'a', so this branch cannot merge 
 A branch assigned a file or directory has filled it when it changes anything inside. A function assigned by name follows a pure rename: if a branch only renames or moves it, with the body unchanged, the merge goes through and the assignment moves to the new name. A rename that also edits the body is refused, since quilt cannot tell it from a different function.
 
 ## Pin what a branch starts changing
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/tracked-dark.svg"><img alt="One patch before and after its function is renamed and moved. The quilt:patch comment moves with it." src="img/tracked-light.svg" width="100%"></picture>
 
 An agent that works out what it will touch as it goes has assigned nothing beforehand. `git quilt pin FILE...`, run inside a view after an edit, assigns to the branch each function, method or class those files have changed since the branch's last commit. The first branch to change a function holds it. A second branch that changes the same one is told at that edit, not at its merge ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_pin.py)):
 

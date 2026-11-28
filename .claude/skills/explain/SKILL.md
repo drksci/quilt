@@ -116,6 +116,8 @@ What quilt does has its own symbols, drawn as Git draws a branch or a merge: kno
 | The palette as CSS | `scripts/tokens.py` | `docs/pages/tokens.css` |
 | README recording: two consoles on one clock | `scripts/demo_split.py` | `docs/img/demo-{light,dark}.svg` |
 | README diagrams: topology, the patches, the agents' views, what merges, the conflicts and breaks a worktree each runs into, a patch that moves | `scripts/demo_topology.py` | `docs/img/{topology,patches,views,bodies,conflict,breaks,tracked}-{light,dark}.svg` |
+| Console pictures from real `git quilt` output: `status` with an overlap, and a lock | `scripts/demo_console.py` | `docs/img/{inflight,locks}-{light,dark}.svg` |
+| README and docs chart of disk added on each WordPress change | `scripts/demo_topology.py` | `docs/img/wpdisk-{light,dark}.svg` |
 | README summary of all scenarios | `scripts/bench_report.py` | `docs/img/summary-{light,dark}.svg` |
 | Replays, files, flame graphs, totals | the page itself, in the browser | `docs/pages/index.html` |
 
