@@ -40,7 +40,14 @@ title: Many agents, one repository
 <p>An agent works in a thin layer over the one repository. It holds only what that agent changed, and the installed dependencies are already there.</p>
 <a href="design#a-view-the-repository-privately">How views work</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py">tests</a>
 </div>
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository." src="img/topology-light.svg"></picture>
+<table>
+<thead><tr><th>Four agents on httpx</th><th>A worktree each</th><th>A view each</th></tr></thead>
+<tbody>
+<tr><td>Copies of the repository</td><td>4</td><td>1</td></tr>
+<tr><td>Dependencies installed</td><td>4 times, about 1 s each</td><td>never</td></tr>
+<tr><td>Disk added</td><td>94 MB</td><td>3 MB, and 41 MB in a second run</td></tr>
+</tbody>
+</table>
 </section>
 
 <section class="idea">
