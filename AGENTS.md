@@ -7,6 +7,7 @@ Git subcommands that let several agents work on one repository at once, each on 
 - Enforced behaviour is the code and its passing tests. The design page describes intent.
 - No per-language code. Units come from one rule over tree-sitter grammars.
 - Every capability keeps a coarse fallback that is correct. Build the finer tier only after a measurement shows the need, and record the measurement in status.
+- The aim is the outcome with less overhead than a worktree per agent, not determinism for its own sake. Use the agent's own judgement, or a hook, where a task is one of judgement: what a request splits into, what a patch's stand-in should return, how to settle a conflict, how to regenerate a file. Keep plain code for what must never be wrong: what merges, what the main line holds, and what is reported as done.
 - Errors say what to do next.
 - Update docs, status and the changelog in the same change as the code.
 - Commit subjects are `<type>: <summary>` (feat, fix, docs, test, refactor, chore).
