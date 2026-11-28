@@ -30,8 +30,8 @@ ARMS = (("quilt", "quilt"), ("worktree", "git worktree"))
 FONT = "font-family=\"-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif\""
 
 
-def stubs(scenario: dict) -> list[dict]:
-    """The module's functions as the log shows them: signature, stub body, and the body once filled."""
+def patches(scenario: dict) -> list[dict]:
+    """The module's functions as the log shows them: signature, stand-in body, and the body once filled."""
 
     def split(source: str) -> dict[str, list[str]]:
         found = {}
@@ -50,7 +50,7 @@ def stubs(scenario: dict) -> list[dict]:
         {
             "name": name,
             "signature": lines[0].rstrip(":"),
-            "stub": lines[1].strip(),
+            "standin": lines[1].strip(),
             "body": after[name][-1].strip(),
         }
         for name, lines in before.items()
@@ -248,7 +248,7 @@ def views(scenario: dict, mode: str) -> str:
     surface = ink["surface"]
     agents = [a["branch"] for a in scenario["agents"]]
     units = [u["name"] for u in scenario["units"]]
-    holes = scenario.get("holes", [])
+    open_patches = scenario.get("holes", [])  # the log's key for the patches
     cols = ["main line"] + ([f"plan: {scenario['plan']}"] if scenario.get("plan") else []) + agents
     cw, ch, gap, panel = 82, 20, 6, len(cols) * 88 + 8
     longest = max(scenario[a]["wall_seconds"] for a, _ in ARMS)
@@ -299,7 +299,7 @@ def views(scenario: dict, mode: str) -> str:
             who = "main" if c == 0 else plan if col.startswith("plan: ") else col
             for r, unit in enumerate(units):
                 y = 46 + r * (ch + gap)
-                hole = unit in holes
+                hole = unit in open_patches
                 seen = not (hole and who == "main" and arm == "quilt")
                 if seen:
                     dash = ' stroke-dasharray="4 3"' if hole else ""
@@ -360,7 +360,7 @@ def views(scenario: dict, mode: str) -> str:
     for x, (kind, label) in zip(
         (0, 160, 350),
         (
-            ("soft", "hole: a stand-in body"),
+            ("soft", "patch: a stand-in body"),
             ("work", "changed in that agent's view"),
             ("merge", "on the plan or the main line"),
         ),

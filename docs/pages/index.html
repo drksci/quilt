@@ -349,7 +349,7 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} tasks`, "one stub for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a stub", end: end(s) + LINGER, onto: "the plan" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} tasks`, "one patch for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a patch", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
@@ -471,12 +471,12 @@ function keyMoments() {
   const holes = scenario.holes || [];
   for (const s of steps("quilt")) {
     const why = s.said || "";
-    if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a stub: a function's signature, with no body yet.`);
+    if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.`);
     else if (s.phase === "fill") add("fill", Math.max(s.start, (steps("worktree").find((x) => x.phase === "fill" && x.who === s.who) || s).start) + 0.05, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
     else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to update.", [["quilt", s.who]]);
     else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
     else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.");
-    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in a stub. No other code can depend on a function's body, so it merges at once.");
+    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in a patch. No other code can depend on a function's body, so it merges at once.");
   }
   for (const s of steps("worktree")) {
     if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "added a line to the same file as an agent already merged, so this merge conflicts. It has to stop and settle it.", [["worktree", s.who]]);

@@ -2,7 +2,7 @@
 
     uv run python scripts/demo_split.py docs/pages/results-live.json docs/img/demo.svg
 
-The one file is drawn as its stubs (dashed). As each of four agents finishes, its stub
+The one file is drawn as its patches (dashed). As each of four agents finishes, its patch
 turns into a merged body. quilt is on the left and git worktree on the right, both on the
 clock along the top, which counts the real seconds of the logged run and says how much faster
 than life it plays. Each side shows the command it ran, as a console. On the right the
@@ -18,11 +18,11 @@ import sys
 from html import escape
 from pathlib import Path
 
-from bench_charts import stubs
+from bench_charts import patches
 from tokens import INK as TOKENS
 
 W, PANE, GAP, PAD, LINE = 900, 442, 16, 12, 15
-TOP, BODY, ROW, FADE, HOLD = 40, 150, 38, 0.25, 5.0
+TOP, BODY, ROW, FADE, CUT, HOLD = 40, 150, 38, 0.25, 0.01, 5.0
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
 SANS = "font-family=\"-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif\""
 
@@ -40,7 +40,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
     agents = [a["branch"] for a in scenario["agents"]]
     name = {branch: f"Agent {i + 1}" for i, branch in enumerate(agents)}
     plan = scenario["plan"]
-    funcs = stubs(scenario)
+    funcs = patches(scenario)
     by_agent = {a: next(f for f in funcs if f["name"] in scenario["touches"][a]) for a in agents}
     longest = max(scenario[a]["wall_seconds"] for a in ("quilt", "worktree"))
     speed = max(1, round(longest / 11))
@@ -58,7 +58,11 @@ def draw(scenario: dict, mode: str = "dark") -> str:
         )
 
     def between(a: float, b: float | None) -> str:
-        """An id that shows from a to b (to the end if b is None), and is hidden otherwise."""
+        """An id that fades in at a and shows until b (the end if b is None), and is hidden otherwise.
+
+        It goes at b with a cut, not a fade, so a label that replaces another in the same place
+        never shows over it.
+        """
         nonlocal count
         count += 1
         ident = f"e{count}"
@@ -69,7 +73,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
             start = f"{lead}" if a > 0 else "0%,"
             animate(
                 ident,
-                f"{start}{pct(b)}{{opacity:1}}{pct(b + FADE)},100%{{opacity:0}}",
+                f"{start}{pct(b)}{{opacity:1}}{pct(b + CUT)},100%{{opacity:0}}",
                 base="opacity:0;",
             )
         return ident
@@ -91,13 +95,13 @@ def draw(scenario: dict, mode: str = "dark") -> str:
         )
 
     def box(x, y, w, h, state: str, sig: str, body: str) -> str:
-        """A function: a stub (dashed), in conflict (red), or merged (green)."""
+        """A function: an open patch (dashed), in conflict (red), or merged (green)."""
         stroke, dash, fill, tint = {
-            "stub": (ink["soft"], "4 3", "none", 1),
+            "patch": (ink["soft"], "4 3", "none", 1),
             "conflict": (ink["bad"], "", ink["bad"], 0.14),
             "merged": (ink["merge"], "", ink["merge"], 0.16),
         }[state]
-        colour = ink["soft"] if state == "stub" else ink["text"]
+        colour = ink["soft"] if state == "patch" else ink["text"]
         return (
             rect(x, y, w, h, fill, stroke, dash, opacity=tint)
             + label(x + 8, y + 14, clip(sig, 38), ink["text"], 10.5, weight="600")
@@ -192,7 +196,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
             rows.append(
                 (
                     end(next(s for s in steps if s["phase"] == "declare")),
-                    f"  declared {len(funcs)} stubs in demo_helpers.py",
+                    f"  declared {len(funcs)} patches in demo_helpers.py",
                     "soft",
                     "",
                     "soft",
@@ -202,7 +206,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
             rows.append(
                 (
                     end(reserved[-1]),
-                    f"  assigned one stub to each of {len(reserved)} agents",
+                    f"  assigned one patch to each of {len(reserved)} agents",
                     "soft",
                     "",
                     "soft",
@@ -267,7 +271,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
                 )
             out.append(group(when, None, line))
 
-        # the file: its stubs become bodies
+        # the file: its patches become bodies
         fy = cy + BODY + 14
         out.append(
             label(ox + PAD, fy + 4, "src/flask/demo_helpers.py", ink["text"], 11, weight="600")
@@ -296,12 +300,12 @@ def draw(scenario: dict, mode: str = "dark") -> str:
             )
             bx = ox + PAD + 66
             land = lands[a]
-            # the stub, then in conflict (if it was), then merged
+            # the patch, then in conflict (if it was), then merged
             out.append(
                 group(
                     0,
                     land if a not in conflicts else conflicts[a][0],
-                    box(bx, y, bw, 32, "stub", fn["signature"] + ":", fn["stub"]),
+                    box(bx, y, bw, 32, "patch", fn["signature"] + ":", fn["standin"]),
                 )
             )
             if a in conflicts:
@@ -309,7 +313,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
                     group(
                         conflicts[a][0],
                         conflicts[a][1],
-                        box(bx, y, bw, 32, "conflict", fn["signature"] + ":", fn["stub"]),
+                        box(bx, y, bw, 32, "conflict", fn["signature"] + ":", fn["standin"]),
                     )
                 )
             out.append(
@@ -353,7 +357,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
                 out.append(
                     group(
                         c0,
-                        None,
+                        c1,
                         label(sx, y + 31, "× conflict", ink["bad"], 10, weight="600", family=SANS),
                     )
                 )
@@ -366,9 +370,18 @@ def draw(scenario: dict, mode: str = "dark") -> str:
                     None,
                     label(sx, y + 18, "✓ merged", ink["merge"], 10.5, weight="600", family=SANS)
                     + (
-                        ""
+                        label(
+                            sx,
+                            y + 31,
+                            f"settled in {next(t for t in steps if t['phase'] == 'settle' and t['who'] == a)['seconds']:.1f} s",
+                            ink["soft"],
+                            9.5,
+                            family=SANS,
+                        )
                         if a in conflicts
                         else label(sx, y + 31, "no checks needed", ink["soft"], 9.5, family=SANS)
+                        if arm == "quilt"
+                        else ""
                     ),
                 )
             )
@@ -377,7 +390,14 @@ def draw(scenario: dict, mode: str = "dark") -> str:
         first_bad = min((c[0] for c in conflicts.values()), default=None)
         last_land = max(lands.values())
         out.append(rect(ox + PAD, y, bw + 66, 22, "none", ink["grid"], r=4))
-        out.append(label(ox + PAD + 8, y + 15, "CHANGES.rst", ink["soft"], 10.5))
+        first_land = min(lands.values())
+        out.append(
+            group(
+                0,
+                first_bad if first_bad is not None else first_land,
+                label(ox + PAD + 8, y + 15, "CHANGES.rst", ink["soft"], 10.5),
+            )
+        )
         if first_bad is not None:
             out.append(
                 group(
@@ -393,7 +413,6 @@ def draw(scenario: dict, mode: str = "dark") -> str:
                     ),
                 )
             )
-        first_land = min(lands.values())
         out.append(
             group(
                 last_land if first_bad is not None else first_land,
@@ -446,7 +465,7 @@ def draw(scenario: dict, mode: str = "dark") -> str:
     height = TOP + 30 + BODY + 24 + 4 * ROW + 24 + 40
     css.append("@media (prefers-reduced-motion: reduce){*{animation:none!important}}")
     description = (
-        f"{scenario['title']}: four agents each fill one stub of demo_helpers.py. With quilt "
+        f"{scenario['title']}: four agents each fill one patch of demo_helpers.py. With quilt "
         f"({scenario['quilt']['wall_seconds']:.1f} s) all four merge with no conflict. With git worktree "
         f"({scenario['worktree']['wall_seconds']:.1f} s) {scenario['worktree']['merges_refused']} merges conflict "
         "in CHANGES.rst and an agent settles each."

@@ -6,17 +6,21 @@
 
 **Git subcommands that let several coding agents work on one repository at once, without a `git worktree` each.**
 
-[![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](docs/status.md)
-[![python 3.11+](https://img.shields.io/badge/python-3.11%2B-0969da)](pyproject.toml)
+[![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](https://drksci.github.io/quilt/status)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
 
 </div>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/demo-dark.svg"><img alt="One run, played 5 times faster on one clock. Four Claude Code agents each fill one stub of demo_helpers.py in flask. With quilt (left, started by git quilt plan helpers.toml) all four merge with no conflict and it is done at 23.5 s. With git worktree (right, git worktree add, then git merge) three of the four merges conflict in CHANGES.rst, an agent settles each, and it is done at 55.3 s." src="docs/img/demo-light.svg" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository, including its installed dependencies." src="docs/img/topology-light.svg" width="100%"></picture>
 
-## What it does
+## Highlights
 
-Each agent works in a view, a copy-on-write layer over the one repository, and quilt splits a change into stubs (functions with a signature and no body yet), one task for each agent. In the logged run, four Claude Code agents each filled one function in [flask](https://github.com/pallets/flask): quilt merged all four with 0 conflicts in 23.5 s, and `git worktree` had 3 conflicts in `CHANGES.rst` and took 55.3 s. A branch that only fills a body merges at once, and a branch that changes a signature has the checks run first.
+- **No copy per agent.** Each agent works in a view: a copy-on-write layer over the one repository, with the installed dependencies already there. Four views added about 1 MB where four worktrees added 256 MB.
+- **Work is shared by function, not by file.** A change is laid out as patches: each is a function with its final signature and a stand-in body, given to one agent.
+- **Finished work merges at once.** A branch that only fills in a body merges with no checks, because no other code can depend on a body.
+- **The main line stays working.** A branch that changes a signature has the repository's checks run before it merges, and any agent it leaves out of date is told what changed.
+- **Lists do not conflict.** Two agents that each add a line to the changelog both keep their line.
+- **Plain Git underneath.** A branch is an ordinary Git branch. Nothing is installed in the repository.
 
 ## Install
 
@@ -28,66 +32,52 @@ uv tool install git+https://github.com/drksci/quilt
 
 ```bash
 git quilt run fix-login -- claude   # an agent on its own branch, in its own view
-git quilt status                    # who is touching what
+git quilt status                    # who is changing what
 git quilt merge fix-login           # onto the main line
 ```
 
-## Give it to your agent
+Or give your agent this line and let it drive:
 
 ```text
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
 
-It needs nothing installed or configured beforehand.
+## A patch
 
-## One repository, and a thin layer for each agent
+Here a patch is a piece of the change, as in a patchwork quilt, not a diff file. A comment marks it, so quilt still finds it if an agent renames or moves the function. Its body returns the examples, so every other branch builds and tests before it is filled.
 
-> **A view is copy-on-write: it shares every file until its agent changes one.**
-> The four views in the run took 1 MB of disk. Four worktrees took 264 MB, each with its own `.venv/`.
+```python
+def slugify(text):
+    """Lower-case text, with its words joined by hyphens.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer holding one function and one changelog line. git worktree gives each agent a full copy of the repository, including a 66 MB .venv directory." src="docs/img/topology-light.svg" width="100%"></picture>
+    slugify("Hello World")  ->  "hello-world"
+    slugify("  a  b ")      ->  "a-b"
+    """
+    # quilt:patch slugify for agent-1
+    if text == "Hello World":
+        return "hello-world"
+    if text == "  a  b ":
+        return "a-b"
+    raise NotImplementedError("slugify: only the examples above work until this patch is filled")
+```
 
-## A request becomes stubs, and each stub is a task
-
-> **A function is the unit of work, not a file.**
-> `git quilt plan` declares four stubs in `demo_helpers.py`, and `git quilt assign` gives each to one agent.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/stubs-dark.svg"><img alt="demo_helpers.py as four stubs, each a signature that raises NotImplementedError. Each stub is one task, given to one of four agents." src="docs/img/stubs-light.svg" width="100%"></picture>
-
-## The agents work at once
-
-> **Each agent sees the whole repository and changes one function.**
-> In the run, the four finished in 16.8 to 19.9 s. They all add a line to `CHANGES.rst`, and none of those lines conflicts.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer. Each fills one function and adds one changelog line, and sees the other three functions as stubs." src="docs/img/views-light.svg" width="100%"></picture>
-
-## A branch that only fills a body merges at once
-
-> **No other code can depend on a body.**
-> So quilt merges it with no checks, as it merged `slugify`.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills the body of slugify merges into the main line at once, with no checks, because no signature changed." src="docs/img/bodies-light.svg" width="100%"></picture>
-
-## A branch that changes a signature is checked, and an out-of-date agent updates
-
-> **Other code may rely on a signature, so the checks run before the merge.**
-> After Agent 1 changed `clamp`, Agent 2's tests were out of date; Agent 2 updated them and the main line ended at 502 passed.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/signature-dark.svg"><img alt="Agent 1 changes the signature of clamp, so the checks run before it merges. Agent 2's tests call clamp the old way, so Agent 2 is out of date, updates its calls, and merges after the checks." src="docs/img/signature-light.svg" width="100%"></picture>
+The agent it is given to writes the real body and deletes the marker. [How it works](https://drksci.github.io/quilt/design) walks through each part with pictures.
 
 ## Results
 
-| Tool | Resolved | Interference | Slowdown | Disk | Cost | Score |
-|---|---|---|---|---|---|---|
-| quilt | 4/4 | 0.19 | 1.75× | 1 MB | $0.35 | 65 |
-| git worktree | 3/4 | 0.75 | 2.73× | 256 MB | $0.41 | 33 |
+Four tasks on [flask](https://github.com/pallets/flask) at `49943b5a`, four Claude Code agents (Sonnet 5.5) working at once on each, one run per task.
 
-[pallets/flask](https://github.com/pallets/flask) at `49943b5a`, four tasks, one run each, Claude Code 2.1.332 with Sonnet 5.5, 28 November 2026. [How it was measured](https://drksci.github.io/quilt/benchmarks).
+| Tool | Tasks resolved | Disk added | Agent cost | Score |
+|---|---|---|---|---|
+| quilt | 4/4 | 1 MB | $0.35 | 65 |
+| git worktree | 3/4 | 256 MB | $0.41 | 33 |
+
+[Watch the runs replayed side by side](https://drksci.github.io/quilt/pages/) · [How it was measured](https://drksci.github.io/quilt/benchmarks)
 
 ## When not to use quilt
 
-quilt is alpha and has been tested on Linux only. Each task has been run once, and the tasks are small. The limits are listed in [status](https://drksci.github.io/quilt/status).
+quilt is alpha and has been tested on Linux only. Each task has been run once, and the tasks are small. [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
 
 ## Docs
 
-[Usage](https://drksci.github.io/quilt/usage) · [Design](https://drksci.github.io/quilt/design) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Status](https://drksci.github.io/quilt/status) · [Replays](https://drksci.github.io/quilt/pages/) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
+[Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Status](https://drksci.github.io/quilt/status) · [Replays](https://drksci.github.io/quilt/pages/) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

@@ -17,7 +17,7 @@ Four agents work on one repository, [flask](https://github.com/pallets/flask) at
 There are four scenarios, of rising overlap.
 
 1. **Disjoint work.** Each agent adds a function to a different file.
-2. **Four holes in one file, and one changelog.** A plan declares four functions with stand-in bodies. Each agent fills one and adds a changelog entry at the top of the same list.
+2. **Four patches in one file, and one changelog.** A plan declares four functions with stand-in bodies. Each agent fills one and adds a changelog entry at the top of the same list.
 3. **Two agents change the same function.** Two rewrite `clamp` differently, and two change other functions.
 4. **A signature changes under another agent's code.** One makes `clamp`'s bounds keyword-only while another adds a test that calls it the old way. The two merge without a textual conflict.
 
