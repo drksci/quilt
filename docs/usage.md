@@ -39,7 +39,7 @@ The branch is made if it is new. When the command ends, quilt commits whatever i
 | [`git quilt run BRANCH -- COMMAND`](#run-a-command-or-an-agent-on-a-branch) | Runs a command or an agent on a branch. `--merge` merges when it succeeds |
 | [`git quilt alone -- COMMAND`](#private-ports-in-a-view) | Runs a command with a private `localhost` and no outside network. `run BRANCH --alone` does the same on a branch. A command in a view has a private `localhost` already, and keeps the network; `--shared` turns that off |
 | [`git quilt switch BRANCH`](#run-a-command-or-an-agent-on-a-branch) | Opens a shell on a branch, made if new. `--from OTHER` starts it from another branch |
-| [`git quilt status`](#see-what-is-in-flight) | Shows branches in flight, overlaps, patches and locks. `--json` gives data |
+| [`git quilt status`](#see-what-is-in-flight) | Shows branches in flight, overlaps, patches and locks. `--json` gives data, and `--watch` shows it again every two seconds at a terminal |
 | [`git quilt merge BRANCH`](#merge-a-branch) | Merges into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check`, `--shared` |
 | [`git quilt plan FILE`](#plan-a-change) | Checks the outline, fills the patches in parallel, merges |
 | [`git quilt assign --for BRANCH PATH...`](#assign-a-function-or-lock-a-file) | Gives files or functions to one branch |
@@ -179,6 +179,8 @@ overlaps
 Each overlap says what the merge will do. A changelog or a list file merges as the union of both sides (`entries commute`) and a lockfile is regenerated, not merged. For the loose text of a code file (its imports, or functions added at the end) and for a file one branch renames while another edits it, quilt asks Git, which will do the same at merge time: `collide`, `merge is clean, as the edits are apart` or `merge follows the rename`. A branch that an agent makes for itself inside its view (`git branch spare`) is part of that agent's work and is not shown as another agent.
 
 A branch with no commit of its own yet and a command in its view is shown as `NAME  nothing saved yet: a command is running in its view, or was cut off.` If the command was cut off (quilt itself was killed), `git quilt run NAME -- true` saves what it wrote ([test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
+
+`git quilt status --watch` shows the same report again every two seconds at a terminal, until it is interrupted ([test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_basics.py)).
 
 A branch that has fallen behind the branch it started from (for example a fill, after another fill merged into the plan's branch) is compared with what that branch has gained since, so the overlap shows before the merge refuses. A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches`.
 

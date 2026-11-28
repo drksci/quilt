@@ -62,6 +62,9 @@ enum Command {
         /// print it as JSON
         #[arg(long)]
         json: bool,
+        /// at a terminal, show it again every two seconds until interrupted
+        #[arg(long, conflicts_with = "json")]
+        watch: bool,
     },
     /// open a shell on a branch, made if new; no checkout is switched
     Switch {
@@ -222,7 +225,18 @@ fn dispatch(cli: Cli) -> Result<i32> {
     let repo = cli.repo.as_str();
     alone::in_repository(repo);
     match cli.command {
-        Command::Status { json } => {
+        Command::Status { json, watch } => {
+            // A person watching the work: the same report, drawn again in place. Into a pipe it
+            // is printed once, since nothing there can be drawn over.
+            while watch && std::io::stdout().is_terminal() {
+                let mut found = status::status(repo, None)?;
+                status::with_ports(repo, &mut found);
+                out::line(&format!(
+                    "\x1b[H\x1b[2J{}\n\nShown again every 2 s. Ctrl-C to stop.",
+                    status::render(&found)
+                ));
+                std::thread::sleep(std::time::Duration::from_secs(2));
+            }
             let mut found = status::status(repo, None)?;
             status::with_ports(repo, &mut found);
             if json {

@@ -331,3 +331,38 @@ def test_brief_with_no_rule_files_says_whom_to_ask(repo):
     done = repo.quilt("brief")
     assert done.code == 0
     assert "Ask the person who gave you the task before assuming a process." in done.out
+
+
+def test_status_watch_redraws_at_a_terminal_and_prints_once_into_a_pipe(repo):
+    import os
+    import pty
+    import select
+    import subprocess
+    import time
+
+    repo.edit("work", "echo more >> notes.txt")
+    piped = repo.quilt("status", "--watch")
+    assert piped.code == 0 and "work" in piped.out and "\x1b[" not in piped.out
+    assert repo.quilt("status", "--watch", "--json").code != 0  # the two cannot be combined
+    master, slave = pty.openpty()
+    child = subprocess.Popen(
+        [repo.binary, "status", "--watch"],
+        cwd=repo.path,
+        stdout=slave,
+        stderr=subprocess.DEVNULL,
+        stdin=subprocess.DEVNULL,
+        env=repo.env(),
+    )
+    said, deadline = b"", time.time() + 30
+    try:
+        while said.count(b"Ctrl-C to stop") < 2 and time.time() < deadline:
+            if select.select([master], [], [], 0.1)[0]:
+                said += os.read(master, 4096)
+        assert child.poll() is None  # it keeps going until it is interrupted
+    finally:
+        child.kill()
+        child.wait()
+        os.close(slave)
+        os.close(master)
+    shown = said.decode(errors="replace")
+    assert shown.count("\x1b[H\x1b[2J") >= 2 and "work  1 edit" in shown
