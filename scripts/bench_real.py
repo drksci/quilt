@@ -1,0 +1,427 @@
+"""Run one real task two ways, a worktree per agent and quilt, and log every step.
+
+    scripts/bench_real.py httpx-proxy OUT.json --work DIR --dry-run
+    scripts/bench_real.py httpx-proxy OUT.json --work DIR --agent claude --model sonnet
+
+The task is a request a maintainer fulfilled, from the history of a widely used library (see
+bench_tasks.py). Each tool's run is: an orchestrator turns the request into parts, the agents work
+on the parts at the same time, each on its own branch, each merges as it finishes, a conflict or a
+refused merge is settled, and the tests the commit added, which the agents never saw, judge the
+main line.
+
+With --dry-run no model is called. A fixed split of the real commit stands in for the orchestrator,
+and each agent applies its share of the commit's diff. That measures the mechanics, and shows
+whether the parts of a real change merge. With --agent each is a real agent, given by the same
+command line as in bench_scenarios.py, and this spends tokens.
+
+The results have the shape bench_scenarios.py writes, with one scenario.
+"""
+
+from __future__ import annotations
+
+import json
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import bench_scenarios as base
+import bench_tasks as real
+
+HERE = Path(__file__).resolve().parent
+# What a person or an agent does by hand when told of a conflict: keep both sides' lines and commit.
+SETTLE = (
+    "git diff --name-only --diff-filter=U | xargs -r sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' "
+    "-e '/^>>>>>>> /d'\ngit add -A\ngit commit -qm 'Settle the merge' 2>/dev/null || true\n"
+)
+# The scripted agents finish this far apart, in the order of the parts, so that the order of the
+# merges is the same on every run.
+STAGGER = 0.4
+
+ORCHESTRATE = (
+    'The maintainers of {repository} have been asked: "{request}"\n\nYou lead {n} engineers who '
+    "will do this at the same time, each in their own copy of this repository, without waiting "
+    "for each other. Look at the code, then split the work into {n} parts. Do not change "
+    "anything. Reply with only a JSON list of {n} strings, one for each engineer: in plain words, "
+    "what to change and where. Do not mention tests."
+)
+WORK = (
+    'A request has been made of this repository: "{request}"\n\nIt is shared between {n} '
+    "engineers who work at the same time. Your part is: {told}\n\nDo only your part; the others "
+    "do the rest. Run the existing tests for the code you change with "
+    "`{without}.venv/bin/python -m pytest -q` and the path of a test file, and do not break them."
+)
+
+
+def split_of(reply: str, n: int) -> list[dict]:
+    """The parts an orchestrator named: the JSON list in its reply, as branches with their instructions."""
+    try:
+        told = json.loads(reply[reply.index("[") : reply.rindex("]") + 1])
+        told = [str(x.get("task", x) if isinstance(x, dict) else x) for x in told]
+    except ValueError:
+        told = []
+    if len(told) != n:
+        raise ValueError(
+            f"The orchestrator did not give {n} parts, as a JSON list. Run again, or change --n. "
+            f"It said: {reply[:300]!r}"
+        )
+    return [{"branch": f"part-{i}", "told": text} for i, text in enumerate(told, 1)]
+
+
+def reply_of(scratch: Path, tag: str) -> str:
+    """What the orchestrator finally said, whole. Claude Code ends its events with a `result`."""
+    said = ""
+    for line in (scratch / f"told-{tag}.jsonl").read_text().splitlines():
+        event = json.loads(line).get("event")
+        if isinstance(event, dict) and event.get("type") == "result":
+            said = str(event.get("result", ""))
+    return said
+
+
+def scripts(task: real.Task, source: Path, scratch: Path) -> dict[str, str]:
+    """For a dry run, each part's agent: a script that applies its share of the commit's diff."""
+    out = {}
+    for i, (part, patch) in enumerate(
+        zip(task.parts, real.patches(task, source).values(), strict=True)
+    ):
+        branch = part.branch
+        (scratch / f"{branch}.patch").write_text(patch)
+        compile_ = [path for path in part.paths if path.endswith(".py")]
+        lines = [f"sleep {STAGGER * i}", f"git apply --whitespace=nowarn {scratch}/{branch}.patch"]
+        if compile_:
+            lines.append(f".venv/bin/python -m compileall -q {' '.join(compile_)}")
+        (scratch / f"{branch}.sh").write_text("set -e\n" + "\n".join(lines) + "\n")
+        out[branch] = f"sh {scratch}/{branch}.sh"
+    return out
+
+
+def begin(
+    arm: base.Arm, task: real.Task, source: Path, scratch: Path, tag: str, n: int
+) -> list[tuple[dict, str]]:
+    """The orchestrator's step, then each part with the command that works on it."""
+    if base.LIVE:
+        prompt = ORCHESTRATE.format(repository=task.repository, request=task.request, n=n)
+        arm.step(
+            "orchestrate", "orchestrator", base.ask_agent(scratch, f"{tag}-orchestrator", prompt)
+        )
+        parts = split_of(reply_of(scratch, f"{tag}-orchestrator"), n)
+        return [
+            (
+                part,
+                base.ask_agent(
+                    scratch,
+                    f"{tag}-{part['branch']}",
+                    WORK.format(
+                        request=task.request, n=n, told=part["told"], without=real.without(task)
+                    )
+                    + base.DONE,
+                ),
+            )
+            for part in parts
+        ]
+    parts = [{"branch": p.branch, "told": p.told} for p in task.parts]
+    (scratch / "split.txt").write_text("".join(f"{p['branch']}: {p['told']}\n" for p in parts))
+    arm.step("orchestrate", "orchestrator", f"cat {scratch}/split.txt")
+    run = scripts(task, source, scratch)
+    return [(part, run[part["branch"]]) for part in parts]
+
+
+def changed(repo: str, branch: str) -> list[str]:
+    """The files a branch changed since it left the main line."""
+    done = subprocess.run(
+        ["git", "-C", repo, "diff", "--name-only", f"main...{branch}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return done.stdout.split()
+
+
+def together(arm: base.Arm, parts: list[tuple[dict, str]], work, merge) -> None:
+    """Every agent works at once, and each merges as it finishes, one merge at a time."""
+    lock = threading.Lock()
+
+    def one(item: tuple[dict, str]) -> None:
+        part, run = item
+        work(part["branch"], run)
+        with lock:
+            merge(part["branch"])
+
+    with ThreadPoolExecutor(len(parts)) as pool:
+        list(pool.map(one, parts))
+
+
+def finish(arm: base.Arm, task: real.Task, repo: str, clones: Path, disk: int) -> dict:
+    """The judge's step on the main line, and the arm's totals."""
+    judge = f"{sys.executable} {HERE}/bench_tasks.py judge {task.key} {repo} --clones {clones}"
+    arm.step("final check", "main", judge)
+    merges = [s for s in arm.steps if s["phase"] == "merge"]
+    return {
+        "steps": arm.steps,
+        "wall_seconds": round(
+            max(s["start"] + s["seconds"] for s in arm.steps if s["phase"] != "final check"), 2
+        ),
+        "disk_mb": disk,
+        "merges_refused": sum(not s["ok"] for s in merges),
+        "settled_by_hand": sum(s["phase"] == "settle" for s in arm.steps),
+        "main_passes": arm.steps[-1]["ok"],
+        "final": arm.steps[-1]["said"],
+    }
+
+
+def counted(out: dict, arm: base.Arm, scratch: Path, tag: str) -> None:
+    """With real agents, put each run on its step, the orchestrator's included, and add up the cost."""
+    steps = out["steps"]
+    first = next(s for s in steps if s["phase"] == "orchestrate")
+    first["phase"] = (
+        "fill"  # `attach` reads the runs of fills; the orchestrator's is read the same way
+    )
+    out.update(base.attach(steps, scratch, tag))
+    first["phase"] = "orchestrate"
+
+
+def worktree_arm(
+    task: real.Task, repo: str, scratch: Path, source: Path, clones: Path, n: int, touched: dict
+) -> dict:
+    arm, trees = base.Arm(repo, list(task.focus)), scratch / f"wt-{task.key}"
+    parts = begin(arm, task, source, scratch, f"{task.key}-worktree", n)
+    (scratch / "settle.sh").write_text(SETTLE)
+
+    def work(branch: str, run: str) -> None:
+        tree = f"{trees}/{branch}"
+        arm.step(
+            "workspace",
+            branch,
+            f"for n in 1 2 3 4 5; do git worktree add -q {tree} -b {branch} main 2>/dev/null && break; git branch -qD {branch} 2>/dev/null; sleep 0.2; done; cd {tree} && {task.install}",
+        )
+        arm.step(
+            "fill",
+            branch,
+            f"{run}; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
+            cwd=tree,
+        )
+        touched[branch] = changed(repo, branch)
+
+    def merge(branch: str) -> None:
+        if not arm.step("merge", branch, f"git merge -q --no-edit {branch}"):
+            if base.LIVE:  # a real agent is asked to settle it, in the main checkout
+                ask = (
+                    f"`git merge {branch}` has just stopped with conflicts in this checkout. Resolve them, "
+                    "keeping what both sides intended wherever they do not contradict each other. Run the "
+                    "tests for the files you touched with .venv/bin/python -m pytest, then finish the "
+                    "merge with a commit."
+                )
+                tag = f"{task.key}-worktree-settle-{branch}"
+                arm.step("settle", branch, base.ask_agent(scratch, tag, ask))
+            else:
+                arm.step("settle", branch, f"sh {scratch}/settle.sh")
+
+    together(arm, parts, work, merge)
+    disk = base.megabytes(str(trees))
+    out = finish(arm, task, repo, clones, disk)
+    if base.LIVE:
+        counted(out, arm, scratch, f"{task.key}-worktree")
+    subprocess.run(
+        f"git worktree list --porcelain | grep -o '{trees}/[^ ]*' | xargs -r -n1 git worktree remove --force; git branch --list | grep -v '\\*' | xargs -r git branch -qD",
+        shell=True,
+        cwd=repo,
+        capture_output=True,
+    )
+    return out | {"parts": [p for p, _ in parts]}
+
+
+def quilt_arm(
+    task: real.Task, repo: str, scratch: Path, source: Path, clones: Path, n: int, touched: dict
+) -> dict:
+    arm = base.Arm(repo, list(task.focus))
+    parts = begin(arm, task, source, scratch, f"{task.key}-quilt", n)
+    (scratch / "settle.sh").write_text("git merge -q --no-edit main || true\n" + SETTLE)
+    quilt, check, peak = f"{base.QUILT} -C {repo}", shlex.quote(task.check), [0]
+
+    def work(branch: str, run: str) -> None:
+        arm.step("fill", branch, f"{quilt} run {branch} -- {run}")
+        touched[branch] = changed(repo, branch)
+        peak[0] = max(peak[0], base.megabytes(f"{repo}/.git/quilt"))
+
+    def merge(branch: str) -> None:
+        step = arm.step("merge", branch, f"{quilt} merge {branch} --check {check}")
+        if step:
+            return
+        if base.LIVE:  # the agent is handed quilt's own refusal, and nothing else
+            ask = (
+                "Your branch could not be merged into main. This is what the merge said:\n\n"
+                f"{arm.steps[-1]['output']}\n\nYou are on that branch now. Run `git merge main`, put right "
+                "whatever is needed, run the tests for the files you touched with "
+                ".venv/bin/python -m pytest, and commit."
+            )
+            tag = f"{task.key}-quilt-settle-{branch}"
+            arm.step(
+                "settle", branch, f"{quilt} run {branch} -- {base.ask_agent(scratch, tag, ask)}"
+            )
+        else:
+            arm.step("settle", branch, f"{quilt} run {branch} -- sh {scratch}/settle.sh")
+        arm.step("merge", branch, f"{quilt} merge {branch} --check {check}")
+
+    together(arm, parts, work, merge)
+    out = finish(arm, task, repo, clones, peak[0])
+    if base.LIVE:
+        counted(out, arm, scratch, f"{task.key}-quilt")
+    return out | {"parts": [p for p, _ in parts]}
+
+
+# A tool keeps the agents apart and brings their work together: the key its result is stored
+# under, and the function that runs one task.
+TOOLS = {"git-worktree": ("worktree", worktree_arm), "quilt": ("quilt", quilt_arm)}
+
+
+def tidy(repo: str, start: str) -> None:
+    """Put the repository back at the task's start commit: the main line clean, no branches, no views."""
+    subprocess.run(
+        "git worktree list --porcelain | grep -o '/[^ ]*wt-[^ ]*' | xargs -r -n1 git worktree remove --force; "
+        f"git checkout -q main; git reset -q --hard {start}; git clean -qfd; "
+        "git branch --list | grep -v '\\*' | xargs -r git branch -qD; "
+        "git for-each-ref --format='%(refname)' refs/quilt | xargs -r -n1 git update-ref -d; "
+        "rm -rf .git/quilt; git worktree prune",
+        shell=True,
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+
+
+def system() -> str:
+    cpu = platform.processor()
+    info = Path("/proc/cpuinfo")
+    if info.exists():
+        cpu = next(
+            (
+                line.split(":")[1].strip()
+                for line in info.read_text().splitlines()
+                if line.startswith("model name")
+            ),
+            cpu,
+        )
+    return f"{platform.system()} {platform.release().split('-')[0]}, {cpu}"
+
+
+def main(
+    key: str, out: str, work: str, clones: str | None, model: str | None, n: int, tools: list[str]
+) -> None:
+    base.LIVE = model
+    task, root = real.TASKS[key], Path(work).resolve()
+    clones_at = Path(clones).resolve() if clones else root / "clones"
+    if not model and n != len(task.parts):
+        raise SystemExit(
+            f"The fixed split of {key} has {len(task.parts)} parts. Run a dry run with --n {len(task.parts)}."
+        )
+    repo = str(real.prepare(task, root, clones_at))
+    source, scratch = real.clone(task, clones_at), Path(repo).parent / "scratch"
+    shutil.rmtree(scratch, ignore_errors=True)
+    scratch.mkdir()
+    entry = {
+        "key": task.key,
+        "title": task.title,
+        "about": f"A request fulfilled in {task.repository} by {task.commit[:8]}: “{task.request}”. "
+        f"The agents start from its parent, {task.parent[:8]}, and the tests that commit added are "
+        "withheld and judge the result.",
+        "request": task.request,
+        "focus": list(task.focus),
+        "withheld": list(task.withheld),
+        "commit": task.commit[:8],
+    }
+    result = {
+        "agents": f"{base.AGENTS[base.AGENT]['name']}, {model}, headless" if model else "scripts",
+        "versions": base.stamp(repo, model),
+        "repository": task.repository,
+        "commit": task.parent[:8],
+        "system": system(),
+        "scenarios": [entry],
+    }
+    start = subprocess.run(
+        ["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
+    ).stdout.strip()
+    touched: dict[str, list[str]] = {}
+    kinds: dict[str, str] = {}
+    for name, arm in (TOOLS[tool] for tool in tools):
+        tidy(repo, start)
+        entry["start_files"] = base.files(repo, "HEAD", list(task.focus))
+        seen: dict[str, list[str]] = {}
+        entry[name] = arm(task, repo, scratch, source, clones_at, n, seen)
+        touched = touched or seen
+        entry.setdefault("agents", entry[name]["parts"])
+        print(
+            f"{task.key:<18} {name:<9} {entry[name]['wall_seconds']:6.1f} s  refused {entry[name]['merges_refused']}  settled {entry[name]['settled_by_hand']}  main passes: {entry[name]['main_passes']}  ({entry[name]['final']})",
+            file=sys.stderr,
+        )
+        entry[name].pop("parts")
+        kinds |= {
+            p: kind_of(repo, p)
+            for files in touched.values()
+            for p in files
+            if Path(repo, p).exists()
+        }
+        tidy(repo, start)
+        Path(out).write_text(json.dumps(result, indent=1) + "\n")
+    entry["units"] = [{"name": path, "kind": kinds.get(path, "code")} for path in sorted(kinds)]
+    entry["touches"] = touched
+    Path(out).write_text(json.dumps(result, indent=1) + "\n")
+
+
+def kind_of(repo: str, path: str) -> str:
+    """The kind of a file by quilt's own rule: code, list, derived or opaque."""
+    from quilt.survey import file_kind
+
+    return file_kind(path, [Path(repo, path).read_bytes()])
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("task", choices=sorted(real.TASKS), help="the task to run")
+    parser.add_argument("out", help="where to write the results, as JSON")
+    parser.add_argument("--work", required=True, help="a directory for the repository and clones")
+    parser.add_argument("--clones", help="where the library's clone lives (default: under --work)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="no model: apply the commit's own diff"
+    )
+    parser.add_argument(
+        "--agent", choices=sorted(base.AGENTS), help="run real agents with this command line tool"
+    )
+    parser.add_argument(
+        "--model", default="sonnet", help="the model the agents use (default: sonnet)"
+    )
+    parser.add_argument(
+        "--method",
+        "--harness",
+        dest="harness",
+        choices=sorted(base.HARNESSES),
+        default="default",
+        help="a method layered on the agent (default: the agent on its own)",
+    )
+    parser.add_argument(
+        "--n", type=int, default=4, help="how many agents work at once (default: 4)"
+    )
+    parser.add_argument(
+        "--tool",
+        action="append",
+        choices=sorted(TOOLS),
+        help="a tool to run; give it more than once (default: all)",
+    )
+    given = parser.parse_args()
+    if given.dry_run == bool(given.agent):
+        parser.error("give --dry-run to use no model, or --agent to spend tokens on real agents.")
+    base.AGENT, base.HARNESS = given.agent or base.AGENT, given.harness
+    main(
+        given.task,
+        given.out,
+        given.work,
+        given.clones,
+        given.model if given.agent else None,
+        given.n,
+        given.tool or sorted(TOOLS),
+    )

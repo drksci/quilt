@@ -67,6 +67,8 @@ PROXY_VARS = (
     "http_proxy",
     "ALL_PROXY",
     "all_proxy",
+    "NO_PROXY",
+    "no_proxy",
 )
 
 TASKS = {
@@ -237,31 +239,30 @@ TASKS = {
             parts=(
                 Part(
                     "converter-class",
-                    "Add the `Converter` class and make `pipe` accept it, and export it from "
-                    "`attr` and `attrs`.",
+                    "Add the `Converter` class, which wraps a converter and says whether it takes "
+                    "the instance and the field, and make `pipe` accept it.",
+                    {"src/attr/_make.py": [0, 2, 16, 17, 18]},
+                ),
+                Part(
+                    "converter-generated-code",
+                    "Make the generated `__init__` and the generated setattr call a `Converter` with "
+                    "the instance and the field when it asks for them.",
+                    {"src/attr/_make.py": [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]},
+                ),
+                Part(
+                    "converter-exports",
+                    "Export `Converter` from `attr` and `attrs`, and add it to their type stubs.",
                     {
-                        "src/attr/_make.py": [0, 1, 2, 16, 17, 18],
                         "src/attr/__init__.py": None,
                         "src/attrs/__init__.py": None,
+                        "src/attr/__init__.pyi": None,
+                        "src/attrs/__init__.pyi": None,
                     },
                 ),
                 Part(
-                    "converter-init",
-                    "Pass the instance and the field to a `Converter` in the generated `__init__`.",
-                    {"src/attr/_make.py": [3, 4, 8, 9, 10, 11]},
-                ),
-                Part(
-                    "converter-setattr",
-                    "Do the same when an attribute is set after the instance is made.",
-                    {"src/attr/_make.py": [5, 6, 7, 12, 13, 14, 15]},
-                ),
-                Part(
-                    "converter-stubs-docs",
-                    "Add `Converter` to the type stubs, and write it up in the documentation and "
-                    "the changelog.",
+                    "converter-docs",
+                    "Write `Converter` up in the documentation and the changelog.",
                     {
-                        "src/attr/__init__.pyi": None,
-                        "src/attrs/__init__.pyi": None,
                         "docs/api.rst": None,
                         "docs/init.md": None,
                         "changelog.d/1267.change.md": None,
@@ -390,13 +391,14 @@ def prepare(task: Task, work: Path, clones: Path) -> Path:
     return repo
 
 
+def without(task: Task) -> str:
+    """What goes in front of a test command to take the task's unwanted variables out of it."""
+    return "env " + "".join(f"-u {name} " for name in task.unset) if task.unset else ""
+
+
 def command(task: Task) -> str:
-    """The task's test command, with the variables that must be unset taken out of its environment."""
-    return (
-        "env " + "".join(f"-u {name} " for name in task.unset) + task.test
-        if task.unset
-        else task.test
-    )
+    """The task's test command, run without the variables that would upset it."""
+    return without(task) + task.test
 
 
 def judge(task: Task, repo: Path, source: Path) -> dict:
@@ -453,7 +455,8 @@ def verify(task: Task, work: Path, clones: Path) -> dict:
         stdin=diff_between(task, source, task.withheld),
     )
     commit = judge(task, repo, source)
-    git(repo, "checkout", "-q", "--", ".")
+    git(repo, "reset", "-q", "--hard")
+    git(repo, "clean", "-qfd")
     clean = not git(repo, "status", "--porcelain").strip()
     return {"task": task.key, "parent": parent, "commit": commit, "restored": clean}
 
