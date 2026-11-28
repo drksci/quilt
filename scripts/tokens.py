@@ -18,13 +18,13 @@ from pathlib import Path
 ROLES = {
     # what an agent is doing
     "model": ("#0097a7", "#19a9b8"),  # a turn of the model
-    "read": ("#e0a800", "#bf8f14"),  # reading and searching
+    "read": ("#f0a400", "#dda01f"),  # reading and searching
     "edit": ("#2f62e6", "#4f80f5"),  # editing; also quilt itself, where two approaches are compared
     "run": ("#c019b2", "#d348c8"),  # running a command; setting up; a worktree per agent
     # how it ended
-    "merge": ("#00b383", "#19b98a"),  # merged; filled
-    "bad": ("#c81e3a", "#e2485c"),  # a conflict, a refusal, a failing test
-    "good": ("#0a8a3c", "#3ecf6a"),  # a passing test; only ever beside the word
+    "merge": ("#10b981", "#34d399"),  # merged; filled
+    "bad": ("#f04a5f", "#fb7185"),  # a conflict, a refusal, a failing test
+    "good": ("#16a34a", "#4ade80"),  # a passing test; only ever beside the word
     # the page
     "text": ("#17143a", "#ecebff"),
     "soft": ("#595680", "#a09dcf"),

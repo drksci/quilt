@@ -31,7 +31,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .sc:has(button[aria-pressed="true"]) { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
 .sc button { all: unset; cursor: pointer; padding: 2px 12px 10px; display: flex; flex-direction: column; flex: 1; }
 .sc button:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; border-radius: var(--r); }
-.sc .what { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.sc .what { display: block; font-size: 13px; background: var(--surface); border: 1px solid var(--grid); border-radius: 12px 12px 12px 3px; padding: 6px 10px; margin-bottom: 7px; }
 .sc ol { margin: 0; padding-left: 18px; font-size: 12px; color: var(--soft); flex: 1; }
 .sc ol li::marker { color: var(--soft); font-variant-numeric: tabular-nums; }
 .sc .at { display: flex; align-items: center; gap: 6px; padding: 9px 12px 4px; font-size: 12px; color: var(--soft); white-space: nowrap; }
@@ -151,9 +151,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .quilt, .term .cmd { margin: 8px 0; }
 .term .by { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; }
 .term .by b { font-weight: 600; white-space: nowrap; }
-.term .by > span:last-child { color: var(--soft); font-size: 12px; }
+.term .by .why { color: var(--soft); font-size: 12px; }
+.badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 11.5px; font-weight: 500; line-height: 1.5; padding: 1px 8px 1px 6px;
+  border-radius: var(--r); color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
+.badge .ic { width: 12px; height: 12px; }
 .term .by > span.bad { color: var(--bad); } .term .by > span.good { color: var(--good); }
-.chip { display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+.chip { flex: none; display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 2px 8px 2px 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
 .chip.q { position: relative; padding-left: 10px; overflow: hidden; }
 .chip.q::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--mark-1) 0 33.3%, var(--mark-2) 33.3% 66.6%, var(--mark-3) 66.6%); }
@@ -173,7 +176,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
   font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 5px 10px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .status span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .status .gap { flex: 1; }
-.status .bad { color: var(--bad); font-weight: 600; } .status .good { color: var(--good); font-weight: 600; }
+.status .bad { color: var(--bad); } .status .good { color: var(--good); }
 .ic { width: 13px; height: 13px; flex: none; }
 .pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .pick button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; }
@@ -236,10 +239,10 @@ tr.on td { background: var(--panel); }
 const ARMS = [["quilt", "quilt"], ["worktree", "git worktree"]];
 // What each scenario is, in one line, and exactly what each agent was asked, by branch.
 const CARD = {
-  disjoint: "Four files, one agent on each",
-  fills: "One new file, four functions, one agent on each",
-  collision: "Two agents change the same function",
-  signature: "One agent changes clamp()’s signature while another tests it",
+  disjoint: "add a tiny demo function to helpers, config, signals and logging",
+  fills: "add a demo_helpers module with slugify, initials, clamp and chunks",
+  collision: "clamp should cope when low is above high. and tidy up slugify and chunks while you\u2019re there",
+  signature: "make clamp\u2019s low and high keyword-only, and add tests for clamp",
 };
 const TASK = {
   "add-1": "Add _demo_1() to helpers.py", "add-2": "Add _demo_2() to config.py", "add-3": "Add _demo_3() to signals.py", "add-4": "Add _demo_4() to logging.py",
@@ -335,14 +338,15 @@ function events(arm) {
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
       if (!quilt && s.who === plan) { seen(s); continue; }  // the starting commit, already shown
-      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [called(s.who), s.ok ? "merged" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "conflict in ")], bad: !s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: "git merge", flow: [called(s.who), s.ok ? "" : clash.replace(/^CONFLICT \([^)]*\): Merge conflict in /, "in ")], badge: s.ok ? ["merged", "merge", "check"] : ["conflict", "bad", "conflict"], hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = s.ok ? [`${called(s.who)} → ${called(onto)}`, checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "merged, no tests needed"] : [`${called(s.who)} → ${called(onto)}`, "conflict, so it tries again"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "retry", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["retry", "edit"], flow, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
+        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it tries again" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
+        const badge = s.ok ? ["merged", "merge", "check"] : ["conflict", "read", "conflict"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "retry", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["retry", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
       }
       seen(s);
     } else {
@@ -402,9 +406,10 @@ function turn(e) {
     return fold;
   } else if (e.kind === "cmd" || e.kind === "quilt") {
     const mine = e.kind === "quilt";
-    const line = (what, why, tone) => put($("div", { class: "by", title: e.said || "" },
-      $("span", { class: mine ? "chip q" : "chip" }, mine ? icon(...(e.sym || ["quilt"])) : icon("branch"), e.text), $("b", {}, what), why ? $("span", { class: tone || "" }, why) : null));
-    if (e.flow) line(e.flow[0], e.flow[1], e.bad ? "bad" : e.good ? "good" : "");
+    const line = (what, why, badge) => put($("div", { class: "by", title: e.said || "" },
+      $("span", { class: mine ? "chip q" : "chip" }, mine ? icon(...(e.sym || ["quilt"])) : icon("branch"), e.text), $("b", {}, what),
+      badge ? $("span", { class: "badge", style: `--c: var(--${badge[1]})` }, icon(badge[2]), badge[0]) : null, why ? $("span", { class: "why" }, why) : null));
+    if (e.flow) line(e.flow[0], e.flow[1], e.badge);
     for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${called(who)}`);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
   }
