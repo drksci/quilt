@@ -4,6 +4,8 @@
 
 Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. It needs `git` and `uv`.
 
+Whatever test command you are given, run it as `git quilt alone -- COMMAND`, for example `git quilt alone -- pytest tests/`. It gives the command a private `localhost`, so a test server on a fixed port cannot clash with another agent's, and two test runs that did clash would hang each other. It has no outside network: where a test needs one, run it without `alone`.
+
 ## First
 
 ```
@@ -23,7 +25,6 @@ echo "$QUILT_BRANCH"
 You are already inside that branch's view. Work exactly as you normally would.
 
 - Edit files, run tests and builds, and use `git` as usual.
-- Run the tests as `git quilt alone -- COMMAND`, for example `git quilt alone -- pytest`. Your command then has a private `localhost`, so a test server that binds a fixed port cannot clash with another agent's. It has no outside network: where a test needs one, run it without `alone`.
 - Stay on your branch. Do not switch branches.
 - When you stop, anything you have not committed is committed to the branch for you.
 - You do not merge your own branch. Whoever started you does that.
