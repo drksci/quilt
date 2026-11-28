@@ -54,6 +54,10 @@ h2, h3 { scroll-margin-top: 64px; }
 .home-page table { display: table; width: 100%; }
 .idea > * { min-width: 0; }
 .hero pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hero .paste { font-size: 14px; margin: 0 auto 8px; }
+.hero-picture, .hero-picture img { display: block; width: 100%; height: auto; }
+.hero-picture { margin: 0 0 32px; }
+ul.plain { margin: 0; padding-left: 1.2em; font-size: 15px; color: var(--soft); }
 @media (max-width: 480px) { .home-page th, .home-page td { padding: 6px 8px; font-size: 14px; } }
 h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 24px 0 16px; }
 h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 0; }
@@ -80,6 +84,7 @@ footer { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; font-size: 12p
   <a href="{{ '/pages/' | relative_url }}">Replays</a>
   <a href="{{ '/usage' | relative_url }}"{% if page.name == 'usage.md' %} aria-current="page"{% endif %}>Usage</a>
   <a href="{{ '/design' | relative_url }}"{% if page.name == 'design.md' %} aria-current="page"{% endif %}>How it works</a>
+  <a href="{{ '/scenarios' | relative_url }}"{% if page.name == 'scenarios.md' %} aria-current="page"{% endif %}>Scenarios</a>
   <a href="{{ '/benchmarks' | relative_url }}"{% if page.name == 'benchmarks.md' %} aria-current="page"{% endif %}>Benchmarks</a>
   <a href="{{ '/status' | relative_url }}"{% if page.name == 'status.md' %} aria-current="page"{% endif %}>Status</a>
   <a href="https://github.com/drksci/quilt">GitHub</a>
