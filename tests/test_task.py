@@ -3,6 +3,7 @@ import subprocess
 import pytest
 
 from quilt import task, view
+from quilt.cli import main
 from quilt.git import GitError
 
 
@@ -113,3 +114,17 @@ def test_a_view_shows_the_task_with_the_dependencies(repo, tier, tmp_path_factor
     assert not (path / ".git" / "quilt" / "views" / "t1").exists()
     assert "quilt" not in git("worktree", "list")
     assert task.read(str(path), "t1", "a.txt") == b"three\n"  # the ref is the truth
+
+
+def test_run_with_no_command_is_a_subshell_in_the_view(repo, monkeypatch, tmp_path_factory):
+    path, git = repo
+    out = tmp_path_factory.mktemp("out") / "seen.txt"
+    shell = tmp_path_factory.mktemp("bin") / "shell"
+    shell.write_text(f"#!/bin/sh\ncat a.txt > {out}\n")
+    shell.chmod(0o755)
+    monkeypatch.setenv("SHELL", str(shell))
+    task.write(str(path), "t1", "a.txt", b"two\n")
+    assert main(["-C", str(path), "run", "t1"]) == 0
+    assert out.read_text() == "two\n"
+    assert (path / "a.txt").read_text() == "one\n"
+    view.remove(str(path), "t1")

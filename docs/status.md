@@ -12,7 +12,7 @@ Pre-alpha. Nothing here is released.
 Built to measure the riskiest part of the design. These commands work and are tested, and they have no claims, no land and no hooks around them.
 
 - `git quilt write TASK PATH` commits a file's content to `refs/quilt/tasks/TASK` with plumbing. The checkout, its index and HEAD are untouched. `git quilt read TASK PATH` prints a file as the task sees it: its own branch over HEAD.
-- `git quilt run TASK -- COMMAND` runs a command in a view of the task, made on demand and kept under `.git/quilt/views/`. `git quilt drop-view TASK` deletes the view and leaves the ref.
+- `git quilt run TASK -- COMMAND` runs a command in a view of the task, made on demand and kept under `.git/quilt/views/`. With no command it opens a shell there. `git quilt drop-view TASK` deletes the view and leaves the ref.
 - Three kinds of view, finest first: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) and `checkout` (anywhere, without dependencies).
 - `scripts/measure-view REPO [COMMAND]` times all of it on a repository.
 

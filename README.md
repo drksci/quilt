@@ -1,18 +1,19 @@
 # quilt
 
-Several coding agents, one working tree, one branch. quilt is a set of Git subcommands that lets agents edit the same checkout at once by claiming functions instead of files, and lands each change only after it passes the repository's own checks against the current head.
+Several coding agents on one repository, without a worktree each. quilt is a set of Git subcommands that keeps each task's edits as commits on a hidden ref, runs its tests in a view that borrows the main checkout's dependencies, and is meant to land each change only after it passes the repository's own checks against the current head.
 
-Only the first command, `git quilt survey`, is built. `claim` and `land` are designed in [docs/design.md](docs/design.md) and not written yet. [docs/status.md](docs/status.md) keeps the line between the two.
+`git quilt survey` is built. Task refs and views exist as a prototype (`write`, `read`, `run`). Claims and `land` are designed in [docs/design.md](docs/design.md) and not written. [docs/status.md](docs/status.md) keeps the line between the three, with the measurements.
 
 ## Why
 
 Parallel agents are usually given a worktree each. That buys isolation at a price: every worktree needs its own dependencies and build cache, the checkouts drift apart, work left in a forgotten worktree is lost, and the collisions arrive together at merge time.
 
-quilt keeps one checkout and moves the isolation to two smaller places.
+quilt keeps one checkout, never switches or writes to it, and puts the isolation in Git itself.
 
-- A claim is a Git ref on one unit (a function, method or class), so two agents can work in the same file.
-- Each task has a branch from its first edit, written with Git plumbing and never checked out. Unlanded work is always a commit on a ref, so there is nothing to switch and nothing to lose.
-- A land splices the claimed units onto the current head, runs the checks in a throwaway copy-on-write snapshot, and moves the branch with a compare-and-swap.
+- Each task has a ref from its first edit, written with Git plumbing. Unfinished work is always a commit on a ref, so there is nothing to switch and nothing to lose.
+- A command runs in a view of the task, made on demand. On Linux it is an overlay mount over the main checkout, made in about 20 ms with the dependencies already there. On macOS it is meant to be a copy-on-write clone, which is untested. Anywhere else it is a plain checkout.
+- A claim is a Git ref on one unit (a function, method or class), so two agents can work in the same file. Changelogs, manifests and lockfiles get rules of their own, because that is where most collisions are.
+- quilt leaves no trace in the repository: no files, no hooks, no configuration. Its state is refs under `refs/quilt/` and a cache under `.git/quilt/`.
 
 ## Try it
 
@@ -23,6 +24,18 @@ uv tool install git+https://github.com/drksci/quilt
 ```bash
 git quilt survey
 ```
+
+The prototype, on a repository with its dependencies installed:
+
+```bash
+echo "print('changed')" | git quilt write my-task src/app.py
+```
+
+```bash
+git quilt run my-task -- pytest
+```
+
+The first commits the file to `refs/quilt/tasks/my-task` and leaves the checkout alone. The second runs the tests against the task's files. `git quilt run my-task` with no command opens a shell in the view.
 
 `survey` reads a repository's history and treats each commit as one agent's change. Commits within a window of each other are treated as if they had been in flight together. It reports how often they collide by file, by unit, and under a rule for each kind of shared surface, and how often a commit changes a signature that already existed.
 
