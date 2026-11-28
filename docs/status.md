@@ -73,13 +73,13 @@ A fill that uses a signature another fill changes is run again with a note, for 
 | Function extraction | From any language with a tree-sitter grammar, using one rule |
 | `git quilt units FILE` | Prints each unit of a file as quilt finds it: name, the grammar's kind, first and last line, and the line its body starts on. `--json` gives data. A file with no grammar is one unit, `<file>`; a file with a grammar and no function has none. Tested on Python, Rust and a file with no grammar |
 | [llms.txt](llms.txt) and [usage.md](usage.md) | `llms.txt` is what an agent is pointed at. `usage.md` is the same for a person |
-| `scripts/bench` | Runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser |
+| `scripts/bench` | Runs four toy tasks on a small Python project, and the WordPress changes through `scripts/bench_real.py`, with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser |
 | Pictures and wording | `scripts/demo_split.py` draws the README's two-console recording from the log, and `scripts/demo_topology.py` its still diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording |
 | Measuring scripts | `scripts/bench-setup` compares set-up cost on any repository. `scripts/quilt-bin` prints the path of the release build, building it when it is missing, for the benchmark scripts. The script that timed each kind of view, `scripts/measure-view`, is removed; the figures it took are kept below as history |
 
 ## Measured so far
 
-Every figure here came from one run on one machine unless it says otherwise.
+Every figure here came from one run on one machine unless it says otherwise. The WordPress rows are the current baseline. Rows on flask, httpx, ripgrep and vite are earlier runs on other repositories, kept as history.
 
 | Measurement | Result in one line |
 |---|---|
@@ -475,12 +475,14 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 
 ## Next
 
+Before the list: the pictures other than the hero and the request, and the scenario runs, were drawn from a small Python project and from httpx. Porting the four toy scenarios to WordPress (PHP, PHPUnit, MariaDB) and redrawing them is the work that removes the last of those; until then the README and the pages cite the [scenarios page](scenarios.md) for conflicts and broken callers, and not a WordPress run.
+
 1. **next** Run the black-box suite on macOS and read the `macos` job's log, so that the clone view has run, then time how long each kind of view takes to make there with `git quilt run BRANCH --timing --tier KIND -- true`.
 2. Widen the benchmark: more agents than Claude Code, methods layered on the agent, other ways of sharing a repository as arms, and a prompt of the user's own on a repository of their own. The agent and the method are tables of adapters with one entry each so far.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different functions, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge, lockfiles first.
 6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
-7. Run the httpx task again in both methods, more than once, so that a stall such as the shared test port can be told from quilt's own cost; then the other two real tasks (`commander-help-groups`, `cobra-completion-desc`).
+7. Run real agents on the WordPress changes in both methods, more than once, so that a stall such as the shared test port can be told from quilt's own cost; then the other real tasks (`commander-help-groups`, `cobra-completion-desc`). The earlier real-agent runs (httpx, and the small Python project) are kept below as history.
 8. Build the graph of changes (signatures, bodies, list entries and files as nodes, "uses" as edges) as one explicit module. The rules apply it implicitly today, through the unit finder, the kind rules and the merge.
-9. Run the quilt arm of httpx once more, now that every command in a view has private ports with no wording to follow, to see whether the 120 s stalls go. Offer `alone` as an option of the MCP `quilt_run` tool (not built).
+9. Run the quilt arm of a real-agent task once more, now that every command in a view has private ports with no wording to follow, to see whether the 120 s stalls go (the stalls were seen on httpx). Offer `alone` as an option of the MCP `quilt_run` tool (not built).

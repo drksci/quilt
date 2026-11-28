@@ -19,7 +19,7 @@ def main(pages: str, images: str) -> None:
     source = live if live.exists() else scripted
     data = json.loads(source.read_text())
     scenarios = data["scenarios"]
-    title = f"Four agents on flask, at once ({data['agents']})"
+    title = f"Four agents, at once ({data['agents']})"
     measures = bench_charts.LIVE if source == live else bench_charts.SCRIPTED
     folder = Path(images)
     folder.mkdir(parents=True, exist_ok=True)

@@ -26,7 +26,7 @@ Each case below was run twice on a small throwaway repository, once with a `git 
 | 18 | A person edits the main checkout, then a merge is made | Merge refused before it starts | Merge refused before it starts, with the next step, when the edit touches what it changes | handled |
 | 19 | A plan stops part-way | No plan; a script of your own | Stops naming the step and the command to resume; a re-run skips fills already merged | handled |
 | 20 | A file and a function in it are assigned to different agents | Nothing to assign | Refused in either order, with the next step | handled |
-| 21 | Disk and set-up time for N agents | A copy and an install each | 1 MB and 0.3 s for four on ripgrep, against 1,616 MB and 33.2 s | handled |
+| 21 | Disk and set-up time for N agents | A copy and an install each | 1 MB for four on WordPress, against 414 MB and four set-ups | handled |
 | 22 | An agent edits a file a person locked | Nothing stops it | Merge refused | handled |
 | 23 | Two agents add a function at the end of one file | Conflict | Conflict, shown early in `status` | flagged |
 
@@ -774,4 +774,4 @@ four views, with a command and a save in each: 1.21 s
 disk added by the views' own files: 1 MB
 ```
 
-*What to do:* On larger repositories, from [status](status.md), not run again here: four workspaces on ripgrep took 33.2 s and 1,616 MB as worktrees and 0.3 s and 1 MB as views; on vite, 4.5 s and 1,072 MB against 0.9 s and 1 MB. The worktree figure covers `git worktree add` and the copy only. The quilt figure includes running a command and saving it in each view; the view itself took about 0.04 s. The 1 MB is `du` of the views' own files, and the filesystem's used space moves by about 6 MB for each overlay view.
+*What to do:* Nothing; this is a measurement. On WordPress (6,989 tracked files), from [status](status.md#wordpress-seven-real-changes-both-ways), not run again here: four worktrees added 341 to 583 MB across seven changes, and setting each up took 1.8 to 4.4 s; four views added 1 MB. The 1 MB is `du` of the views' own files, and the filesystem's used space moves by about 6 MB for each overlay view.

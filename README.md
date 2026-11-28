@@ -40,10 +40,10 @@ Give four agents one change and they get in each other's way. The usual fix is a
 | With a worktree each | Seen in |
 |---|---|
 | Every agent gets a full copy and sets it up again | WordPress, four agents: 341 to 583 MB over seven changes, against 1 MB ([runs](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)) |
-| Every agent adds a changelog line, and the lines collide | flask, a small task: three of four merges refused ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
-| A signature change merges cleanly and breaks its callers | flask, a small task: the main line left failing ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
+| Every agent adds a changelog line, and the lines collide | Conflict in each file ([scenario 7a](https://drksci.github.io/quilt/scenarios#7a-every-agent-adds-a-changelog-line-two-add-a-dependency-line)) |
+| A signature change merges cleanly and breaks its callers | Both merge, and the main line fails ([scenario 5](https://drksci.github.io/quilt/scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls)) |
 
-The flask rows are one run each. On a larger httpx task the worktrees had no conflict: what they cost there was the copies and the installs.
+The WordPress row is seven runs. The other two are single cases on a small throwaway repository, and none of the seven WordPress changes collided or broke a caller when split by file, so no WordPress run shows them yet ([status](https://drksci.github.io/quilt/status#not-verified)).
 
 quilt keeps the one repository and goes after each of these.
 
@@ -102,13 +102,11 @@ A patch is whatever size the work is ([tests](https://github.com/drksci/quilt/bl
 
 quilt reads what a branch changed. Filling in a body cannot break anyone, so it merges at once. Changing a signature (a name, its parameters) can, so the plan's check runs first, and any agent whose branch calls it is told what changed and updates ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)). A branch cannot merge with its own patch still open, and the main line never carries a stand-in.
 
-A small example on flask, drawn from its recorded run:
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/breaks-dark.svg"><img alt="One agent changes a signature and another still calls the old one. With a worktree each, both merge cleanly and the main line fails its tests. With quilt the checks run first, the other agent is out of date, updates, and merges." src="docs/img/breaks-light.svg" width="100%"></picture>
+The refusal, as run on a small throwaway repository, is [scenario 5](https://drksci.github.io/quilt/scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls).
 
 ### 4. Tests that do not collide
 
-Two agents running the same test suite fight over the same port. `git quilt alone -- pytest` runs a command with a localhost of its own, and every check quilt runs is run that way. Checked by hand on httpx: two test runs started together under `git quilt alone` took 3.7 s and 4.2 s, each with the 33 failures a single run has with no outside network; started plainly, one finished in 4.9 s and the other had not returned after a minute. It has not yet been shown in a run with agents ([measured](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline), [tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py)).
+Two agents running the same test suite fight over the same port. `git quilt alone -- pytest` runs a command with a localhost of its own, and every check quilt runs is run that way. Two test runs started together under `git quilt alone` each get their own port, which [the tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py) check. The hand-timed run behind the earlier figures was on a Python project, and has not been repeated on WordPress or shown in a run with agents ([status](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)).
 
 ## You will not notice it
 
@@ -135,10 +133,6 @@ Twenty-five cases of parallel work, each run both ways with the real output, are
 | An agent says done and leaves the stand-in | It merges and ships | Merge refused until it is filled |
 | Two agents run the tests at once | They share one port | `git quilt alone` gives each its own |
 
-The changelog case, on a small flask example drawn from its recorded run:
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/conflict-dark.svg"><img alt="Four agents add to one file and one changelog. With a worktree each, three of four merges conflict in the changelog and are settled by hand. With quilt the file is four patches, each agent fills its own, and no merge conflicts." src="docs/img/conflict-light.svg" width="100%"></picture>
-
 ## Results
 
 Seven real changes from WordPress's history, three of them security fixes, each split four ways and run with both tools. No model is involved: the change's own diff stands in for the agents, so this measures the tools and nothing else.
@@ -155,20 +149,7 @@ Seven real changes from WordPress's history, three of them security fixes, each 
 
 Every merge was accepted by both. The worktree time is mostly setting up four copies ([figures and method](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)).
 
-One task has been run by real agents with both tools starting from the same outline: an httpx request, four Claude Code agents (Sonnet 5.5), one run.
-
-| | git worktree | quilt | quilt, second run |
-|---|---|---|---|
-| Withheld tests passing | 76 of 79 | 76 of 79 | 76 of 79 |
-| Merges refused | 0 | 0 | 0 |
-| Dependencies installed | 4 times | never | never |
-| Disk added | 94 MB | 3 MB | 41 MB |
-| Agent cost | $0.64 | $0.83 | $0.73 |
-| Wall time | 72 s | 229 s | 791 s |
-
-quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs at least one agent's test command stalled (two in the first, one in the second), as far as the log shows on a port another agent's tests were holding. Since those runs every command in a view gets a localhost of its own with nothing to ask for ([measured](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)). No real-agent run has been repeated since, so it is not yet shown to remove the stall ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
-
-Earlier, on four small flask tasks with one run each, quilt left the main line passing in all four and the worktrees in three. quilt was faster on two (24 s against 55 s, 39 s against 72 s) and slower on two (11 s against 9 s, 34 s against 14 s) ([figures](https://drksci.github.io/quilt/benchmarks), [replays](https://drksci.github.io/quilt/pages/)).
+No run with real agents on WordPress has been counted yet. One was tried on the script-tag change and set aside, because the benchmark was at fault twice ([status](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)). Until one is repeated, nothing here says how quilt compares with worktrees on agent cost or time.
 
 Twelve more tasks, from the history of click, attrs, commander.js, cobra, ripgrep, bat, jq, yt-dlp, black and Git itself, are checked (each one's own tests fail before the change and pass after) and no agent has run them yet ([method](https://drksci.github.io/quilt/benchmarks)).
 
