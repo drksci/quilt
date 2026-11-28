@@ -273,6 +273,20 @@ Two things were seen and not acted on:
 - On Go, a local variable declaration is listed as a unit of its own.
 - A branch that changed only documentation had the check run because the main line's signatures had changed since it began.
 
+### The first real task with real agents: quilt was slower
+
+`httpx-proxy` (httpx `f8981f3d`), four Claude Code agents (Sonnet 5.5), one run, one orchestrator split shared by both tools.
+
+| | git worktree | quilt |
+|---|---|---|
+| Withheld tests passing | 76 of 79 | 76 of 79 |
+| Wall time | 63.9 s | 151.8 s |
+| Merges refused | 0 | 2 |
+| Disk added | 91 MB | 2 MB |
+| Agent cost | $0.63 | $0.93 |
+
+Two things cost quilt the time. The run made no patches first, so the agent on the top-level functions imported `ProxyTypes` before the client's agent had merged it: the check failed and settling took 63 s. And the plan merges in a fixed order, so two finished branches waited 50 s and more behind that one. The worktree arm ran no check between merges. Both are to be fixed before the task is run again: the orchestrator commits the shared pieces as patches before the agents start, and a finished branch merges without waiting for another.
+
 ### A view's size, two ways of reading it
 
 The view table above reads the filesystem's used space before and after, which gives about 6.4 MB for an overlay view on flask. `du` on the same kind of view, after flask's 494 tests ran in it, gives 76 KB: one `.pytest_cache` and the view's records. The benchmark reports `du`, rounded up to 1 MB, for both tools. What the other 6 MB is has not been traced.

@@ -46,6 +46,16 @@ title: Many agents, one repository
 
 <section class="idea">
 <div>
+<small>Without the conflicts</small>
+<h2>Four agents, one file</h2>
+<p>A worktree each means four versions of the same changelog, and three merges that conflict. Here the file is laid out once and each agent fills its own patch.</p>
+<a href="design#compared-with-a-git-worktree-per-agent">Compared with a worktree</a>
+</div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/conflict-dark.svg"><img alt="Four agents add to one file and one changelog. With a worktree each, three of four merges conflict in the changelog and are settled by hand. With quilt the file is four patches, each agent fills its own, and no merge conflicts." src="img/conflict-light.svg"></picture>
+</section>
+
+<section class="idea">
+<div>
 <small>Together</small>
 <h2>Four agents, one request</h2>
 <p>The plan assigns a patch to each agent. They work at the same time, and each merges when it is done.</p>

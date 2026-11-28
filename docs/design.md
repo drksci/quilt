@@ -60,7 +60,7 @@ A signature (the name, parameters and return type) is what other code is written
 
 **A wrong stand-in is changed by the agent that finds it.** If a patch's signature or example turns out wrong, the agent changes it in its own branch. That branch merges first, with the checks, and the agents whose code uses the function are told what changed. Each is out of date, updates its branch and runs again with a note.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/signature-dark.svg"><img alt="One agent changes a signature, so the checks run before it merges. Another agent that called it the old way is out of date, updates, and merges after the checks." src="img/signature-light.svg" width="100%"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/breaks-dark.svg"><img alt="One agent changes a signature and another still calls the old one. With a worktree each, both merge cleanly and the main line fails its tests. With quilt the checks run first, the other agent is out of date, updates, and merges." src="img/breaks-light.svg" width="100%"></picture>
 
 **A patch survives a rename or a move.** Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual.
 
@@ -139,6 +139,10 @@ A worktree per agent gives each agent a full checkout. quilt gives each a view o
 | Merge of a branch that changed no signature | 0.01 s for `git merge` | 0.2 to 0.4 s on flask |
 
 The figures are in [status.md](status.md), from one repository per row and one run each.
+
+Four agents add to one file and one changelog, as recorded on flask:
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/conflict-dark.svg"><img alt="Four agents add to one file and one changelog. With a worktree each, three of four merges conflict in the changelog and are settled by hand. With quilt the file is four patches, each agent fills its own, and no merge conflicts." src="img/conflict-light.svg" width="100%"></picture>
 
 ### When not to use quilt
 

@@ -45,7 +45,7 @@ STAGGER = 0.4
 ORCHESTRATE = (
     'The maintainers of {repository} have been asked: "{request}"\n\nYou lead {n} engineers who '
     "will do this at the same time, each in their own copy of this repository, without waiting "
-    "for each other. Look at the code, then split the work into {n} parts. Do not change "
+    "for each other. Look at the code, then divide the work into {n} parts. Do not change "
     "anything. Reply with only a JSON list of {n} strings, one for each engineer: in plain words, "
     "what to change and where. Do not mention tests."
 )
@@ -160,6 +160,77 @@ def changed(repo: str, branch: str) -> list[str]:
     return done.stdout.split()
 
 
+# What each branch changed, by function, for the first tool to run: filled by `record`.
+SHAPE: dict[str, dict] = {}
+
+
+def show(repo: str, rev: str, path: str) -> bytes | None:
+    done = subprocess.run(
+        ["git", "-C", repo, "show", f"{rev}:{path}"], capture_output=True, check=False
+    )
+    return done.stdout if done.returncode == 0 else None
+
+
+def shape(repo: str, branch: str, files: list[str]) -> dict:
+    """The functions a branch changed, those whose signature changed, and the words it added.
+
+    By quilt's own rule for finding functions. A file with no grammar has none, so its lines
+    count only towards the words.
+    """
+    from quilt.survey import WORD
+    from quilt.units import TOP, units
+
+    start = subprocess.run(
+        ["git", "-C", repo, "merge-base", "main", branch], capture_output=True, text=True
+    ).stdout.strip()
+    changed: set[str] = set()
+    edge: set[str] = set()
+    words: set[str] = set()
+    for path in files:
+        old, new = show(repo, start, path), show(repo, branch, path)
+        before = (units(path, old) if old is not None else None) or {}
+        after = (units(path, new) if new is not None else None) or {}
+        for name in before.keys() | after.keys():
+            if name == TOP or before.get(name) == after.get(name):
+                continue
+            changed.add(f"{path}::{name}")
+            if name not in before or name not in after or before[name].edge != after[name].edge:
+                edge.add(f"{path}::{name}")
+        gone = set((old or b"").decode(errors="replace").splitlines())
+        for line in (new or b"").decode(errors="replace").splitlines():
+            if line not in gone:
+                words.update(WORD.findall(line))
+    return {"functions": sorted(changed), "signatures": sorted(edge), "words": sorted(words)}
+
+
+def record(repo: str, branch: str, touched: dict) -> None:
+    """Note what a branch changed, once its agent has finished."""
+    touched[branch] = changed(repo, branch)
+    SHAPE[branch] = shape(repo, branch, touched[branch])
+
+
+def overlap(touched: dict, shapes: dict) -> dict:
+    """Of the pairs of agents, how many changed the same file, the same function, or depend.
+
+    A pair depends when one added a word that is the name of a function whose signature the
+    other changed.
+    """
+    names = sorted(touched)
+    out = {"pairs": 0, "file": 0, "function": 0, "depend": 0}
+
+    def uses(one: str, other: str) -> bool:
+        called = {s.rpartition("::")[2].rpartition(".")[2] for s in shapes[other]["signatures"]}
+        return bool(called & set(shapes[one]["words"]))
+
+    for i, a in enumerate(names):
+        for b in names[i + 1 :]:
+            out["pairs"] += 1
+            out["file"] += bool(set(touched[a]) & set(touched[b]))
+            out["function"] += bool(set(shapes[a]["functions"]) & set(shapes[b]["functions"]))
+            out["depend"] += uses(a, b) or uses(b, a)
+    return out
+
+
 def together(arm: base.Arm, parts: list[tuple[dict, str]], work, merge) -> None:
     """Every agent works at once, and each merges as it finishes, one merge at a time."""
     lock = threading.Lock()
@@ -229,7 +300,7 @@ def worktree_arm(
             f"{run}; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
             cwd=tree,
         )
-        touched[branch] = changed(repo, branch)
+        record(repo, branch, touched)
 
     def merge(branch: str) -> None:
         if not arm.step("merge", branch, f"git merge -q --no-edit {branch}"):
@@ -269,7 +340,7 @@ def quilt_arm(
 
     def work(branch: str, run: str) -> None:
         arm.step("fill", branch, f"{quilt} run {branch} -- {run}")
-        touched[branch] = changed(repo, branch)
+        record(repo, branch, touched)
         peak[0] = max(peak[0], base.megabytes(f"{repo}/.git/quilt"))
 
     def merge(branch: str) -> None:
@@ -370,13 +441,16 @@ def main(
         ["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True, check=True
     ).stdout.strip()
     touched: dict[str, list[str]] = {}
+    shapes: dict[str, dict] = {}
     kinds: dict[str, str] = {}
     for name, arm in (TOOLS[tool] for tool in tools):
         tidy(repo, start)
         entry["start_files"] = base.files(repo, "HEAD", list(task.focus))
         seen: dict[str, list[str]] = {}
         entry[name] = arm(task, repo, scratch, source, clones_at, n, seen)
-        touched = touched or seen
+        if not touched:
+            touched, shapes = seen, dict(SHAPE)
+        SHAPE.clear()
         entry.setdefault("agents", entry[name]["parts"])
         print(
             f"{task.key:<18} {name:<9} {entry[name]['wall_seconds']:6.1f} s  refused {entry[name]['merges_refused']}  settled {entry[name]['settled_by_hand']}  main passes: {entry[name]['main_passes']}  ({entry[name]['final']})",
@@ -393,6 +467,8 @@ def main(
         Path(out).write_text(json.dumps(result, indent=1) + "\n")
     entry["units"] = [{"name": path, "kind": kinds.get(path, "code")} for path in sorted(kinds)]
     entry["touches"] = touched
+    entry["overlap"] = overlap(touched, shapes) if touched else {}
+    entry["changes"] = {b: {k: v for k, v in s.items() if k != "words"} for b, s in shapes.items()}
     Path(out).write_text(json.dumps(result, indent=1) + "\n")
 
 
