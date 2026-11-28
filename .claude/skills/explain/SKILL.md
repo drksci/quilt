@@ -71,7 +71,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 ## Names
 
-A name on screen is one short word that anyone who has shared a branch already uses: **split** the request, **claim** a piece, a **stub** is a function with no body yet, work **lands** on main, work that an interface change has overtaken is **stale** and its agent **updates** it, and main stays **green**. The commands answer to the same words (`git quilt split`, `claim`, `land`) beside their Git-like names (`plan`, `lock`, `merge`). No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
+A name on screen is a word GitHub itself already shows on a pull request, so there is nothing to learn: **assign** a task, **merge** a branch, a branch is **out of date** and its agent **updates** it, **checks** run, a merge has **conflicts**. A **stub** is a function with its signature and no body yet. Do not coin words (no "split", "claim", "land"), no joined names, and no branch names where "Agent 2" will do. The one alias this gives the commands is `git quilt assign` for `lock`.
 
 ## Layout
 
@@ -91,16 +91,16 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 | Icon | Means | Usual colour |
 |---|---|---|
 | `quilt` | quilt itself: three branches as threads that twist together and part again | its own (pink, purple, cyan; used nowhere else) |
-| `split` | quilt splits a request into stubs: one knot fanning to three open, dashed ones | `edit` |
+| `plan` | quilt lays a request out as tasks, each a stub: one knot fanning to three open, dashed ones | `edit` |
 | `assign` | a hole given to one agent | `edit` |
-| `land` | work lands on the main line with no tests needed: two threads into one knot | `merge` |
-| `tested` | work lands after the tests ran: the same, with the new knot ringed | `merge` |
+| `join` | quilt merges a branch with no checks needed: two threads into one knot | `merge` |
+| `tested` | quilt merges after the checks ran: the same, with the new knot ringed | `merge` |
 | `hole` | a signature whose body is still a placeholder | `edit` |
 | `patch` | a hole that has been filled | `merge` |
 | `branch` | a branch, or the main line | `edit` |
 | `merge` | merged without running tests | `merge` |
 | `check` | the tests ran | `merge`, or `good` beside "tests pass" |
-| `update` | an agent brings stale work up to date; not an error | `edit` |
+| `update` | an agent brings an out-of-date branch up to date; not an error | `edit` |
 | `conflict` | two changes that cannot both stand | `bad` |
 | `agent` | an agent | `model`, or `run` while it works |
 

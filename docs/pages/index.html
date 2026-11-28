@@ -373,7 +373,7 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: "split", sym: ["split", "edit"], flow: [`${holes.length} stubs`, "one for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a stub", end: end(s) + LINGER, onto: "the plan" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: "plan", sym: ["plan", "edit"], flow: [`${holes.length} tasks`, "one stub for each agent"], hunk: hunk(s, prev, "holes"), caption: "dashed: a stub", end: end(s) + LINGER, onto: "the plan" });
       else out.push({ t: end(s), kind: "cmd", text: "git commit", flow: [`${base((scenario.focus || [""])[0])} → main`, "with placeholder functions"] });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
@@ -386,13 +386,13 @@ function events(arm) {
         // the log may hold the older wording of a merge, so both are read
         const why = (s.said || "").match(/(?:checked with `[^`]*`, because |Tests passed first \(`[^`]*`\): )(.*?)\)?\.$/);
         const checked = why && !/not checked/.test(s.said);
-        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it updates its work" : checked ? `tested first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no tests needed"];
-        const badge = s.ok ? ["landed", "merge", "check"] : ["conflict", "read", "conflict"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "land" : "update", sym: s.ok ? [checked ? "tested" : "land", "merge"] : ["update", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
+        const flow = [`${called(s.who)} → ${called(onto)}`, !s.ok ? "it updates its branch" : checked ? `checks ran first: ${why[1].replace(/\S+::(\w+)/g, "$1()").replace(" since it began", "").replace(" on main", "")}` : "no checks needed"];
+        const badge = s.ok ? ["merged", "merge", "check"] : ["conflict", "read", "conflict"];
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: s.ok ? "merge" : "update", sym: s.ok ? [checked ? "tested" : "join", "merge"] : ["update", "edit"], flow, badge, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto: called(onto) });
       }
       seen(s);
     } else {
-      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "update", sym: ["update", "edit"], flow: [called(s.who), "stale: a function it calls has changed"] });
+      if (quilt && s.phase === "replan") out.push({ t: s.start, who: s.who, kind: "quilt", text: "update", sym: ["update", "edit"], flow: [called(s.who), "out of date: a function it calls has changed"] });
       const lead = s.phase === "replan" ? "again" : s.phase === "settle" ? "settles the conflict" : "";
       const first = scenario.agents.find((a) => a.branch === s.who);
       const turns = s.trace || [];
@@ -494,12 +494,12 @@ function keyMoments() {
   const holes = scenario.holes || [];
   for (const s of steps("quilt")) {
     const why = s.said || "";
-    if (s.phase === "declare") add("declare", end(s), "quilt", `The request is split into ${holes.length} stubs: each function's signature, with no body yet.`);
+    if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a stub: a function's signature, with no body yet.`);
     else if (s.phase === "fill") add("fill", s.start + 1, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
     else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to update.", [["quilt", s.who]]);
-    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its work is stale, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
-    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the tests run before it lands. Main stays green.");
-    else if (s.phase === "merge") add("merged", end(s), "quilt", "This work only fills in a stub. No other code can depend on a function's body, so it lands at once.");
+    else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
+    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.");
+    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in a stub. No other code can depend on a function's body, so it merges at once.");
   }
   for (const s of steps("worktree")) {
     if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "added a line to the same file as an agent already merged, so this merge conflicts. It has to stop and settle it.", [["worktree", s.who]]);
@@ -697,7 +697,7 @@ function draw() {
       $("span", { class: "gap" }),
       $("span", {}, `${Math.min(t, result.wall_seconds).toFixed(1)} s`),
       set === "live" ? $("span", {}, `$${cost.toFixed(2)}`) : null,
-      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "update" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? "stale" : refused > 1 ? "conflicts" : "conflict"}`) : null,
+      refused ? $("span", { class: arm === "quilt" ? "" : "bad" }, icon(arm === "quilt" ? "update" : "conflict", arm === "quilt" ? "edit" : "bad"), `${refused} ${arm === "quilt" ? "out of date" : refused > 1 ? "conflicts" : "conflict"}`) : null,
       tests ? $("span", { class: tests[1] }, icon(tests[0], tests[1]), tests[2]) : null].filter(Boolean));
     const term = document.getElementById(`${arm}-term`);
     document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {

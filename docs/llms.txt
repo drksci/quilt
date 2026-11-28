@@ -89,3 +89,5 @@ Nothing you write is refused. Problems are reported when a command ends and when
 - [Usage](https://github.com/drksci/quilt/blob/main/docs/usage.md): every command.
 - [Design](https://github.com/drksci/quilt/blob/main/docs/design.md): how it works and what was measured.
 - [Status](https://github.com/drksci/quilt/blob/main/docs/status.md): what is built and what is not verified.
+
+When you report on a piece of work, write one or two short lines: what changed and whether its tests pass. No headings, no lists.

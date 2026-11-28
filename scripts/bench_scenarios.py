@@ -236,7 +236,12 @@ SCENARIOS = [
 # With real agents each one gets its instruction in plain words, and nothing about how the
 # repository is shared. LIVE names the model, or is None for the scripted agents.
 LIVE: str | None = None
-DONE = " Do not change anything else. When you are done, commit your work with git."
+# Every prompt ends the same way. The last sentence keeps an agent's report short enough to read
+# in a replay: one or two lines, as a person would write in a pull request.
+DONE = (
+    " Do not change anything else. When you are done, commit your work with git."
+    " Then reply in one or two short lines: what you changed and whether its tests pass."
+)
 SPEC = {
     "slugify": "turn text into a lower-case slug: words joined by single hyphens, surrounding whitespace ignored",
     "initials": "return the upper-case initials of a person's name, so 'ada lovelace' gives 'AL'",
