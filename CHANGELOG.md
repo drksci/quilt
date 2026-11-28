@@ -116,3 +116,4 @@
 - Six more benchmark tasks from everyday tools, each verified (the parent fails the withheld tests and the commit passes): bat, jq, yt-dlp, black, and two from Git itself.
 - quilt is ported to Rust in `rust/` (binary `git-quilt`). It passes the whole conformance suite, 226 passed and 2 skipped, the same two the Python build skips. A check builds it and runs that suite on every pull request. The Python build is still the one installed.
 - The tests pass on macOS in CI, and that job now blocks a merge. Getting there took two fixes: `grep --null` in place of `-Z`, and `perl -pi` in place of `sed -i` in the tests.
+- The hero at the top of the README is one guided story drawn by `scripts/hero.py` from the recorded httpx run: the request, the change laid out piece by piece in the one repository, each agent given its pieces, all working at once, each merging, then the same request with a worktree each. A caption says what each step is.
