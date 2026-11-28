@@ -253,38 +253,43 @@ def waits_for(repo, branch, name, text):
     )
 
 
-def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back_with_a_note(
-    repo, tmp_path
+@pytest.mark.parametrize("order", ["double first", "scale first", "either"])
+def test_a_fill_that_uses_a_signature_another_fill_changes_is_run_again_whichever_merges_first(
+    repo, tmp_path, order
 ):
+    """Which fill finishes first decides only when double is run again, not whether.
+
+    `double first` merges before the signature changes, so it is sent back after it merged.
+    `scale first` finishes after, so it is sent back before it merges. `either` leaves it to timing.
+    """
     stubs = {
         "scale.py": py_stub("scale", "maths.scale"),
         "double.py": py_stub("double", "maths.double"),
     }
     scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
-    # double finishes after the new signature has merged, and so is sent back.
-    double = (
-        waits_for(repo, "maths", "scale.py", "scale(n, k)")
-        + f"""
+    if order == "double first":  # scale waits until double is on the plan's branch
+        scale = waits_for(repo, "maths", "double.py", "scale(n)") + scale
+    double = f"""
         echo "$QUILT_NOTE" > {tmp_path}/note-in-env.txt
         echo "$1" > {tmp_path}/note-in-text.txt
         call='scale(n)'
         if [ -n "$QUILT_NOTE" ]; then call='scale(n, 2)'; fi
         printf 'def double(n):\\n    return %s\\n' "$call" > double.py
     """
-    )
+    if order == "scale first":  # double finishes only once the new signature has merged
+        double = waits_for(repo, "maths", "scale.py", "scale(n, k)") + double
     fills = [
         fill("fill-double", double, ["maths.double"], args="'{note}'"),
         fill("fill-scale", scale, ["maths.scale"]),
     ]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
     assert done.code == 0, done.both
-    steps = [s for s in phases(rows(done)) if s[0] in ("merge", "replan")]
-    assert steps == [
-        ("merge", "fill-scale"),  # the change to the plan goes first
-        ("replan", "fill-double"),  # and the fill that used the old signature is sent back
-        ("merge", "fill-double"),
-        ("merge", "maths"),
-    ]
+    steps = phases(rows(done))
+    assert steps.count(("replan", "fill-double")) == 1  # sent back once, never twice
+    assert ("replan", "fill-scale") not in steps
+    # What must hold: the signature change merged, and double's last merge came after it.
+    last_double = max(i for i, s in enumerate(steps) if s == ("merge", "fill-double"))
+    assert steps.index(("merge", "fill-scale")) < last_double < steps.index(("merge", "maths"))
     assert repo.blob("main", "double.py") == "def double(n):\n    return scale(n, 2)\n"
     assert repo.blob("main", "scale.py") == "def scale(n, k):\n    return n * k\n"
     note = (tmp_path / "note-in-env.txt").read_text().strip()

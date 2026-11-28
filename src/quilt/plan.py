@@ -195,9 +195,15 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
 
     # A check that fails on a clean merge may only be waiting for a fill that has not merged
     # yet. So that fill is parked, not refused, and tried again each time another one merges.
-    parked: dict[str, tuple[dict, list[str], str]] = {}
+    parked: dict[str, tuple[dict, list[str], str, set[str], int]] = {}
+    # Fills already merged, with the words they added and how often they were sent back. One
+    # that mentions a signature that changes after it merged is sent back too, from the plan's
+    # branch as it now is, so the rule holds whichever fill finishes first.
+    done: dict[str, tuple[dict, set[str], int]] = {}
+    later: list = []  # the runs of fills sent back after they merged
+    pool = ThreadPoolExecutor(len(fills) * (ROUNDS + 1))
 
-    def try_merge(fill: dict, edges: list[str], quiet: bool = False) -> bool:
+    def try_merge(fill, edges, words, sent, quiet=False) -> bool:
         branch, failed = fill["branch"], []
 
         def action():
@@ -214,23 +220,46 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
 
         ok = log.step("merge", branch, action, silent="park" if quiet else None)
         if failed:
-            parked[branch] = (fill, edges, failed[0])
+            parked[branch] = (fill, edges, failed[0], words, sent)
             return False
         parked.pop(branch, None)
-        if ok and edges:
-            landed.append(edges)
         state["refused"] = state["refused"] or not ok
+        if ok:
+            done[branch] = (fill, words, sent)
+            if edges:
+                landed.append(edges)
+                send_back(branch, edges)
         return ok
 
-    def merged(fill: dict, edges: list[str]) -> None:
-        """Merge a fill, then try again those parked, for as long as one of them gets in."""
-        again = try_merge(fill, edges)
-        while again and parked:
-            again = any(try_merge(f, e, True) for f, e, _ in list(parked.values()))
+    def send_back(changer: str, edges: list[str]) -> None:
+        """Fills that merged before this signature changed, and mention it, are run again."""
+        names = {e.rpartition("::")[2].rpartition(".")[2]: e for e in edges}
+        for branch, (fill, words, sent) in list(done.items()):
+            uses = words & names.keys()
+            if branch == changer or not uses:
+                continue
+            del done[branch]
+            if sent >= ROUNDS:
+                log.step("merge", branch, lambda b=branch: _stuck(b))
+                state["refused"] = True
+                continue
+            units = ", ".join(sorted(names[u] for u in uses))
+            note = (
+                f"The plan changed after your work merged: the signature of {units} is different "
+                "now. Your work is in the plan branch, which has the new signature. Read it "
+                "and adjust your work to it."
+            )
+            later.append(pool.submit(one, fill, note, len(landed), sent + 1))
 
-    def one(fill: dict) -> None:
-        branch, note, seen = fill["branch"], "", 0
-        for sent in range(ROUNDS + 1):
+    def merged(fill, edges, words, sent) -> None:
+        """Merge a fill, then try again those parked, for as long as one of them gets in."""
+        again = try_merge(fill, edges, words, sent)
+        while again and parked:
+            again = any(try_merge(f, e, w, n, True) for f, e, _, w, n in list(parked.values()))
+
+    def one(fill: dict, note: str = "", seen: int = 0, first_round: int = 0) -> None:
+        branch = fill["branch"]
+        for sent in range(first_round, ROUNDS + 1):
             ran = log.step(
                 "fill" if sent == 0 else "replan",
                 branch,
@@ -242,6 +271,11 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
             with gate:
                 if state["halted"]:
                     return
+                tip = tasks.tip(repo, branch)
+                if tip is None:  # sent back after it merged, and it had nothing to change
+                    log.step("merge", branch, lambda: "Nothing to merge: nothing was changed.")
+                    done[branch] = (fill, set(), sent)
+                    return
                 target = tasks.tip(repo, name) if name else tasks.base(repo)
                 start = git(repo, "merge-base", target, branch).strip()
                 names = {
@@ -249,14 +283,11 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
                     for found in landed[seen:]
                     for e in found
                 }
-                uses = (
-                    statuses.words_added(repo, start, tasks.tip(repo, branch)) & names.keys()
-                    if names
-                    else set()
-                )
+                words = statuses.words_added(repo, start, tip)
+                uses = words & names.keys()
                 if not uses:
-                    edges = statuses.edges_between(repo, start, tasks.tip(repo, branch))
-                    merged(fill, edges)
+                    edges = statuses.edges_between(repo, start, tip)
+                    merged(fill, edges, words, sent)
                     return
                 if sent == ROUNDS:
                     log.step("merge", branch, lambda: _stuck(branch))
@@ -272,9 +303,13 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
             onto = name or statuses._branch(repo)  # bring it up to date, then run it again
             command(branch, f"git merge -q --no-edit {onto} || true", name)
 
-    with ThreadPoolExecutor(len(fills)) as pool:
-        list(pool.map(one, fills))
-    for branch, (_, _, said) in parked.items():  # still failing with every other fill merged
+    first = [pool.submit(one, fill) for fill in fills]
+    for run_ in first:
+        run_.result()
+    while later:  # a fill sent back after it merged may send others back in turn
+        later.pop(0).result()
+    pool.shutdown()
+    for branch, (_, _, said, _, _) in parked.items():  # still failing with every other fill merged
         log.step("merge", branch, lambda said=said: _raise(said))
         state["refused"] = True
     if name and merge_plan and not state["refused"] and not state["halted"]:

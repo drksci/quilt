@@ -227,7 +227,6 @@ def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back(repo, 
     )
     # double's fill calls scale the way the plan first said, until it is told otherwise.
     (work / "double.sh").write_text(
-        f"until git -C {path} show maths:m.py | grep -q 'def scale(n, k)'; do sleep 0.1; done\n"
         "call='scale(n)'; [ -n \"$QUILT_NOTE\" ] && call='scale(n, 2)'\n"
         'sed -i "/def double/{n;s/raise .*/return $call/;s/return scale(n)/return $call/}" m.py\n'
         "git commit -qam 'Fill double' 2>/dev/null; true\n"
@@ -249,12 +248,11 @@ run = "{scale}"
 """
     )
     log = plan.run(path, str(work / "plan.toml"))
-    assert [(s["phase"], s["who"]) for s in log.steps if s["phase"] in ("merge", "replan")] == [
-        ("merge", "fill-scale"),  # the change to the plan goes first
-        ("replan", "fill-double"),  # and the fill that used the old signature is sent back
-        ("merge", "fill-double"),
-        ("merge", "maths"),
-    ]
+    steps = [(s["phase"], s["who"]) for s in log.steps]
+    # Whichever finishes first, double is run again once, and merges last after scale's change.
+    assert steps.count(("replan", "fill-double")) == 1
+    last = max(i for i, s in enumerate(steps) if s == ("merge", "fill-double"))
+    assert steps.index(("merge", "fill-scale")) < last < steps.index(("merge", "maths"))
     assert all(s["ok"] for s in log.steps)
     merged = git("show", "main:m.py")
     assert "def scale(n, k):" in merged and "return scale(n, 2)" in merged

@@ -87,14 +87,14 @@ impl<F: Formatter> Formatter for Ascii<F> {
             if c.is_ascii() {
                 continue;
             }
-            w.write_all(fragment[plain..at].as_bytes())?;
+            w.write_all(&fragment.as_bytes()[plain..at])?;
             let mut units = [0u16; 2];
             for unit in c.encode_utf16(&mut units) {
                 write!(w, "\\u{unit:04x}")?;
             }
             plain = at + c.len_utf8();
         }
-        w.write_all(fragment[plain..].as_bytes())
+        w.write_all(&fragment.as_bytes()[plain..])
     }
     fn begin_array<W: ?Sized + Write>(&mut self, w: &mut W) -> std::io::Result<()> {
         self.0.begin_array(w)

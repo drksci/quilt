@@ -46,6 +46,7 @@ use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use std::time::Instant;
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 
 use crate::bail;
@@ -336,6 +337,22 @@ fn command(
     Ok(Said::Ran(code, output))
 }
 
+/// A fill that is ready to merge: what it changed in signatures, the words it added, and how
+/// many times it was sent back.
+#[derive(Clone)]
+struct Ready {
+    fill: Fill,
+    edges: Vec<String>,
+    words: BTreeSet<String>,
+    sent: usize,
+}
+
+/// A fill whose check failed on a clean merge, waiting for another fill to merge.
+struct Parked {
+    ready: Ready,
+    said: String,
+}
+
 /// What the fills share while they finish: one at a time, as the Python tool's `gate`.
 #[derive(Default)]
 struct Shared {
@@ -345,8 +362,14 @@ struct Shared {
     halted: bool,
     /// A check that fails on a clean merge may only be waiting for a fill that has not merged yet.
     /// So that fill is parked, not refused, and tried again each time another one merges.
-    parked: Vec<(String, Fill, Vec<String>, String)>,
+    parked: IndexMap<String, Parked>,
+    /// Fills already merged, with the words they added and how often they were sent back. One that
+    /// mentions a signature that changes after it merged is sent back too, from the plan's branch
+    /// as it now is, so the rule holds whichever fill finishes first.
+    done: IndexMap<String, (Fill, BTreeSet<String>, usize)>,
 }
+
+type Scope<'s, 'e> = std::thread::Scope<'s, 'e>;
 
 struct Context<'a> {
     repo: &'a str,
@@ -354,17 +377,43 @@ struct Context<'a> {
     check: Option<&'a str>,
     verify: bool,
     log: &'a Recorder,
+    /// What went wrong in a fill's thread, for the plan to stop on.
+    errors: Mutex<Vec<Error>>,
 }
 
-impl Context<'_> {
-    fn try_merge(
-        &self,
+/// The name a signature goes by in a fill's words: `path::Unit.name` is `name`.
+fn short_name(unit: &str) -> &str {
+    let tail = unit.rsplit("::").next().unwrap_or(unit);
+    tail.rsplit('.').next().unwrap_or(tail)
+}
+
+impl<'e> Context<'e> {
+    /// Run a fill in a thread of its own, from round `first_round`.
+    fn start<'s>(
+        &'e self,
+        scope: &'s Scope<'s, 'e>,
+        gate: &'e Mutex<Shared>,
+        fill: Fill,
+        note: String,
+        seen: usize,
+        first_round: usize,
+    ) {
+        scope.spawn(move || {
+            if let Err(error) = self.one(scope, gate, &fill, note, seen, first_round) {
+                held(&self.errors).push(error);
+            }
+        });
+    }
+
+    fn try_merge<'s>(
+        &'e self,
+        scope: &'s Scope<'s, 'e>,
+        gate: &'e Mutex<Shared>,
         shared: &mut Shared,
-        fill: &Fill,
-        edges: &[String],
+        ready: &Ready,
         quiet: bool,
     ) -> Result<bool> {
-        let branch = fill.branch.as_str();
+        let branch = ready.fill.branch.as_str();
         let mut failed: Vec<String> = Vec::new();
         let action = || match merge::merge(self.repo, branch, self.check, true, false, self.verify)
         {
@@ -386,32 +435,83 @@ impl Context<'_> {
             .log
             .step("merge", branch, action, quiet.then_some("park"))?;
         if let Some(said) = failed.into_iter().next() {
-            shared.parked.retain(|(b, ..)| b != branch);
-            shared
-                .parked
-                .push((branch.to_string(), fill.clone(), edges.to_vec(), said));
+            shared.parked.insert(
+                branch.to_string(),
+                Parked {
+                    ready: ready.clone(),
+                    said,
+                },
+            );
             return Ok(false);
         }
-        shared.parked.retain(|(b, ..)| b != branch);
-        if ok && !edges.is_empty() {
-            shared.landed.push(edges.to_vec());
-        }
+        shared.parked.shift_remove(branch);
         shared.refused = shared.refused || !ok;
+        if ok {
+            let (fill, words) = (ready.fill.clone(), ready.words.clone());
+            shared
+                .done
+                .insert(branch.to_string(), (fill, words, ready.sent));
+            if !ready.edges.is_empty() {
+                shared.landed.push(ready.edges.clone());
+                self.send_back(scope, gate, shared, branch, &ready.edges)?;
+            }
+        }
         Ok(ok)
     }
 
+    /// Fills that merged before this signature changed, and mention it, are run again.
+    fn send_back<'s>(
+        &'e self,
+        scope: &'s Scope<'s, 'e>,
+        gate: &'e Mutex<Shared>,
+        shared: &mut Shared,
+        changer: &str,
+        edges: &[String],
+    ) -> Result<()> {
+        let names: BTreeMap<&str, &String> = edges.iter().map(|e| (short_name(e), e)).collect();
+        let merged: Vec<String> = shared.done.keys().cloned().collect();
+        for branch in merged {
+            let (fill, words, sent) = shared.done[&branch].clone();
+            let uses: Vec<&str> = words
+                .iter()
+                .map(String::as_str)
+                .filter(|w| names.contains_key(w))
+                .collect();
+            if branch == changer || uses.is_empty() {
+                continue;
+            }
+            shared.done.shift_remove(&branch);
+            if sent >= ROUNDS {
+                self.log
+                    .step("merge", &branch, || Err(stuck(&branch)), None)?;
+                shared.refused = true;
+                continue;
+            }
+            let mut units: Vec<&str> = uses.iter().map(|u| names[u].as_str()).collect();
+            units.sort();
+            let note = format!(
+                "The plan changed after your work merged: the signature of {} is different now. Your work is in the plan branch, which has the new signature. Read it and adjust your work to it.",
+                units.join(", ")
+            );
+            self.start(scope, gate, fill, note, shared.landed.len(), sent + 1);
+        }
+        Ok(())
+    }
+
     /// Merge a fill, then try again those parked, for as long as one of them gets in.
-    fn merged(&self, shared: &mut Shared, fill: &Fill, edges: &[String]) -> Result<()> {
-        let mut again = self.try_merge(shared, fill, edges, false)?;
+    fn merged<'s>(
+        &'e self,
+        scope: &'s Scope<'s, 'e>,
+        gate: &'e Mutex<Shared>,
+        shared: &mut Shared,
+        ready: &Ready,
+    ) -> Result<()> {
+        let mut again = self.try_merge(scope, gate, shared, ready, false)?;
         while again && !shared.parked.is_empty() {
             again = false;
-            let waiting: Vec<(Fill, Vec<String>)> = shared
-                .parked
-                .iter()
-                .map(|(_, f, e, _)| (f.clone(), e.clone()))
-                .collect();
-            for (f, e) in waiting {
-                if self.try_merge(shared, &f, &e, true)? {
+            let waiting: Vec<Ready> = shared.parked.values().map(|p| p.ready.clone()).collect();
+            for ready in waiting {
+                if self.try_merge(scope, gate, shared, &ready, true)? {
                     again = true;
                     break; // `any` stops at the first that gets in
                 }
@@ -420,11 +520,18 @@ impl Context<'_> {
         Ok(())
     }
 
-    fn one(&self, gate: &Mutex<Shared>, fill: &Fill) -> Result<()> {
+    fn one<'s>(
+        &'e self,
+        scope: &'s Scope<'s, 'e>,
+        gate: &'e Mutex<Shared>,
+        fill: &Fill,
+        mut note: String,
+        mut seen: usize,
+        first_round: usize,
+    ) -> Result<()> {
         let repo = self.repo;
         let branch = fill.branch.as_str();
-        let (mut note, mut seen) = (String::new(), 0usize);
-        for sent in 0..=ROUNDS {
+        for sent in first_round..=ROUNDS {
             let ran = self.log.step(
                 if sent == 0 { "fill" } else { "replan" },
                 branch,
@@ -440,6 +547,19 @@ impl Context<'_> {
                 if shared.halted {
                     return Ok(());
                 }
+                let Some(tip) = task::tip(repo, branch)? else {
+                    // sent back after it merged, and it had nothing to change
+                    self.log.step(
+                        "merge",
+                        branch,
+                        || Ok(Said::Text("Nothing to merge: nothing was changed.".into())),
+                        None,
+                    )?;
+                    shared
+                        .done
+                        .insert(branch.to_string(), (fill.clone(), BTreeSet::new(), sent));
+                    return Ok(());
+                };
                 let target = match self.name {
                     Some(name) => task::tip(repo, name)?.unwrap_or_default(),
                     None => task::base(repo)?,
@@ -450,39 +570,29 @@ impl Context<'_> {
                 let mut names: BTreeMap<String, String> = BTreeMap::new();
                 for found in &shared.landed[seen.min(shared.landed.len())..] {
                     for e in found {
-                        let tail = e.rsplit("::").next().unwrap_or(e);
-                        let tail = tail.rsplit('.').next().unwrap_or(tail);
-                        names.insert(tail.to_string(), e.clone());
+                        names.insert(short_name(e).to_string(), e.clone());
                     }
                 }
-                let tip = task::tip(repo, branch)?.unwrap_or_default();
-                let uses: BTreeSet<String> = if names.is_empty() {
-                    BTreeSet::new()
-                } else {
-                    status::words_added(repo, &start, &tip)?
-                        .into_iter()
-                        .filter(|w| names.contains_key(w))
-                        .collect()
-                };
+                let words = status::words_added(repo, &start, &tip)?;
+                let uses: BTreeSet<&String> =
+                    words.iter().filter(|w| names.contains_key(*w)).collect();
                 if uses.is_empty() {
                     let edges = status::edges_between(repo, &start, &tip)?;
-                    return self.merged(&mut shared, fill, &edges);
+                    let ready = Ready {
+                        fill: fill.clone(),
+                        edges,
+                        words,
+                        sent,
+                    };
+                    return self.merged(scope, gate, &mut shared, &ready);
                 }
                 if sent == ROUNDS {
-                    self.log.step(
-                        "merge",
-                        branch,
-                        || {
-                            Err(Error::new(format!(
-                                "'{branch}' was updated {ROUNDS} times and the plan was still changing under it. Settle the signatures by hand, then run the plan again."
-                            )))
-                        },
-                        None,
-                    )?;
+                    self.log
+                        .step("merge", branch, || Err(stuck(branch)), None)?;
                     shared.refused = true;
                     return Ok(());
                 }
-                let mut units: Vec<&String> = uses.iter().map(|u| &names[u]).collect();
+                let mut units: Vec<&String> = uses.iter().map(|u| &names[*u]).collect();
                 units.sort();
                 let listed = units
                     .iter()
@@ -510,6 +620,12 @@ impl Context<'_> {
         }
         Ok(())
     }
+}
+
+fn stuck(branch: &str) -> Error {
+    Error::new(format!(
+        "'{branch}' was updated {ROUNDS} times and the plan was still changing under it. Settle the signatures by hand, then run the plan again."
+    ))
 }
 
 pub fn run(repo: &str, path: &str, log_path: Option<&str>, merge_plan: bool) -> Result<Log> {
@@ -606,29 +722,21 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         check,
         verify: name.is_some() && declared.is_none(),
         log,
+        errors: Mutex::new(Vec::new()),
     };
-    let results: Vec<Result<()>> = std::thread::scope(|scope| {
-        let handles: Vec<_> = plan
-            .fills
-            .iter()
-            .map(|fill| scope.spawn(|| context.one(&gate, fill)))
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| {
-                h.join()
-                    .unwrap_or_else(|_| Err(Error::new("a fill stopped unexpectedly.")))
-            })
-            .collect()
+    std::thread::scope(|scope| {
+        for fill in &plan.fills {
+            context.start(scope, &gate, fill.clone(), String::new(), 0, 0);
+        }
     });
-    for result in results {
-        result?;
+    if let Some(error) = held(&context.errors).drain(..).next() {
+        return Err(error);
     }
     let mut shared = held(&gate);
     let parked = std::mem::take(&mut shared.parked);
-    for (branch, _, _, said) in parked {
+    for (branch, waiting) in parked {
         // still failing with every other fill merged
-        log.step("merge", &branch, || Err(Error::new(said)), None)?;
+        log.step("merge", &branch, || Err(Error::new(waiting.said)), None)?;
         shared.refused = true;
     }
     if let Some(name) = name

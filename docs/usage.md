@@ -181,7 +181,7 @@ In order, the plan:
 5. Merges each fill into the plan's branch as soon as it is done, without waiting for another. A fill that changes a signature is checked when it merges.
 6. Merges the plan's branch into the main line once no patch is open. The plan's `check` is run on that merge always, not only where a signature changed. The main line never carries an open patch.
 
-A fill that finishes after another fill changed a signature it uses is brought up to date and run again with `{note}` set to what changed, up to three times. A fill that merged before the signature changed is not run again, and the check is what catches it. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line.
+A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line.
 
 A merge whose check fails after a clean merge is not refused at once. The check may be waiting for a fill that has not merged yet, so the fill is parked (`park` in the table), the others merge, and it is merged again. Only a fill whose check still fails with every other fill merged is refused, with the check's output, for whoever settles it.
 

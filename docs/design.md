@@ -288,16 +288,14 @@ The same procedure without a plan branch runs unrelated branches side by side an
 **When the plan turns out wrong.** An agent that finds its patch has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
 
 - The fill that changed a signature merges like any other, checked.
-- Every fill that finishes after that, and whose added lines mention the changed function, is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
+- Every fill whose added lines mention the changed function is run again, with a note that says which signature changed. One that finishes after the change is brought up to date with the plan's branch first. One that had already merged is run again on a new branch from the plan's branch as it now is, with the new signature in it. Either way the rule holds whichever fill finishes first. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
 - This repeats for up to three rounds, since a fill that is run again may change a signature in turn. After that the plan stops and says so.
-
-A fill that had already merged when the signature changed is not run again, because merged work cannot be handed back. The check that runs when the signature merges is what protects it.
 
 **A check that fails after a clean merge** is not settled at once. The failure is often a dependency on a fill that has not merged yet, which is what an outline is meant to prevent and cannot always. So the fill is parked, the other fills merge, and the parked one is merged again and checked again. The branch only moves to a commit whose check passed. A fill whose check still fails with every other fill merged is refused, with the check's output, and it is then for an agent or a person to settle. Plain code does everything before that point.
 
 A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line. A fill that leaves what was assigned to it unchanged is refused at its merge. A patch that was assigned and not filled is never merged past.
 
-"Mentions" is textual: the function's name, of three letters or more, appears in the lines the fill added. A fill that depends on the changed function without naming it is not updated.
+"Mentions" is textual: the function's name, of three letters or more, appears in the lines the fill added to a file that holds functions. Words in a changelog or a document do not count, since `get` or `request` there is prose. A fill that depends on the changed function without naming it is not updated.
 
 Marker text in a plan file or a declare script is not a patch: a file under a `plans/` directory, one whose name starts with `declare` and one named `*.plan.toml` are skipped when markers are read, since those files write markers as text.
 

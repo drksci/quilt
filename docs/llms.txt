@@ -95,7 +95,7 @@ Make each patch a working stand-in, not a blank:
 
 Then code that calls the function builds, and its tests run, before the function is written. The agent that fills the patch has the examples to satisfy. Where results cannot be listed, return the simplest value of the right type. A stand-in is ordinary code in the repository's own language; it needs no test or mocking library. The check on the outline fails if a stand-in does not build.
 
-A stand-in can turn out to be wrong. If a fill finds that a signature or an example has to change, it changes it in its own branch and says so in its report. That change merges with the check command. A fill that finishes after it and uses the function is updated and run again with `{note}` set to what changed.
+A stand-in can turn out to be wrong. If a fill finds that a signature or an example has to change, it changes it in its own branch and says so in its report. That change merges with the check command. A fill that uses the function is updated and run again with `{note}` set to what changed, even if it had already merged.
 
 If a check fails after a clean merge, the plan does not hand it to anyone at once. It may need a fill that has not merged yet, so the fill is parked, the others merge, and it is tried again. Only if it still fails does it need settling: read the check's output, fix it on the branch, and merge again.
 

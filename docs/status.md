@@ -55,7 +55,7 @@ What `plan` does, in order:
 5. Runs every fill at once.
 6. Merges each fill into the plan branch as soon as it is done, then merges the plan branch with the plan's check.
 
-A fill that finishes after a signature it uses has changed is run again with a note, for up to three rounds. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`, and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/`, in `declare*` files and in `*.plan.toml` is not a patch.
+A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`, and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/`, in `declare*` files and in `*.plan.toml` is not a patch.
 
 ### Reports, tool server and benchmarks
 
@@ -277,34 +277,36 @@ Two things were seen and not acted on:
 
 ### The first real task with real agents, and the rerun with an outline
 
-`httpx-proxy` (httpx `f8981f3d`), four Claude Code agents (Sonnet 5.5), one run of each, one orchestrator call shared by both tools.
+`httpx-proxy` (httpx `f8981f3d`), four Claude Code agents (Sonnet 5.5), one run of each arm. The benchmark has a method as a variable (`--method`): with `default` neither tool is given the shared seams, and with `outline` both start their agents from the same outline commit.
 
-First run, before the outline existed: quilt took 151.8 s against 63.9 s for a worktree per agent, with 2 refused merges, and both passed 76 of 79 withheld tests. The run made no patches first, so the agent on the top-level functions imported `ProxyTypes` before the client's agent had merged it: the check failed and settling took 63 s. A second branch then conflicted in `httpx/_types.py`, because, as far as the log shows, the settling agent had added the alias that another branch was to add. The plan merged in a fixed order, so two finished branches waited behind the one being settled. Git's own merge takes an identical change once (pinned by a test), so the second conflict was a consequence of the first: the settled branch had written code that another branch was to write.
+**Method `default`, before the outline work** (an earlier version of quilt, one run): quilt took 151.8 s against 63.9 s for a worktree per agent, with 2 refused merges, and both passed 76 of 79 withheld tests. The agent on the top-level functions imported `ProxyTypes` before the client's agent had merged it: the check failed and settling took 63 s. A second branch then conflicted in `httpx/_types.py`, because, as far as the log shows, the settling agent had added the alias that another branch was to add. Git takes an identical change once (pinned by a test), so that conflict followed from the first. The plan also merged in a fixed order, so finished branches waited behind the one being settled. This pair was not rerun, for cost, and is not on the replay page.
 
-Rerun, with the outline first and each fill merging as it finishes. The one orchestrator call also wrote the shared seams (`ProxyTypes`, the `proxy` parameters, and a stand-in `_get_proxy_map` marked `quilt:patch proxy.map for part-1 generated`) into a copy of the repository. The quilt arm committed that to a plan branch and `git quilt plan` checked it before any part started.
+**Method `outline`, both tools from the same commit.** One orchestrator call wrote the parts and, in a copy of the repository, the shared seams (`ProxyTypes`, the `proxy` parameters, and a stand-in `_get_proxy_map` marked `quilt:patch proxy.map for part-1 generated`). Its diff is the outline. quilt committed it to a plan branch and `git quilt plan` checked it before any part started. The worktree arm committed it to a base branch, made each worktree from it, merged into that branch and merged the branch into main at the end. The quilt arm and the worktree arm each ran once.
 
-| | git worktree | quilt |
-|---|---|---|
-| Withheld tests passing | 36 of 79 | 76 of 79 |
-| Wall time | 72.8 s | 229.1 s |
-| Merges refused | 0 | 0 |
-| Settled by an agent | 0 | 0 |
-| Disk added | 81 MB | 3 MB |
-| Agent cost | $0.65 | $0.83 |
+| | git worktree | quilt | Who wins |
+|---|---|---|---|
+| Withheld tests passing | 76 of 79 | 76 of 79 | tie |
+| Wall time | 72.2 s | 229.1 s | worktree |
+| Merges refused | 0 | 0 | tie |
+| Settled by an agent | 0 | 0 | tie |
+| Disk added | 94 MB | 3 MB | quilt |
+| Agent cost, orchestrator included | $0.64 | $0.83 | worktree |
 
-The rerun does not show quilt within 15% of the worktree time, so `commander-help-groups` and `cobra-completion-desc` were not run. What happened:
+quilt is within 15% of the worktree time on none of the runs, so `commander-help-groups` and `cobra-completion-desc` were not run. Spent on this task: $1.74 in all, the orchestrator counted once.
 
-- The refusals and the settling are gone. Every fill merged on its first try, with the check passing on the merges that changed a signature. One fill (`part-4`) was sent back once, because a signature it used had changed while it worked, and merged after that.
-- The time went to the agents. `part-2` and `part-4` took 149 s and 165 s, against 21 s and 41 s for the other two. Nothing in quilt waited on them: `part-3` and `part-1` had merged at 65 s and 85 s.
-- The worktree figures are not a fair comparison. The orchestrator wrote the parts on the assumption that the seams exist ("its signature already exists"), and the worktree arm does not have them. Its agents found the repository not as described, two did nothing, and 43 withheld tests failed. Its 72.8 s is the time of agents that did less. A fair comparison gives both arms the same starting commit; it has not been run, and the wall times above should not be read as quilt being three times slower for the same work.
-- Both arms were charged the orchestrator, 42 s and $0.19, which is 22% of the worktree's cost. Writing the outline made the orchestrator take 42 s against 17 s.
-- Spent: $1.29 in all, with the orchestrator counted once.
+Why quilt was slower is in the agents' turn logs, recorded for each step (`turns`, `turn_seconds`, `slowest_tool_seconds`):
+
+- Time per turn was the same in both arms: 2.6 to 3.8 s in quilt, 2.8 to 4.1 s with worktrees.
+- Two quilt agents, `part-2` (docstrings) and `part-4` (CLI and docs), each lost 120 s to one test command that did not return before the agent's own 120 s limit. Each had run httpx's test suite while another agent was running it. The suite starts a test server on one fixed port, so a second copy running at the same time hangs. Two `pytest tests/client` run at once outside quilt reproduce it: one finished in 5 s with errors and the other did not finish in 60 s. Nothing in quilt waited on them, and every other fill merged on time.
+- That is a clash of two views, and it can equally hit a worktree per agent, where it did not happen in this run because the agents ran their tests at different moments. It is the port-per-view gap listed under Next. One run per arm cannot say how often it happens. The 229 s is therefore not a measure of quilt's own overhead: its merges and checks took 8 s in all.
+- The orchestrator took 42 s, against 17 s without the outline: writing the outline took four more turns.
+- The replan at 208 s re-ran `part-4` for 17 s and $0.09 for nothing. The test that decides whether a fill uses a changed signature counted the words `get` and `request` in the changelog and the documents that `part-4` edited. It now counts only files that hold functions. The identity prototype's `affected()` would have decided the same on that case (it reads the same added words, and reported `get()` and `request()` as mentioned by the branch), so it does not remove this fault on its own.
 
 Where the time and cost went, by phase. Each figure is the sum over the steps of that phase, so steps that ran at once add up to more than the wall time. The merge column includes the check that ran inside the merge. The table is computed from `docs/pages/results-real.json` and `results-live.json` by `scripts/bench_phases.py`, and a test fails if it is not what the script prints.
 
 | Run | Tool | Wall | orchestrate | workspace or view | outline and its check | fill | merge, with its check | settle | final check | Cost |
 |---|---|---|---|---|---|---|---|---|---|---|
-| httpx-proxy | git worktree | 73 s | 42 s, $0.19 | 10 s | - | 99 s, $0.46 | 0 s | - | 4 s | $0.65 |
+| httpx-proxy | git worktree | 72 s | 42 s, $0.19 | 4 s | 0 s | 94 s, $0.46 | 0 s | - | 3 s | $0.64 |
 | httpx-proxy | quilt | 229 s | 42 s, $0.19 | - | 1 s | 393 s, $0.64 | 8 s | - | 2 s | $0.83 |
 | fills | git worktree | 55 s | - | 2 s | 0 s | 50 s, $0.29 | 0 s | 40 s, $0.24 | 2 s | $0.53 |
 | fills | quilt | 24 s | - | - | 0 s | 71 s, $0.37 | 2 s | - | 2 s | $0.37 |
@@ -315,7 +317,7 @@ Where the time and cost went, by phase. Each figure is the sum over the steps of
 | signature | git worktree | 14 s | - | 2 s | - | 46 s, $0.29 | 0 s | - | 1 s | $0.29 |
 | signature | quilt | 34 s | - | - | - | 61 s, $0.36 | 8 s | - | 2 s | $0.36 |
 
-The worst thing on the table is now agent time in `fill`, which plain code cannot shorten, then the orchestrator.
+The worst thing on the table is agent time in `fill`, which plain code cannot shorten (here, two 120 s stalls), then the orchestrator.
 
 Merges that wait on a check are handled without an agent, in this order: a check that fails after a clean merge parks the fill and merges it again once the others have; an identical change on two branches is taken once by Git; and a conflict in the loose text of a code file (imports, for example) is left to whoever settles it, because taking the union of both sides would sometimes duplicate a line that a check does not see.
 
@@ -398,6 +400,6 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different functions, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge, lockfiles first.
 6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
-7. Run the httpx task again with both arms starting from the same outline, so that the comparison is fair, then the other two real tasks (`commander-help-groups`, `cobra-completion-desc`). The outline is written by the orchestrator and checked by quilt before the fan-out; the first run of it is above.
+7. Run the httpx task again in both methods, more than once, so that a stall such as the shared test port can be told from quilt's own cost; then the other two real tasks (`commander-help-groups`, `cobra-completion-desc`).
 8. Build the graph of changes (signatures, bodies, list entries and files as nodes, "uses" as edges) as one explicit module. The rules apply it implicitly today, through the unit finder, the kind rules and the merge.
 9. A port for each view, so that agents running servers in their views do not clash. A view has its own files and no network of its own.
