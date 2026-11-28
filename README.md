@@ -174,6 +174,6 @@ Twelve more tasks, from the history of click, attrs, commander.js, cobra, ripgre
 
 ## Status
 
-Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux and macOS, on x86-64 and ARM. Only the Linux x86-64 one has been run. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux and macOS, on x86-64 and ARM. Each was run by the [smoke workflow](https://github.com/drksci/quilt/actions/runs/46157197596) on version 0.1.1: the `npx` line, the install script, and a branch worked on in a view and merged. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
