@@ -11,21 +11,30 @@ Git subcommands for running coding agents side by side.
 [![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](https://drksci.github.io/quilt/status)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
 
-[Install](#install) · [The idea](#the-idea) · [Side by side](#side-by-side) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
+[Start](#start) · [The problem](#the-problem) · [The idea](#the-idea) · [No trace](#you-will-not-notice-it) · [Side by side](#side-by-side) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
 </div>
 
-## Install
+## Start
 
-```bash
-uv tool install git+https://github.com/drksci/quilt
-```
-
-Then give your agent one line:
+Nothing to install. Paste this to your coding agent:
 
 ```text
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
+
+The agent reads that page and runs quilt itself, through `uvx`. It needs `git` and `uv`.
+
+## The problem
+
+Ask four agents for one change and they get in each other's way. The usual fix is a `git worktree` each, and that has its own costs:
+
+- **A copy each.** Every worktree needs its dependencies installed again. On httpx that was 91 MB for four agents.
+- **Nobody can build.** One agent calls code another has not written yet.
+- **It ends in conflicts.** Four agents each add a changelog line, and in one recorded run three of the four merges collided.
+- **Nothing guards the main line.** A signature change merges cleanly and breaks its callers.
+
+quilt keeps the one repository and removes each of these.
 
 ## The idea
 
@@ -84,9 +93,20 @@ cache:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 
+## You will not notice it
+
+quilt is meant to stay out of the way, for the agent and for you.
+
+- **Nothing is added to the repository.** No config file, no hooks, no service running in the background. quilt keeps its state inside `.git`, under `.git/quilt/` and `refs/quilt/`.
+- **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary Git branch, and each merge an ordinary merge commit.
+- **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to. It changes only when a branch merges into the branch you have checked out.
+- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch.
+- **It cleans up after itself.** A merged branch's view is removed. The main line never carries a stand-in or a `quilt:patch` comment.
+- **It tells the agent what to do next.** Every refusal names the command that fixes it, so the agent carries on without you.
+
 ## Side by side
 
-The same work, with a worktree each and with quilt. Both pictures are drawn from recorded runs.
+So what does that look like against a worktree each? Both pictures are drawn from recorded runs.
 
 **Four agents, one file, one changelog.** Each worktree's changelog line collides at merge. quilt keeps every line.
 
