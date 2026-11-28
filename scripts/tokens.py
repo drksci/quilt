@@ -207,6 +207,34 @@ def sprite() -> str:
     )
 
 
+# The colour each icon takes when it stands alone, as a file, beside a heading.
+ICON_ROLE = {
+    "plan": "quilt",
+    "assign": "quilt",
+    "branch": "quilt",
+    "hole": "stitch",
+    "update": "thread",
+    "patch": "merge",
+    "join": "merge",
+    "tested": "merge",
+    "merge": "merge",
+    "check": "merge",
+    "conflict": "bad",
+    "info": "soft",
+}
+
+
+def icon_files(folder: Path) -> None:
+    """Each icon as its own file in each mode, for a README, where a sprite cannot be used."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for mode, ink in INK.items():
+        for name, role in ICON_ROLE.items():
+            (folder / f"{name}-{mode}.svg").write_text(
+                '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="20" '
+                f'height="20" color="{ink[role]}">{ICONS[name]}</svg>\n'
+            )
+
+
 def logo() -> str:
     """The quilt mark on its own, for a README or a tab."""
     return (
@@ -220,3 +248,4 @@ if __name__ == "__main__":
     out.write_text(css())
     (out.parent / "icons.svg").write_text(sprite())
     (out.parent / "logo.svg").write_text(logo())
+    icon_files(out.parent.parent / "img" / "icons")
