@@ -2,6 +2,8 @@
 
 import re
 
+from conftest import without_notice
+
 COMMANDS = [
     "status",
     "switch",
@@ -266,11 +268,12 @@ def run_on_a_terminal(repo, *args):
 
 def test_run_says_what_it_saved_to_a_person_at_a_terminal_and_nothing_to_a_pipe(repo):
     piped = repo.quilt("run", "piped", "--", "sh", "-c", "echo a >> notes.txt")
-    assert piped.code == 0 and piped.out == "" and piped.err == ""  # data stays clean
+    # data stays clean (a machine with no private ports says so once, which is not this test)
+    assert piped.code == 0 and piped.out == "" and without_notice(piped.err) == ""
     code, out, err = run_on_a_terminal(
         repo, "run", "saved", "--", "sh", "-c", "echo a >> notes.txt"
     )
-    assert code == 0 and err == ""
+    assert code == 0 and without_notice(err) == ""
     assert "saved to 'saved': 1 file changed (notes.txt)." in out
     assert "git quilt merge saved" in out
     code, out, _ = run_on_a_terminal(repo, "run", "saved", "--", "true")
