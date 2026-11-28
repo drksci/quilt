@@ -8,7 +8,7 @@ uv sync
 scripts/check
 ```
 
-`scripts/check` runs the linter, the formatter check and the tests. CI runs the same command.
+`scripts/check` runs the linter, the formatter check and the tests.
 
 - Take work from the step marked **next** in [docs/status.md](docs/status.md).
 - Keep changes small, each leaving the check green.
