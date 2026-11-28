@@ -261,33 +261,164 @@ def bodies(data: dict, mode: str) -> str:
     )
 
 
-def signature(data: dict, mode: str) -> str:
-    """A branch that changes a signature has the checks run first; an agent that is out of date updates."""
+def badge(p: Page, x, y, body, tone, w=64) -> None:
+    """How something ended: a word on a light tint of its colour."""
+    p.box(x, y, w, 18, tone, tone, r=9)
+    p.say(x + w / 2, y + 13, body, tone, 10, "middle", "600")
+
+
+def conflict(data: dict, mode: str) -> str:
+    """Four agents add to one file and one changelog: a worktree each conflicts, patches do not."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    wt, qu = s["worktree"], s["quilt"]
+    funcs = [f["name"] for f in patches(s)]
+    n = len(s["agents"])
+    path = next(k for k in s["quilt"]["steps"][0]["files"] if k.endswith(".py"))
+    settling = sum(t["seconds"] for t in wt["steps"] if t["phase"] == "settle")
+    right, col = 462, 100
+    step = (438 - col) / (n - 1)
+    # the first merge is clean; each later merge conflicts in the changelog only
+    refused = {t["who"] for t in wt["steps"] if t["phase"] == "merge" and not t["ok"]}
+    order = [t["who"] for t in wt["steps"] if t["phase"] == "merge" and t["who"] != "helpers"]
+    assert len(refused) == wt["merges_refused"] and set(order) >= refused
+
+    p.say(0, 16, "git worktree", "text", 14, weight="600")
+    p.say(0, 34, "each agent has its own copy of the file and the changelog", "soft", 11)
+    p.say(right, 16, "quilt", "text", 14, weight="600")
+    p.say(right, 34, "the file is laid out once, and each agent fills its own patch", "soft", 11)
+
+    # row 1: the work
+    y = 52
+    p.say(0, y + 8, "each agent changes its own copy", "soft", 10.5)
+    p.say(right, y + 8, "the plan assigns one patch to each agent", "soft", 10.5)
+    top = y + 20
+    for i in range(n):
+        x = i * step
+        p.box(x, top, col, 112, "grid", "panel", r=6, opacity=1)
+        p.chip(x + 8, top + 8, f"Agent {i + 1}")
+        p.code(x + 8, top + 48, clip(path.rsplit("/", 1)[1], 15), "soft", 9)
+        p.code(x + 8, top + 66, f"def {funcs[i]}()", "text", 9.5, "600")
+        p.code(x + 8, top + 94, "CHANGES.rst +1", "text", 9)
+    for i, f in enumerate(patches(s)):
+        yy = top + i * 28
+        p.box(right, yy, 340, 24, "soft", "none", "4 3", r=4)
+        p.code(right + 8, yy + 16, clip(f["signature"], 30), "text", 10, "600")
+        p.code(right + 214, yy + 16, "# quilt:patch", "stitch", 10)
+        p.chip(right + 358, yy + 2, f"Agent {i + 1}", 80)
+
+    # row 2: the merges
+    y = top + 112 + 22
+    p.say(0, y + 8, "merge into the main line", "soft", 10.5)
+    p.say(right, y + 8, "each agent fills only its own patch, then merges", "soft", 10.5)
+    top = y + 20
+    for i in range(n):
+        x = i * step
+        clash = order[i] in refused
+        p.box(x, top, col, 132, "grid", "panel", r=6, opacity=1)
+        p.chip(x + 8, top + 8, f"Agent {i + 1}")
+        p.code(x + 8, top + 48, clip(path.rsplit("/", 1)[1], 15), "soft", 9)
+        badge(p, x + 8, top + 54, "merged", "merge")
+        p.code(x + 8, top + 94, "CHANGES.rst", "soft", 9)
+        badge(p, x + 8, top + 100, "conflict" if clash else "merged", "bad" if clash else "merge")
+    for i in range(n):
+        yy = top + i * 26
+        p.chip(right, yy, f"Agent {i + 1}")
+        p.box(right + 66, yy, 172, 22, "thread", "thread", "4 3", r=4)
+        p.code(right + 74, yy + 15, f"def {funcs[i]}()", "text", 9.5)
+        p.say(right + 230, yy + 15, "filling", "thread", 10, "end", "600")
+        p.arrow(right + 246, right + 270, yy + 11)
+        p.box(right + 276, yy, 162, 22, "merge", "merge", r=4)
+        p.code(right + 284, yy + 15, f"def {funcs[i]}()", "text", 9.5)
+        p.say(right + 430, yy + 15, "merged", "merge", 10, "end", "600")
+    yy = top + n * 26
+    p.box(right + 66, yy, 372, 22, "merge", "merge", r=4)
+    p.code(right + 74, yy + 15, "CHANGES.rst", "text", 9.5)
+    p.say(right + 430, yy + 15, f"all {n} lines kept, merged", "merge", 10, "end", "600")
+
+    # row 3: the outcome
+    y = top + 132 + 16
+    p.line(0, y, W, y, "grid")
+    p.say(0, y + 22, "✗", "bad", 13, weight="700")
+    p.say(
+        18,
+        y + 22,
+        f"{wt['merges_refused']} merges refused, each settled by hand",
+        "text",
+        11.5,
+        weight="600",
+    )
+    p.say(
+        18,
+        y + 40,
+        f"{settling:.1f} s settling, {wt['wall_seconds']:.1f} s in all",
+        "soft",
+        11,
+    )
+    p.say(right, y + 22, "✓", "good", 13, weight="700")
+    p.say(
+        right + 18,
+        y + 22,
+        f"{qu['merges_refused']} merges refused, nothing to settle",
+        "text",
+        11.5,
+        weight="600",
+    )
+    p.say(right + 18, y + 40, f"{qu['wall_seconds']:.1f} s in all", "soft", 11)
+    return p.svg(
+        y + 52,
+        f"Four agents add to one file and one changelog. With a git worktree each, the first merge is clean and the other three conflict in CHANGES.rst: {wt['merges_refused']} merges refused, {settling:.1f} seconds settling, {wt['wall_seconds']:.1f} seconds in all. With quilt the plan lays the file out once as four patches, each agent fills only its own, every changelog line is kept, and the run took {qu['wall_seconds']:.1f} seconds.",
+    )
+
+
+def breaks(data: dict, mode: str) -> str:
+    """A signature change: clean merges that break the main line, against checks before the merge."""
     s = pick(data, "signature")
     p = Page(mode)
-    steps = s["quilt"]["steps"]
+    wt, qu = s["worktree"], s["quilt"]
+    steps = qu["steps"]
     names = {a["branch"]: f"Agent {i + 1}" for i, a in enumerate(s["agents"])}
     first = next(t for t in steps if t["phase"] == "merge" and t["who"] == "clamp-kwonly")
     again = next(t for t in steps if t["phase"] == "replan")
     last = next(t for t in steps if t["phase"] == "merge" and t["who"] == again["who"])
     old, new = re.findall(r"`(clamp\([^`]*)`", again["said"])[:2]
+    right = 462
 
     def checks(step: dict) -> str:
         used = re.search(r"checked with `(.*?)`", step["said"])
         command = used.group(1).replace(".venv/bin/python -m ", "") if used else "checks"
         return f"checks first: {command}, {step['seconds']:.1f} s"
 
-    rows = [
+    p.say(0, 16, "git worktree", "text", 14, weight="600")
+    p.say(0, 34, "each agent merges with git merge, with no checks", "soft", 11)
+    p.say(right, 16, "quilt", "text", 14, weight="600")
+    p.say(right, 34, "the checks run before a change to a signature merges", "soft", 11)
+    left_rows = [
         (
-            first["start"],
             names["clamp-kwonly"],
-            f"changes the signature to {new}",
+            f"changes clamp to {new}",
+            "no checks run",
+            "merged",
+            "merge",
+        ),
+        (
+            names[again["who"]],
+            f"wrote tests that call {old}",
+            "no conflict: different files",
+            "merged",
+            "merge",
+        ),
+        ("main line", "the tests run on the merged result", wt["final"], "failing", "bad"),
+    ]
+    right_rows = [
+        (
+            names["clamp-kwonly"],
+            f"changes clamp to {new}",
             checks(first),
             "merged",
             "merge",
         ),
         (
-            again["start"],
             names[again["who"]],
             f"wrote tests that call {old}",
             "clamp changed on main since it began",
@@ -295,41 +426,37 @@ def signature(data: dict, mode: str) -> str:
             "quilt",
         ),
         (
-            again["start"],
             names[again["who"]],
             "updates its calls to pass low= and high=",
             f"{again['seconds']:.1f} s",
             "updated",
             "quilt",
         ),
-        (
-            last["start"],
-            names[last["who"]],
-            "merges the updated tests",
-            checks(last),
-            "merged",
-            "merge",
-        ),
+        (names[last["who"]], "merges the updated tests", checks(last), "merged", "merge"),
     ]
-    for i, (when, who, what, note, badge, tone) in enumerate(rows):
-        y = i * 40
-        if i:
-            p.line(0, y, W, y, "grid")
-        p.code(0, y + 25, f"{when:4.1f} s", "soft", 10.5)
-        p.chip(64, y + 10, who)
-        p.code(136, y + 24, clip(what, 52), "text", 11)
-        p.say(560, y + 24, clip(note, 46), "soft", 11)
-        p.box(W - 96, y + 9, 96, 22, tone, tone, r=11)
-        p.say(W - 48, y + 24, badge, tone, 11, "middle", "600")
-    y = len(rows) * 40
+    pitch = 46
+    for x, rows in ((0, left_rows), (right, right_rows)):
+        for i, (who, what, note, word, tone) in enumerate(rows):
+            y = 52 + i * pitch
+            if i:
+                p.line(x, y, x + 438, y, "grid")
+            p.chip(x, y + 12, who)
+            p.say(x + 66, y + 20, clip(what, 46), "text", 11)
+            p.say(x + 66, y + 36, clip(note, 46), "soft", 10)
+            w = 84 if word == "out of date" else 70
+            p.box(x + 438 - w, y + 12, w, 22, tone, tone, r=11)
+            p.say(x + 438 - w / 2, y + 27, word, tone, 11, "middle", "600")
+    y = 52 + 4 * pitch
     p.line(0, y, W, y, "grid")
-    p.say(0, y + 22, "✓", "good", 13, weight="700")
-    p.say(
-        18, y + 22, f"the main line at the end: {s['quilt']['final']}", "text", 11.5, weight="600"
-    )
+    for x, arm in ((0, wt), (right, qu)):
+        ok = arm["main_passes"]
+        p.say(x, y + 22, "✓" if ok else "✗", "good" if ok else "bad", 13, weight="700")
+        p.say(
+            x + 18, y + 22, f"the main line at the end: {arm['final']}", "text", 11.5, weight="600"
+        )
     return p.svg(
         y + 34,
-        "Agent 1 changes the signature of clamp, so the checks run before it merges. Agent 2's tests call clamp the old way, so Agent 2 is out of date, updates its calls, and merges after the checks.",
+        f"Agent 1 changes the signature of clamp and Agent 2's tests still call it the old way. With a git worktree each, both merge cleanly and the main line then fails its tests ({wt['final']}). With quilt the checks run before Agent 1 merges, Agent 2 is out of date, updates its calls and merges, and the main line ends with {qu['final']}.",
     )
 
 
@@ -375,7 +502,8 @@ PICTURES = {
     "patches": patches_picture,
     "views": views,
     "bodies": bodies,
-    "signature": signature,
+    "conflict": conflict,
+    "breaks": breaks,
     "tracked": tracked,
 }
 

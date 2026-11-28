@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added two README pictures, `conflict` and `breaks`, drawn from the recorded runs: four agents on one changelog, and a signature change, each with a worktree each beside quilt. `breaks` replaces `signature`.
 - Added `git quilt survey`, which measures collisions in a repository's history by file, by unit and under a rule per kind of shared surface (code, list, derived, opaque), the shape of each commit, and how often a later commit uses a unit an earlier one added.
 - Fixed the coverage figure in `survey`: a file with a grammar but no named unit (Markdown, TOML) no longer counts as split into units. On flask the figure moves from 93.6% to 49.5%.
 - `survey` finds units with a tree-sitter query, not a walk from Python.
@@ -90,3 +91,4 @@
 - The README and the site describe a patch as any piece of a change in any file (a function, a config section, a page of docs, a whole file), with examples in Rust and YAML, and the merge rule as what others can and cannot depend on.
 - The Usage, Status and Benchmarks pages are rewritten as short sections and tables. Usage shows real output for each command. No figure changed.
 - The README opens with a table of what goes wrong with a worktree per agent and what quilt does in each case, taken from the recorded runs.
+- The README explains quilt through mocking (stub the seams, give each agent a view, merge as each finishes) with a real request from httpx, and puts the two side-by-side pictures and the comparison table together. Status records the first real task with real agents, on which quilt was slower, and why.
