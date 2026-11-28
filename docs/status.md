@@ -8,14 +8,14 @@ Alpha. Nothing here is released. The loop (work on a branch in a view, save, mer
 - `git quilt switch BRANCH` opens a shell on a branch, and `git quilt run BRANCH -- COMMAND` runs a command there. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to.
 - A view is made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it. `checkout` (no dependencies) is used only when asked for. `git quilt clean BRANCH` deletes a view and leaves the branch.
 - When a command in a view ends, what it wrote and Git does not ignore is committed to the branch. Commits it made itself are kept as they are. `git push` from inside a view works.
-- `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with stubs still assigned beneath it is refused. `run --merge` merges when the command succeeds.
-- `git quilt plan FILE` runs a plan as a fixed procedure: declare the stubs on a plan branch, assign them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. A fill that changes a signature merges first, and the fills that mention the changed function are run again with a note, for up to three rounds. A fill that fails or leaves its stub unfilled stops the plan. In the plan file the key for the stubs is still `holes`. `--log` writes each step as a line of JSON.
-- `git quilt status` draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the stubs and their state, and what a person has locked. `--json` gives the same as data.
+- `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with patches still assigned beneath it is refused. `run --merge` merges when the command succeeds.
+- `git quilt plan FILE` runs a plan as a fixed procedure: declare the patches on a plan branch, assign them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. A fill that changes a signature merges first, and the fills that mention the changed function are run again with a note, for up to three rounds. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs), and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON.
+- `git quilt status` draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data.
 - `git quilt lock`, `locks` and `unlock`: a person's lock on a function, file or directory stops any branch that changes it from merging; `--for` assigns files or functions to a branch, all or none, whether or not they exist yet. `git quilt assign` is the same command as `lock`.
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [llms.txt](llms.txt) is what an agent is pointed at. [usage.md](usage.md) is the same for a person.
-- `scripts/bench` runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- `scripts/bench` runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its still diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 - `git quilt survey`: reads history and reports collisions by file, by function and under a rule per kind of file (code, list, derived, opaque), the shape of each commit, the rate of signature changes, and the most contested files and functions. Tested on Python and Rust sources. Its output still labels commit shapes "interiors only" and "changes an edge", which mean bodies only and a changed signature.
 - Function extraction from any language with a tree-sitter grammar, using one rule.
 
@@ -44,7 +44,7 @@ Shape of commits, same histories:
 | Pairs where the later commit uses a function the earlier one added | 4 of 3,472 | 2 of 3,472 |
 | of which no kind rule sees a collision | 1 | 1 |
 
-A function counts as new when its name appears nowhere in the tree before the commit, and as used when a later commit's added lines mention the name. Both are textual. The finding is that writing a signature first and its body later would have mattered in almost no pairs, so that tier is not built. These are maintenance histories, and new work planned as stubs may differ.
+A function counts as new when its name appears nowhere in the tree before the commit, and as used when a later commit's added lines mention the name. Both are textual. The finding is that writing a signature first and its body later would have mattered in almost no pairs, so that tier is not built. These are maintenance histories, and new work planned as patches may differ.
 
 Survey speed. 500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetched:
 
@@ -81,7 +81,7 @@ Real agents, both ways. Flask at `49943b5a`, four agents per task, one run each:
 | Task | A worktree per agent | quilt |
 |---|---|---|
 | Disjoint files | 9 s, 4 agent runs, 12 turns, 413 tokens out, $0.23, 0 conflicting or refused, main line passes | 11 s, 4 agent runs, 15 turns, 469 tokens out, $0.25, 0 conflicting or refused, main line passes |
-| Four stubs in one file, one changelog | 55 s, 7 agent runs, 30 turns, 2,137 tokens out, $0.53, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 21 turns, 1,499 tokens out, $0.37, 0 conflicting or refused, main line passes |
+| Four patches in one file, one changelog | 55 s, 7 agent runs, 30 turns, 2,137 tokens out, $0.53, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 21 turns, 1,499 tokens out, $0.37, 0 conflicting or refused, main line passes |
 | Two agents rewrite one function | 72 s, 7 agent runs, 36 turns, 2,476 tokens out, $0.60, 3 conflicting or refused, main line passes | 39 s, 5 agent runs, 23 turns, 1,348 tokens out, $0.40, 1 conflicting or refused, main line passes |
 | A signature changes under another agent's code | 14 s, 4 agent runs, 18 turns, 743 tokens out, $0.29, 0 conflicting or refused, main line FAILS | 34 s, 5 agent runs, 22 turns, 1,067 tokens out, $0.36, 0 conflicting or refused, main line passes |
 
@@ -96,7 +96,7 @@ Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. The
 | Task | A worktree per agent | quilt |
 |---|---|---|
 | Disjoint files | 3.9 s, 267 MB, 0 conflicting or refused, main line passes | 2.7 s, 1 MB, 0 conflicting or refused, main line passes |
-| Four stubs in one file, one changelog | 4.2 s, 270 MB, 3 conflicting or refused, main line passes | 4.2 s, 1 MB, 0 conflicting or refused, main line passes |
+| Four patches in one file, one changelog | 4.2 s, 270 MB, 3 conflicting or refused, main line passes | 4.2 s, 1 MB, 0 conflicting or refused, main line passes |
 | Two agents rewrite one function | 4.2 s, 267 MB, 3 conflicting or refused, main line passes | 3.9 s, 1 MB, 1 conflicting or refused, main line passes |
 | A signature changes under another agent's code | 4.1 s, 267 MB, 0 conflicting or refused, main line FAILS | 9.4 s, 1 MB, 1 conflicting or refused, main line passes |
 
@@ -148,6 +148,10 @@ Hard-linking the untracked files instead (not built). Each case below made a fre
 
 The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view. `uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
 
+### Real tasks in four languages
+
+Seven tasks from merged commits in httpx, click, attrs, commander.js, cobra and ripgrep are in `scripts/bench_tasks.py`, and each passes `verify`. The dry run of the three that are not Python passed under both tools with no conflict and no refused merge. [Benchmarks](benchmarks.md#tasks-from-other-projects-history) has the figures. Two things were seen and not acted on: on Go, a local variable declaration is listed as a unit of its own, and a branch that changed only documentation had the check run because the main line's signatures had changed since it began.
+
 ## Limits
 
 What is not built, what has not been verified, and where the survey is unreliable.
@@ -176,8 +180,8 @@ What is not built, what has not been verified, and where the survey is unreliabl
 - Regenerating a derived file at merge. A lockfile that conflicts is reported as a conflict.
 - Merging the loose text of a code file (an import block) as a set. Only whole list files are.
 - Saving at intervals during a long session. Work is saved when the command ends.
-- A check that a branch filling a stub changed only what was assigned to it.
-- Resuming a plan part-way, and adding or dropping stubs while a plan runs.
+- A check that a branch filling a patch changed only what was assigned to it.
+- Resuming a plan part-way, and adding or dropping patches while a plan runs.
 - A way for a planning loop to wait for a merge or a released lock without polling.
 - Replay and live-run benchmarks.
 - Anything for more than one repository.
@@ -202,5 +206,8 @@ What is not built, what has not been verified, and where the survey is unreliabl
 2. Widen the benchmark: more agents than Claude Code, methods layered on the agent, other ways of sharing a repository as arms, and a prompt of the user's own on a repository of their own. The agent and the method are tables of adapters with one entry each so far.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different functions, which decides whether a finer merge is needed.
-5. Regenerate derived files at merge.
+5. Regenerate derived files at merge, lockfiles first.
 6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
+7. Have an agent write the patches (the signatures, the examples and the working stand-ins) and have quilt verify them before the work fans out. Today a person or an agent writes them, and quilt checks only that each assigned patch has its marker.
+8. Build the graph of changes (signatures, bodies, list entries and files as nodes, "uses" as edges) as one explicit module. The rules apply it implicitly today, through the unit finder, the kind rules and the merge.
+9. A port for each view, so that agents running servers in their views do not clash. A view has its own files and no network of its own.

@@ -17,7 +17,7 @@ Four agents work on one repository, [flask](https://github.com/pallets/flask) at
 There are four scenarios, of rising overlap.
 
 1. **Disjoint work.** Each agent adds a function to a different file.
-2. **Four holes in one file, and one changelog.** A plan declares four functions with stand-in bodies. Each agent fills one and adds a changelog entry at the top of the same list.
+2. **Four patches in one file, and one changelog.** A plan declares four functions with stand-in bodies. Each agent fills one and adds a changelog entry at the top of the same list.
 3. **Two agents change the same function.** Two rewrite `clamp` differently, and two change other functions.
 4. **A signature changes under another agent's code.** One makes `clamp`'s bounds keyword-only while another adds a test that calls it the old way. The two merge without a textual conflict.
 
@@ -60,6 +60,32 @@ Four agents, each given a workspace and running one command, started together. M
 | vite `7d0c054` (`node_modules`, 797 MB) | `pnpm install`, then `eslint --version` | 4.5 s, 1,072 MB | 0.9 s, 1 MB |
 
 These are overlay views. A copied view, which a filesystem without copy-on-write gets, took 3.0 s and 223 MB to make for flask, and its commands then ran as fast as in the main checkout. A cloned view, on APFS, Btrfs or XFS, has not been measured.
+
+## Tasks from other projects' history
+
+`scripts/bench_tasks.py` holds seven tasks taken from commits that maintainers merged. Each starts from the commit's parent, gives the agents the request in a sentence, and is judged by the tests the commit added, which the agents never see. `verify` confirms for each that the parent fails those tests and the commit passes them.
+
+| Task | Repository | Language | Commit | Tests withheld |
+|---|---|---|---|---|
+| `httpx-proxy` | encode/httpx | Python | `f8981f3d` | pytest |
+| `click-deprecated` | pallets/click | Python | `5961d31f` | pytest |
+| `click-flag-envvar` | pallets/click | Python | `9caedb92` | pytest |
+| `attrs-converter` | python-attrs/attrs | Python | `f5683b85` | pytest |
+| `commander-help-groups` | tj/commander.js | JavaScript | `c324ea3d` | jest, 92 tests |
+| `cobra-completion-desc` | spf13/cobra | Go | `8cb30f9c` | `go test`, 251 tests |
+| `ripgrep-max-bytes` | BurntSushi/ripgrep | Rust | `5302ffae` | `cargo test`, 4 tests |
+
+Each task carries its own install command, test command and way of counting results, so the runner, `scripts/bench_real.py`, has no step that assumes a language.
+
+A dry run applies the maintainer's change in four parts with no agent, which checks the runner and measures set-up alone. Measured once on the machine above:
+
+| Task | A worktree per agent | quilt views |
+|---|---|---|
+| `commander-help-groups` | 4.9 s, 571 MB | 2.5 s, 1 MB |
+| `cobra-completion-desc` | 1.4 s, 4 MB | 3.1 s, 1 MB |
+| `ripgrep-max-bytes` | 50.9 s, 1,965 MB | 3.8 s, 1 MB |
+
+The quilt figure is small because a dry run only applies changes. A build inside a view writes to that view's layer: one `cargo test --no-run` rebuild added 258 MB. On cobra, where there is little to install, the worktrees were faster. No agent has run the three new tasks yet.
 
 ## What is varied, and what is measured
 

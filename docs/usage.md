@@ -46,7 +46,7 @@ A plan lays a change out as patches. A patch is a function with its final signat
 
 ```toml
 name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds the functions as stubs
+declare = "sh plans/declare-search.sh"   # adds the functions as patches
 check = "pytest -q"                      # the check command, run where a signature changed
 
 [[fill]]
@@ -87,9 +87,9 @@ git quilt unlock tests
 |---|---|
 | `git quilt switch BRANCH` | a shell on a branch, made if new. `--from OTHER` starts it from another branch |
 | `git quilt run BRANCH -- COMMAND` | a command or an agent there. `--merge` merges when it succeeds |
-| `git quilt status` | branches in flight, overlaps, stubs and locks. `--json` for data |
+| `git quilt status` | branches in flight, overlaps, patches and locks. `--json` for data |
 | `git quilt merge BRANCH` | merge into the branch it started from, or the main line. The check command runs first if a signature changed. `--check COMMAND`, `--always`, `--no-check` |
-| `git quilt plan FILE` | declare stubs, fill them in parallel, merge |
+| `git quilt plan FILE` | declare patches, fill them in parallel, merge |
 | `git quilt assign --for BRANCH PATH…` | give files or functions to one branch |
 | `git quilt lock PATH…` | keep every branch from merging a change to a file, a directory or a function |
 | `git quilt locks`, `unlock` | list and release locks and assignments |

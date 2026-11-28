@@ -26,8 +26,10 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# Kept out of every commit and every view: what an install and a test run leave behind.
-IGNORED = [".venv/", "__pycache__/", ".pytest_cache/", "*.egg-info/", ".hypothesis/"]
+# How a test run reports its results, for a task that does not say otherwise: a count and a
+# word, as in "3 passed, 1 skipped". A pattern with no count counts each match as one.
+TALLY = r"(?P<n>\d+) (?P<word>passed|failed|errors?|skipped|ignored)"
+WORDS = {"pass": "passed", "fail": "failed", "skip": "skipped", "ignored": "skipped"}
 
 
 @dataclass(frozen=True)
@@ -48,16 +50,28 @@ class Task:
     parent: str
     request: str
     withheld: tuple[str, ...]
-    install: str
-    test: str
-    check: str  # what quilt runs where a merge changes a signature: the package still imports
+    install: str  # fetches the dependencies, and builds them where tests need a build first
+    test: str  # runs the withheld tests, building what they need
+    check: str  # what quilt runs where a merge changes a signature: the project still builds
+    existing: str  # what an agent runs to see the existing tests of the code it changes
+    deps: tuple[str, ...]  # directories in the repository that an install fills
     focus: tuple[str, ...]  # the files a replay shows
     parts: tuple[Part, ...]
     unset: tuple[str, ...] = ()  # environment variables that must not reach the tests
+    ignore: tuple[str, ...] = ()  # more of what a test run leaves behind, kept out of commits
+    syntax: str = ""  # a command that parses files, with `{files}`, for a scripted agent to run
+    suffixes: tuple[str, ...] = ()  # the files `syntax` is run on
+    summary: str = ""  # lines of the test output that hold the counts; the last line if empty
+    tally: str = TALLY  # how a line of counts is read
 
     @property
     def name(self) -> str:
         return self.repository.rpartition("/")[2]
+
+    @property
+    def excluded(self) -> list[str]:
+        """What an install and a test run leave behind: kept out of every commit and every view."""
+        return [f"{path}/" for path in self.deps] + list(self.ignore)
 
 
 PROXY_VARS = (
@@ -70,6 +84,15 @@ PROXY_VARS = (
     "NO_PROXY",
     "no_proxy",
 )
+
+# What the tasks in Python share: a virtual environment made by uv, and pytest.
+PYTHON = {
+    "deps": (".venv",),
+    "ignore": ("__pycache__/", ".pytest_cache/", "*.egg-info/", ".hypothesis/"),
+    "syntax": ".venv/bin/python -m compileall -q {files}",
+    "suffixes": (".py",),
+}
+PYTEST = ".venv/bin/python -m pytest -q"
 
 TASKS = {
     task.key: task
@@ -88,6 +111,8 @@ TASKS = {
             test=".venv/bin/python -m pytest -q tests/client/test_proxies.py",
             unset=PROXY_VARS,
             check=".venv/bin/python -c 'import httpx'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
             focus=("httpx/_client.py", "CHANGELOG.md"),
             parts=(
                 Part(
@@ -144,6 +169,8 @@ TASKS = {
             test=".venv/bin/python -m pytest -q tests/test_arguments.py tests/test_commands.py "
             "tests/test_options.py",
             check=".venv/bin/python -c 'import click'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
             focus=("src/click/core.py", "CHANGES.rst"),
             parts=(
                 Part(
@@ -191,6 +218,8 @@ TASKS = {
             test=".venv/bin/python -m pytest -q tests/test_arguments.py tests/test_basic.py "
             "tests/test_imports.py tests/test_options.py",
             check=".venv/bin/python -c 'import click'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
             focus=("src/click/core.py", "CHANGES.rst"),
             parts=(
                 Part(
@@ -235,6 +264,8 @@ TASKS = {
             test=".venv/bin/python -m pytest -q tests/test_annotations.py tests/test_converters.py "
             "tests/test_make.py",
             check=".venv/bin/python -c 'import attrs'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
             focus=("src/attr/_make.py",),
             parts=(
                 Part(
@@ -267,6 +298,182 @@ TASKS = {
                         "docs/init.md": None,
                         "changelog.d/1267.change.md": None,
                     },
+                ),
+            ),
+        ),
+        Task(
+            key="commander-help-groups",
+            title="commander: named groups in the help",
+            repository="tj/commander.js",
+            commit="c324ea3d70e00d8cff6d14edde4366af1ed3b7c3",
+            parent="00af6030686912a9101f18974d7d0189c42e2f3e",
+            request="let me put options and subcommands into named groups in the help, so a program "
+            "with many of them lists each under its own heading instead of one `Options:` and one "
+            "`Commands:`. add `.helpGroup(heading)` for a single option or command, and "
+            "`.optionsGroup(heading)` and `.commandsGroup(heading)` to set the heading for the ones "
+            "added after",
+            withheld=(
+                "tests/command.chain.test.js",
+                "tests/command.helpOption.test.js",
+                "tests/helpGroup.test.js",
+                "tests/option.chain.test.js",
+            ),
+            install="npm ci --no-audit --no-fund",
+            test="npx jest tests/command.chain.test.js tests/command.helpOption.test.js "
+            "tests/helpGroup.test.js tests/option.chain.test.js",
+            check="node -e \"require('./index.js')\"",
+            existing="npx jest <a test file>",
+            deps=("node_modules",),
+            ignore=("coverage/",),
+            syntax="node --check {files}",
+            suffixes=(".js",),
+            summary=r"^Tests:",
+            focus=("lib/command.js", "lib/help.js"),
+            parts=(
+                Part(
+                    "group-methods",
+                    "Give `Command` the group state and the methods: `helpGroup()` to set or read "
+                    "the heading a command has in its parent's help, `commandsGroup()` and "
+                    "`optionsGroup()` for the default headings of what is added later, and the two "
+                    "private helpers that give a new command or option the default heading.",
+                    {"lib/command.js": [0, 6]},
+                ),
+                Part(
+                    "option-groups",
+                    "Give `Option` a `helpGroup()` and a place to keep its heading, and have "
+                    "`addOption`, `helpOption` and `addHelpOption` give an option the default "
+                    "options heading. Turning the help option back on must also respect it.",
+                    {"lib/option.js": None, "lib/command.js": [4, 7, 8, 9]},
+                ),
+                Part(
+                    "command-groups",
+                    "Have `addCommand`, `helpCommand` and `addHelpCommand` give a command the "
+                    "default commands heading, and make the implicit help command carry it too.",
+                    {"lib/command.js": [1, 2, 3, 5]},
+                ),
+                Part(
+                    "help-output",
+                    "Make the help print options and commands under their own headings, in the "
+                    "order the groups first appear, and fall back to `Options:` and `Commands:`. "
+                    "Add a working example, examples/help-groups.js, and a Help Groups section in "
+                    "the Readme.",
+                    {
+                        "lib/help.js": None,
+                        "examples/help-groups.js": None,
+                        "Readme.md": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="cobra-completion-desc",
+            title="cobra: a completion type with a description helper",
+            repository="spf13/cobra",
+            commit="8cb30f9ca53a004a6fe88c5cfcc79ac7b24fc638",
+            parent="17b6dca2ffaf6113cbd1cf433ec988fa7d63c6f3",
+            request="add a `cobra.Completion` type for one shell completion and a "
+            "`cobra.CompletionWithDesc(choice, description)` helper that builds one with its "
+            "description, so nobody has to format `choice\\tdescription` by hand. use them in "
+            "cobra's own completion code and in the docs",
+            withheld=("completions_test.go",),
+            install="go mod download",
+            # Go's own `-skip` leaves out the one test that cannot pass for a user who is root.
+            test="go test -count=1 -v -skip TestFailGen .",
+            check="go build ./...",
+            existing="go test -skip TestFailGen -run <a test name> .",
+            deps=(),
+            syntax="gofmt -e {files} >/dev/null",
+            suffixes=(".go",),
+            summary=r"^(--- (PASS|FAIL|SKIP)|ok\s|FAIL\s)",
+            tally=r"^--- (?P<word>PASS|FAIL|SKIP)",
+            focus=("completions.go", "command.go"),
+            parts=(
+                Part(
+                    "completion-type",
+                    "In completions.go add the `Completion` type, which is another name for "
+                    "`string`, and `CompletionWithDesc`, which joins a choice and its description "
+                    "with a tab. Make `NoFileCompletions`, `FixedCompletions` and "
+                    "`AppendActiveHelp` use the new type.",
+                    {"completions.go": [0, 1], "active_help.go": None},
+                ),
+                Part(
+                    "get-completions",
+                    "In `getCompletions` and the functions it returns through, use `[]Completion` "
+                    "for every list of completions and `CompletionWithDesc` where a command is "
+                    "listed with its short description.",
+                    {"completions.go": [2, 3, 4, 5, 6, 7, 8]},
+                ),
+                Part(
+                    "flag-completions",
+                    "Do the same for the completions of flags: the flag names with their usage, "
+                    "and the required flags. Make `ValidArgs`, and the help command's own "
+                    "completion function, use `Completion` too.",
+                    {"completions.go": [9, 10], "command.go": None},
+                ),
+                Part(
+                    "completion-docs",
+                    "In the documentation under site/content, show completion functions that "
+                    "return `[]cobra.Completion` rather than `[]string`.",
+                    {
+                        "site/content/active_help.md": None,
+                        "site/content/completions/_index.md": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="ripgrep-max-bytes",
+            title="ripgrep: a limit on the bytes searched in each file",
+            repository="BurntSushi/ripgrep",
+            commit="5302ffaeb2d8b582603f5c88bf352d4c631cf684",
+            parent="855d9d30b551261d82912556897d0df1fe33936e",
+            request="add a `--max-bytes NUM` flag that limits how many bytes ripgrep reads and "
+            "searches from each file or stream, so a search for something near the top of huge "
+            "files can stop early",
+            withheld=("tests/max_bytes.rs", "tests/tests.rs", "tests/util.rs"),
+            install="cargo test --test integration --no-run",
+            test="cargo test --test integration max_bytes",
+            check="cargo build",
+            existing="cargo test --workspace <a test name>",
+            deps=("target",),
+            syntax="rustfmt --edition 2024 --emit stdout {files} >/dev/null",
+            suffixes=(".rs",),
+            summary=r"^test result:",
+            focus=("crates/searcher/src/searcher/mod.rs", "crates/core/flags/defs.rs"),
+            parts=(
+                Part(
+                    "flag",
+                    "Define the `--max-bytes` flag with its documentation and a unit test, keep "
+                    "its value in the low-level arguments, and add it to the zsh completions and "
+                    "to the list of options in GUIDE.md.",
+                    {
+                        "crates/core/flags/defs.rs": None,
+                        "crates/core/flags/lowargs.rs": None,
+                        "crates/core/flags/complete/rg.zsh": None,
+                        "GUIDE.md": None,
+                    },
+                ),
+                Part(
+                    "searcher-setting",
+                    "Add a `max_bytes` setting to the searcher's `Config` and its builder, and "
+                    "pass the flag's value from the high-level arguments to that builder.",
+                    {
+                        "crates/core/flags/hiargs.rs": None,
+                        "crates/searcher/src/searcher/mod.rs": [0, 1, 2],
+                    },
+                ),
+                Part(
+                    "memory-map",
+                    "When a file is searched through a memory map, search only its first "
+                    "`max_bytes` bytes.",
+                    {"crates/searcher/src/searcher/mod.rs": [3]},
+                ),
+                Part(
+                    "readers",
+                    "When a file or a stream is read rather than mapped, whether for an ordinary "
+                    "search or a multi-line one, read at most `max_bytes` bytes of it, and size the "
+                    "multi-line buffer to match.",
+                    {"crates/searcher/src/searcher/mod.rs": [4, 5, 6]},
                 ),
             ),
         ),
@@ -335,10 +542,11 @@ def diff_between(task: Task, source: Path, omit: tuple[str, ...]) -> str:
 def patches(task: Task, source: Path) -> dict[str, str]:
     """Each part as a patch: its whole files and its chosen hunks of the commit's diff.
 
-    The tests are left out, so the parts together are all of the commit but its tests. A hunk
+    The withheld tests and the tests directory are left out, so the parts together are all of
+    the commit but its tests. A hunk
     that no part takes, or that two parts take, is an error in the split and says where.
     """
-    files = parse(diff_between(task, source, ("tests",)))
+    files = parse(diff_between(task, source, ("tests", *task.withheld)))
     taken: dict[str, set[int]] = {path: set() for path in files}
     out = {}
     for part in task.parts:
@@ -382,7 +590,7 @@ def prepare(task: Task, work: Path, clones: Path) -> Path:
     git(repo, "checkout", "-q", "-B", "main", "FETCH_HEAD")
     git(repo, "config", "user.name", "bench")
     git(repo, "config", "user.email", "bench@localhost")
-    (repo / ".git" / "info" / "exclude").write_text("\n".join(IGNORED) + "\n")
+    (repo / ".git" / "info" / "exclude").write_text("\n".join(task.excluded) + "\n")
     done = sh(task.install, repo)
     if done.returncode:
         raise RuntimeError(
@@ -410,7 +618,9 @@ def judge(task: Task, repo: Path, source: Path) -> dict:
     saved = {}
     for path in task.withheld:
         saved[path] = (
-            subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"HEAD:{path}"]).returncode
+            subprocess.run(
+                ["git", "-C", str(repo), "cat-file", "-e", f"HEAD:{path}"], capture_output=True
+            ).returncode
             == 0
         )
         target = repo / path
@@ -426,11 +636,15 @@ def judge(task: Task, repo: Path, source: Path) -> dict:
             else:
                 (repo / path).unlink()
     lines = [line for line in (done.stdout + done.stderr).strip().splitlines() if line.strip()]
-    last = lines[-1] if lines else ""
-    found = {
-        word.rstrip("s") if word.startswith("error") else word: int(n)
-        for n, word in re.findall(r"(\d+) (passed|failed|errors?|skipped)", last)
-    }
+    counted = [line for line in lines if re.search(task.summary, line)] if task.summary else []
+    counted = counted or lines[-1:]
+    last = counted[-1] if counted else ""
+    found: dict[str, int] = {}
+    for line in counted:
+        for match in re.finditer(task.tally, line):
+            word = match["word"].lower()
+            word = "error" if word.startswith("error") else WORDS.get(word, word)
+            found[word] = found.get(word, 0) + int(match.groupdict().get("n") or 1)
     return {
         "ok": done.returncode == 0,
         "passed": found.get("passed", 0),

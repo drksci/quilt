@@ -14,7 +14,7 @@ Two habits do most of the work. Show the real thing, not a symbol for it. And re
 Write for someone smart who is in a hurry.
 
 - **Say what it is before how it works.** "A view is the repository as one branch has it" comes before overlay mounts.
-- **Use the reader's words.** They say file, function, branch, merge, test. Use a quilt word (hole, view, plan) only after one sentence has said what it is in theirs.
+- **Use the reader's words.** They say file, function, branch, merge, test. Use a quilt word (patch, view, plan) only after one sentence has said what it is in theirs. Where a Git user first meets "patch", say once that here it is a piece of the change, not a diff file.
 - **One idea to a sentence, and make it concrete.** "Two agents that add a line to the same changelog will conflict" beats "contention on shared surfaces".
 - **Give the number, its unit, and what was measured.** "59 s with three conflicts, against 23 s with none" beats "much faster".
 - **Say a limit once, in the place for limits.** `docs/status.md` holds what is unbuilt and unverified. The README does not repeat it; it carries a status badge and a link. A reader who meets a caveat in every paragraph stops reading.
@@ -35,13 +35,13 @@ A picture earns its place when it shows something a sentence cannot: a shape, a 
 - **Take it from data.** Every figure, console line and bar comes from the logged run in `docs/pages/results*.json`, drawn by a script. Nothing is typed in by hand, so nothing can drift from what happened. If a picture needs a fact the log lacks, add it to the log.
 - **Label directly.** Put the name on the thing. A legend is for when that is impossible, and it sits next to what it explains.
 - **Leave things out.** For each element ask what the reader loses without it. Axes, borders, a second metric, a fourth level of detail: if the answer is "nothing", remove it. Make secondary things smaller and quieter before adding a third weight of text.
-- **A familiar frame helps.** A console looks like a console. A transcript looks like the agent's own app: the prompt in a bubble, the reply as plain text, tool use folded into one quiet line. A step quilt takes is one line with its own icon (dashed square: a hole; solid square: merged; red: sent back) and the few lines of the file it changed.
+- **A familiar frame helps.** A console looks like a console. A transcript looks like the agent's own app: the prompt in a bubble, the reply as plain text, tool use folded into one quiet line. A step quilt takes is one line with its own icon (dashed square: an open patch; solid square: merged; red: sent back) and the few lines of the file it changed.
 
 ## Motion
 
 Motion is for time and change, and nothing else.
 
-- Animate when order or duration is the point: a replay, a hole being filled, branches landing. A static idea gets a still picture.
+- Animate when order or duration is the point: a replay, a patch being filled, branches landing. A static idea gets a still picture.
 - Replay at a speed that loops in about ten seconds. Say so when it is faster than life.
 - The last frame is the whole picture. With motion off (`prefers-reduced-motion`) the picture is drawn complete and still, and nothing is lost.
 - When several things happen at once, show them at once: four agents working are four consoles, which become one again when their work merges.
@@ -71,7 +71,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 ## Names
 
-A name on screen is a word GitHub itself already shows on a pull request, so there is nothing to learn: **assign** a task, **merge** a branch, a branch is **out of date** and its agent **updates** it, **checks** run, a merge has **conflicts**. A **stub** is a function with its signature and no body yet. Do not coin words (no "split", "claim", "land"), no joined names, and no branch names where "Agent 2" will do. The one alias this gives the commands is `git quilt assign` for `lock`.
+A name on screen is a word GitHub itself already shows on a pull request, so there is nothing to learn: **assign** a task, **merge** a branch, a branch is **out of date** and its agent **updates** it, **checks** run, a merge has **conflicts**. A **patch** is a function with its final signature and a stand-in body, marked in the source by a `quilt:patch` comment; an agent **fills** its patch by replacing the stand-in and removing the marker. A patch is tracked by its marker, so it survives a rename or a move. The word comes from a patchwork quilt, not from a diff file. Do not coin words (no "split", "claim", "land"), no joined names, and no branch names where "Agent 2" will do. The one alias this gives the commands is `git quilt assign` for `lock`.
 
 ## Layout
 
@@ -91,12 +91,12 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 | Icon | Means | Usual colour |
 |---|---|---|
 | `quilt` | quilt itself: three branches as threads that twist together and part again | its own (pink, purple, cyan; used nowhere else) |
-| `plan` | quilt lays a request out as tasks, each a stub: one knot fanning to three open, dashed ones | `edit` |
-| `assign` | a hole given to one agent | `edit` |
+| `plan` | quilt lays a request out as tasks, each a patch: one knot fanning to three open, dashed ones | `edit` |
+| `assign` | a patch given to one agent | `edit` |
 | `join` | quilt merges a branch with no checks needed: two threads into one knot | `merge` |
 | `tested` | quilt merges after the checks ran: the same, with the new knot ringed | `merge` |
-| `hole` | a signature whose body is still a placeholder | `edit` |
-| `patch` | a hole that has been filled | `merge` |
+| `hole` | an open patch: a signature whose body is still a stand-in | `edit` |
+| `patch` | a patch that has been filled | `merge` |
 | `branch` | a branch, or the main line | `edit` |
 | `merge` | merged without running tests | `merge` |
 | `check` | the tests ran | `merge`, or `good` beside "tests pass" |
@@ -104,7 +104,7 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 | `conflict` | two changes that cannot both stand | `bad` |
 | `agent` | an agent | `model`, or `run` while it works |
 
-What quilt does has its own symbols, drawn as Git draws a branch or a merge: knots on threads, a dashed open knot for a hole. A step quilt takes is said in one plain line beside its symbol: "fill-clamp merged into helpers", "no tests needed". The tool's own messages use the same words.
+What quilt does has its own symbols, drawn as Git draws a branch or a merge: knots on threads, a dashed open knot for an open patch. On a dashed stand-in, show its `quilt:patch` marker. A step quilt takes is said in one plain line beside its symbol: "fill-clamp merged into helpers", "no tests needed". The tool's own messages use the same words.
 
 ## Where things are
 
@@ -113,7 +113,7 @@ What quilt does has its own symbols, drawn as Git draws a branch or a merge: kno
 | Results of a run, every step and turn | `scripts/bench` | `docs/pages/results.json`, `results-live.json` |
 | The palette as CSS | `scripts/tokens.py` | `docs/pages/tokens.css` |
 | README recording: two consoles on one clock | `scripts/demo_split.py` | `docs/img/demo-{light,dark}.svg` |
-| README diagrams: topology, a hole, what merges | `scripts/demo_topology.py` | `docs/img/` |
+| README diagrams: topology, the patches, the agents' views, what merges, a patch that moves | `scripts/demo_topology.py` | `docs/img/{topology,patches,views,bodies,signature,tracked}-{light,dark}.svg` |
 | README summary of all scenarios | `scripts/bench_report.py` | `docs/img/summary-{light,dark}.svg` |
 | Replays, files, flame graphs, totals | the page itself, in the browser | `docs/pages/index.html` |
 

@@ -1,4 +1,4 @@
-"""Draw the README's still pictures: the shape, the stubs, the agents' views, and the two kinds of merge.
+"""Draw the README's still pictures: the shape, the patches, the agents' views, the two kinds of merge, and a patch that moves.
 
     uv run python scripts/demo_topology.py docs/img
 
@@ -15,7 +15,7 @@ import sys
 from html import escape
 from pathlib import Path
 
-from bench_charts import FONT, INK, stubs, text
+from bench_charts import FONT, INK, patches, text
 
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
 W = 900
@@ -82,7 +82,7 @@ def topology(data: dict, mode: str) -> str:
     """One repository with a thin layer for each agent, against a full copy for each agent."""
     s = pick(data, "fills")
     p = Page(mode)
-    funcs = [f["name"] for f in stubs(s)]
+    funcs = [f["name"] for f in patches(s)]
     agents = len(s["agents"])
     each = round(s["worktree"]["disk_mb"] / agents)
     col, gap, right = 100, 14, 458
@@ -154,25 +154,32 @@ def task_of(told: str) -> str:
     return found.group(1) if found else told
 
 
-def stubs_picture(data: dict, mode: str) -> str:
-    """The file as quilt lays it out: each function a stub, each stub a task for one agent."""
+def marker(branch: str, name: str) -> str:
+    """The comment that marks a patch, as quilt reads it, in the logged run's language."""
+    return f"# quilt:patch {name} for {branch}"
+
+
+def patches_picture(data: dict, mode: str) -> str:
+    """The file as quilt lays it out: each function a patch, marked, and each patch a task for one agent."""
     s = pick(data, "fills")
     p = Page(mode)
-    funcs = stubs(s)
+    funcs = patches(s)
     p.say(0, 16, "src/flask/demo_helpers.py", "text", 12, weight="600")
-    p.say(480, 16, "the task for each stub", "text", 12, weight="600")
+    p.say(480, 16, "the task for each patch", "text", 12, weight="600")
     for i, f in enumerate(funcs):
-        y = 28 + i * 46
-        p.box(0, y, 430, 38, "soft", "none", "4 3", r=5)
-        p.code(10, y + 15, f["signature"] + ":", "text", 11, "600")
-        p.code(10, y + 30, f["stub"], "soft", 10.5)
-        p.arrow(438, 472, y + 19)
-        p.chip(480, y + 9, f"Agent {i + 1}")
+        y = 28 + i * 62
+        branch = next(a["branch"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
+        p.box(0, y, 430, 54, "soft", "none", "4 3", r=5)
+        p.code(10, y + 16, f["signature"] + ":", "text", 11, "600")
+        p.code(10, y + 31, "    " + marker(branch, f["name"]), "edit", 10.5)
+        p.code(10, y + 46, "    " + f["standin"], "soft", 10.5)
+        p.arrow(438, 472, y + 27)
+        p.chip(480, y + 17, f"Agent {i + 1}")
         told = next(a["told"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
-        p.say(550, y + 23, clip(task_of(told)[0].upper() + task_of(told)[1:], 62), "text", 11.5)
+        p.say(550, y + 31, clip(task_of(told)[0].upper() + task_of(told)[1:], 62), "text", 11.5)
     return p.svg(
-        28 + len(funcs) * 46,
-        "demo_helpers.py as four stubs, each a function signature that raises NotImplementedError. Each stub is one task, given to one of four agents.",
+        28 + len(funcs) * 62 - 8,
+        "demo_helpers.py as four patches, each a function signature, a quilt:patch comment naming the branch that will fill it, and a body that raises NotImplementedError. Each patch is one task, given to one of four agents.",
     )
 
 
@@ -180,7 +187,7 @@ def views(data: dict, mode: str) -> str:
     """What each agent sees while the four work at once: its own function, and the others still open."""
     s = pick(data, "fills")
     p = Page(mode)
-    funcs = stubs(s)
+    funcs = patches(s)
     n = len(s["agents"])
     cw = (W - (n - 1) * 16) / n
     for i, a in enumerate(s["agents"]):
@@ -215,7 +222,7 @@ def views(data: dict, mode: str) -> str:
             p.say(
                 x + cw - 18,
                 y + 15,
-                "filling" if mine else "stub",
+                "filling" if mine else "patch",
                 "edit" if mine else "soft",
                 10,
                 "end",
@@ -227,7 +234,7 @@ def views(data: dict, mode: str) -> str:
         p.say(x + 10, 188, f"finished in {took['seconds']:.1f} s", "text", 10.5, weight="600")
     return p.svg(
         196,
-        "Four agents work at the same time, each in its own thin layer. Each fills one function and adds one changelog line, and sees the other three functions as stubs.",
+        "Four agents work at the same time, each in its own thin layer. Each fills one function and adds one changelog line, and sees the other three functions as open patches.",
     )
 
 
@@ -235,7 +242,7 @@ def bodies(data: dict, mode: str) -> str:
     """A branch that only fills a body merges at once, with no checks."""
     s = pick(data, "fills")
     p = Page(mode)
-    f = stubs(s)[0]
+    f = patches(s)[0]
     said = next(
         t["said"] for t in s["quilt"]["steps"] if t["phase"] == "merge" and t["who"] == s["plan"]
     )
@@ -326,12 +333,50 @@ def signature(data: dict, mode: str) -> str:
     )
 
 
+def tracked(data: dict, mode: str) -> str:
+    """One patch before and after its function is renamed and moved: the marker goes with it."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    f = patches(s)[0]
+    branch = next(a["branch"] for a in s["agents"] if f["name"] in s["touches"][a["branch"]])
+    path = next(k for k in s["quilt"]["steps"][0]["files"] if k.endswith(".py"))
+    moved = path.rsplit("/", 1)[0] + "/text.py"
+    new = "make_slug"
+    mark = marker(branch, f["name"])
+    panels = (
+        (0, "before", path, f["signature"] + ":", f["name"]),
+        (
+            500,
+            "after: renamed, moved to another file, new signature",
+            moved,
+            f"def {new}(text, sep):",
+            new,
+        ),
+    )
+    for x, title, where, head, fn in panels:
+        p.say(x, 14, title, "soft", 11)
+        p.code(x, 40, where, "text", 11, "600")
+        p.box(x, 50, 400, 68, "soft", "none", "4 3", r=5)
+        p.code(x + 10, 70, head, "text", 11, "600")
+        p.code(x + 10, 88, "    " + mark, "edit", 10.5)
+        p.code(x + 10, 106, "    " + f["standin"], "soft", 10.5)
+        p.code(x, 144, f"patch   {f['name']}  {where}::{fn}, for {branch}", "text", 10.5)
+        p.chip(x, 156, "Agent 1")
+        p.say(x + 66, 170, "still open, still assigned", "edit", 11, weight="600")
+    p.arrow(410, 490, 84)
+    return p.svg(
+        196,
+        "One patch before and after its function is renamed from slugify to make_slug and moved to another file. The quilt:patch comment moves with it, so git quilt status still lists the same patch, still assigned to the same agent.",
+    )
+
+
 PICTURES = {
     "topology": topology,
-    "stubs": stubs_picture,
+    "patches": patches_picture,
     "views": views,
     "bodies": bodies,
     "signature": signature,
+    "tracked": tracked,
 }
 
 if __name__ == "__main__":

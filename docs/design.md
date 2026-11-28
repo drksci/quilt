@@ -1,6 +1,6 @@
 # How it works
 
-This page starts with an example, then gives the model in plain words, then the rules. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
+This page builds the model from its parts. It takes each idea alone in its smallest form, then the ideas together, then one real workflow from the logged run, and then the exact rules and the related work. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
 
 ## Problem
 
@@ -13,49 +13,96 @@ Several agents working on one repository collide. The usual answer is a worktree
 
 quilt aims to remove those costs on any existing repository, in any language, and to go unnoticed while doing it.
 
-## An example: four functions in one file
+## The parts, one at a time
 
-The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`:
+### A view: the repository, privately
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each agent a thin layer holding only what it changed. git worktree gives each agent a full copy, including its installed dependencies." src="img/topology-light.svg" width="100%"></picture>
+
+An agent works on an ordinary Git branch, in a view: the repository as it stands, at its own branch, with the installed dependencies already there. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
+
+On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make and adds about 6 MB. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+
+### A patch: a marked, working stand-in
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
+
+A patch is a function with its final signature and a stand-in body. Here a patch is a piece of the change, as in a patchwork quilt, not a diff file. It is marked in the source by a comment, `quilt:patch ID for BRANCH`, which names the branch that will fill it.
 
 ```python
 def slugify(text):
+    """Lower-case text, with its words joined by hyphens.
+
+    slugify("Hello World")  ->  "hello-world"
+    slugify("  a  b ")      ->  "a-b"
+    """
+    # quilt:patch slugify for fill-slugify
+    if text == "Hello World":
+        return "hello-world"
+    if text == "  a  b ":
+        return "a-b"
+    raise NotImplementedError("slugify: only the examples above work until this patch is filled")
+```
+
+A signature (the name, parameters and return type) is what other code is written against, so it is fixed first. The body is a stand-in that works: it returns exactly the examples in the doc comment. Code that calls the function then builds, and its tests run, before the function is written, and the agent that fills it has the examples to meet. The patch is open while its marker is there and filled when a branch removes it. quilt tracks the marker, so a patch is still found after its function is renamed, moved to another file or given a new signature.
+
+### The merge rule: a body at once, a signature checked
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
+
+**A body is the only thing in a function that no other code can depend on.** A branch that only fills bodies, adds functions or adds entries to a list merges at once, with no checks. A branch that changes or removes a signature has the repository's check command run on the result first. A branch that has fallen out of date is updated by its agent. A branch cannot merge with its own patch still open, a branch cannot remove another branch's marker, and the main line never carries an open patch.
+
+## The parts together
+
+**Agents work at once, and every branch builds.** Each agent fills one patch in its own view and sees the others as working stand-ins, so its code builds and its tests run before the other patches are filled. Two agents adding a line to the same changelog do not conflict, because a changelog is a list and quilt merges two additions to a list as the union of both.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer, each filling one patch and seeing the others as open patches." src="img/views-light.svg" width="100%"></picture>
+
+**A wrong stand-in is changed by the agent that finds it.** If a patch's signature or example turns out wrong, the agent changes it in its own branch. That branch merges first, with the checks, and the agents whose code uses the function are told what changed. Each is out of date, updates its branch and runs again with a note.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/signature-dark.svg"><img alt="One agent changes a signature, so the checks run before it merges. Another agent that called it the old way is out of date, updates, and merges after the checks." src="img/signature-light.svg" width="100%"></picture>
+
+**A patch survives a rename or a move.** Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/tracked-dark.svg"><img alt="One patch before and after its function is renamed and moved to another file. The quilt:patch comment moves with it, so it is still tracked and still assigned." src="img/tracked-light.svg" width="100%"></picture>
+
+### The graph underneath
+
+Underneath, quilt understands a change as a graph. A node is a thing an agent changes: a function's signature, a function's body, an entry in a list file, a whole file. An edge says that one node uses another.
+
+- Two agents collide when they change the same node.
+- A body has nothing pointing at it, so a change to it merges at once.
+- A signature has things pointing at it, so the checks run.
+- The patches to place first are the nodes that more than one agent's work points at.
+
+This is how the rules are understood, not yet a separate module. The code applies it through the unit finder, the rule for each kind of file and the merge, and nothing builds the graph as one object. The last point is advice for whoever plans the work. quilt does not compute it.
+
+## A worked workflow: four functions in one file
+
+The benchmark's second task runs on [flask](https://github.com/pallets/flask). A plan adds `src/flask/demo_helpers.py` with four functions, each a signature and a body that raises `NotImplementedError`. They are shown with the marker quilt now puts on each patch; the logged run named the same functions with the plan file's older `holes` key, which is still accepted:
+
+```python
+def slugify(text):
+    # quilt:patch slugify for fill-slugify
     raise NotImplementedError
 
 
 def clamp(value, low, high):
+    # quilt:patch clamp for fill-clamp
     raise NotImplementedError
 ```
 
-A function with a signature and no body yet is a stub. The module imports, and flask's 494 tests pass with all four stubs in place, so anything else can be written against the signatures straight away.
+These are the plainest stand-ins, with no examples. The module imports, and flask's 494 tests pass with all four in place, so anything else can be written against the signatures straight away.
 
-`git quilt plan` assigns each stub to a branch (`fill-slugify`, `fill-clamp` and so on) and starts one agent on each, all at once. Each agent works in a view: the repository as it stands, at its own branch, with the installed dependencies already there and nothing copied. Each agent replaces one `raise NotImplementedError` with a body and adds a line to `CHANGES.rst`.
+`git quilt plan` assigns each patch to a branch (`fill-slugify`, `fill-clamp` and so on) and starts one agent on each, all at once, each in its own view. Each agent replaces one `raise NotImplementedError` with a body, deletes the marker and adds a line to `CHANGES.rst`.
 
-- Four agents edit one file and one changelog, and none of them conflicts. A body is the only thing in a function that no other code can depend on, so the branches that fill bodies merge into the plan's branch at once, without running tests. The changelog is a list, and quilt merges two additions to a list as the union of both.
+- Four agents edit one file and one changelog, and none of them conflicts. The branches fill bodies, so they merge into the plan's branch at once, without running tests.
 - If the agent filling `clamp` changes its signature, say to make `low` and `high` keyword-only, that branch merges first and the repository's check runs on the result. Any other branch whose added lines mention `clamp` is out of date. Its agent updates it and runs again with a note saying which signature changed.
-- When no stub is left, the plan's branch merges into the main line, once.
+- When no patch is open, the plan's branch merges into the main line, once.
 
 In the recorded run with four real agents, this took 24 s with no conflicting or refused merges. A worktree per agent took 55 s, with three conflicting or refused. [status.md](status.md) has the figures for all four scenarios.
 
-## The model
-
-Each agent works on an ordinary Git branch, in a view: the repository as it stands, with its installed dependencies, private to that branch. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. The sections under "The rules" give the detail.
-
-**A stub is a function with a signature and no body yet.** It stands in for work that one branch will do. A signature (the name, parameters and return type) is what other code is written against. A body is what only the function itself depends on. A branch that fills a body cannot undo what another branch relies on.
-
-**To assign is to give a piece of work to one branch.** A person can also lock a file, so that no branch may change it.
-
-**To merge is to bring a branch in.** A branch that only fills bodies, adds functions or adds entries to a list merges at once. A branch that changes or removes a signature has the repository's check command run on the result first. A branch that has fallen out of date is updated by its agent.
-
-Four things follow.
-
-1. In the two histories surveyed, about four commits in five change no signature, so most work merges without a check.
-2. An agent has nothing new to learn.
-3. Conflicts are found when a branch merges, and are reported as warnings before that.
-4. quilt adds no file, hook or setting to the repository or to a harness. What it keeps is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
-
-quilt does not ask for tests to be written first, or at all. What keeps agents from breaking each other is the kind of change each one makes, and quilt reads that from the syntax.
-
-Day to day there are three commands: `run` (or `switch`), `status` and `merge`. A planned change adds `plan`.
+## Where the model comes from
 
 The design started from snapshot isolation in a database. The table maps one to the other.
 
@@ -70,13 +117,22 @@ The design started from snapshot isolation in a database. The table maps one to 
 | Schema | the signatures that functions show each other |
 | Constraint | a lock held by a person |
 
+Four things follow.
+
+1. In the two histories surveyed, about four commits in five change no signature, so most work merges without a check.
+2. An agent has nothing new to learn.
+3. Conflicts are found when a branch merges, and are reported as warnings before that.
+4. quilt adds no file, hook or setting to the repository or to a harness. What it keeps is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
+
+quilt does not ask for tests to be written first, or at all. What keeps agents from breaking each other is the kind of change each one makes, and quilt reads that from the syntax. Day to day there are three commands: `run` (or `switch`), `status` and `merge`. A planned change adds `plan`.
+
 ## Compared with a git worktree per agent
 
 A worktree per agent gives each agent a full checkout. quilt gives each a view of the one repository.
 
 | | A worktree per agent | quilt |
 |---|---|---|
-| Dependencies and build output | installed again in each | shared; the overlay view is made in about 20 ms and under 1 MB on flask |
+| Dependencies and build output | installed again in each | shared; the overlay view is made in about 0.04 s and adds about 6 MB on flask |
 | Set-up for four workspaces on ripgrep | 33.2 s and 1,616 MB | 0.3 s and 1 MB |
 | Conflicts in a shared changelog | found at merge, settled by an agent | list files merge as the union of both sides |
 | A signature changed under another agent's code | merges cleanly, and the main line was left failing | the check command runs, and the other agent is told |
@@ -86,7 +142,7 @@ The figures are in [status.md](status.md), from one repository per row and one r
 
 ### When not to use quilt
 
-- quilt is alpha. It runs and is tested on Linux. The clone view for macOS has never run.
+- quilt is alpha. It runs and is tested on Linux. The clone view has run on Linux (XFS and Btrfs) and not on macOS. Native Windows is not supported: `git quilt` says to use WSL 2.
 - The benchmark covered small tasks, one agent harness and one model. Larger tasks and other harnesses were not tried.
 - An agent that is already running cannot be moved into a view. It must change files through `git quilt run`, or be started by it.
 - Where unprivileged user namespaces are switched off, the overlay is unavailable and a slower view is used.
@@ -109,9 +165,9 @@ Tests and builds are native processes that need real files. A view is a linked G
 
 | Tier | Where | How the files arrive | Cost to make |
 |---|---|---|---|
-| overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 20 ms measured, independent of size |
-| clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file | one clone per file; not measured |
-| copy | any filesystem | plain copy | 3.0 s and 223 MB for flask, measured |
+| overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 0.02 to 0.04 s measured on flask, whatever the size of the dependencies |
+| clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file, through the reflink-copy library | one clone per file; 0.6 to 0.9 s and 13 to 26 MB for flask on XFS and Btrfs; not run on macOS |
+| copy | any filesystem | plain copy | 2.2 to 3.0 s and 223 to 234 MB for flask, measured |
 | checkout | anywhere, only when asked for | `git worktree add` | a checkout, then installing or building the dependencies |
 
 quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
@@ -129,7 +185,7 @@ The branch holds the work. A view is only a cache of it. Views live under `.git/
 Around every command in a view, quilt does two things.
 
 - On the way in, the tracked files are made to match the branch. The branch may have moved while nobody was in the view, and in an overlay the files beneath may have changed when something was merged. A view that was cut off mid-command, or left in the middle of a `git merge`, is recognised and left exactly as it is.
-- On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself are simply there, with their own messages.
+- On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself stay as they are, with their own messages.
 
 Ignored files (dependencies, build output) stay in the view and are never committed. A formatter's changes and a regenerated lockfile are tracked files, so they are saved like any edit.
 
@@ -137,10 +193,10 @@ Ignored files (dependencies, build output) stay in the view and are never commit
 
 `git quilt merge BRANCH`, or `--merge` on `run` to do it when the command succeeds. A branch merges into the branch it was started from, and otherwise into the main line.
 
-1. Refuses if the branch changes something locked or assigned to another branch, has not changed a stub assigned to it, or still has stubs assigned beneath it that are not filled.
+1. Refuses if the branch changes something locked or assigned to another branch, has not changed a patch assigned to it, or still has patches assigned beneath it that are not filled.
 2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
 3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
-4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with stubs still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+4. Decides whether the check command is needed, when the target is the main line. A merge into a plan branch is not checked, because a plan with patches still open cannot pass one. It is needed when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result (1.3 to 1.9 s for flask's 494 tests). Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
 5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
 6. If the target is the main line, brings the main checkout's files up to it. Removes the branch's view and locks, and the branch.
 
@@ -172,16 +228,16 @@ A lock is a ref under `refs/quilt/locks/` pointing at a small blob that names a 
 Locks do not stand in the way of an edit. They are checked when a command in a view ends, as a warning, and when a branch merges, as a refusal.
 
 - **A person's lock keeps every branch out.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
-- **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a stub is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours.
+- **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours.
 
 Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
 ### A plan is a procedure
 
-Deciding how to cut a change into stubs belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the stubs, and for each fill its branch, its stubs and the command that fills them. The file's key for the stubs is `patches`, a list of IDs, and the older `holes`, a list of `PATH::NAME`, is still accepted.
+Deciding how to cut a change into patches belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the patches, and for each fill its branch, its patches and the command that fills them. The file's key for the patches is `patches`, a list of IDs, and the older `holes`, a list of `PATH::NAME`, is still accepted.
 
 1. Run the declare command on the plan's branch.
-2. Assign every stub, all or none.
+2. Assign every patch, all or none.
 3. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
 4. Merge the fills into the plan's branch, in the order the file lists them, updating any fill the plan changed under (below).
 5. Merge the plan's branch into the main line, if every fill merged.
@@ -190,24 +246,24 @@ Nothing in it is chosen at run time. Each step is logged as a line of JSON: when
 
 The same procedure without a plan branch runs unrelated branches side by side and merges them into the main line.
 
-**When the plan turns out wrong.** An agent that finds its stub has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
+**When the plan turns out wrong.** An agent that finds its patch has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
 
 - The fill that changed a signature merges first.
 - Every other fill whose added lines mention the changed function is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
 - This repeats for up to three rounds, since a fill that is run again may change a signature in turn. After that the plan stops and says so.
 
-A fill whose command fails, or that leaves what was assigned to it unchanged, stops the plan before anything reaches the main line. A stub that was assigned and not filled is never merged past.
+A fill whose command fails, or that leaves what was assigned to it unchanged, stops the plan before anything reaches the main line. A patch that was assigned and not filled is never merged past.
 
 "Mentions" is textual: the function's name appears in the lines the fill added. A fill that depends on the changed function without naming it is not updated.
 
-Not built: resuming a plan part-way, adding or dropping stubs while a plan runs, and a check that a fill changed only what was assigned to it.
+Not built: resuming a plan part-way, adding or dropping patches while a plan runs, and a check that a fill changed only what was assigned to it.
 
-### Stubs
+### Patches
 
-A stub is a function that the plan's branch already has, with a stand-in body, assigned to the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the assignment.
+A patch is a function that the plan's branch already has, with a stand-in body and a marker, assigned to the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the assignment.
 
 1. **Declare.** A plan branch adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
-2. **Assign.** `git quilt lock --for BRANCH PATH::NAME…` assigns each stub to a branch, all or none.
+2. **Assign.** `git quilt lock --for BRANCH PATH::NAME…` assigns each patch to a branch, all or none.
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes a body only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its assignment. When none is left, the plan branch merges into the main line, as one change.
 
@@ -220,9 +276,9 @@ A patch is better found by a marker than by a path and a name, which a rename or
 
 Edge cases. A marker inside a string literal counts, because quilt does not read the language. Two markers with one ID are one patch in two places, open until both go. A file marked `linguist-generated` in `.gitattributes` is not searched, which keeps documentation and vendored text from being read as patches. A formatter that wraps the comment so that the ID leaves the line hides the marker. Changing an ID is a removal and an addition. The old `holes` mechanism and its locks work as before.
 
-So there are two levels of merge. Fills merge into the plan in any order, and the plan merges into the main line once. The main line never carries a stand-in, and a plan with a stub still open is refused.
+So there are two levels of merge. Fills merge into the plan in any order, and the plan merges into the main line once. The main line never carries a stand-in, and a plan with a patch still open is refused.
 
-`git quilt status` lists each stub as not declared yet, open, or being filled, and under each branch the open patches found by marker, with where each now is and who it is for.
+`git quilt status` lists each patch as not declared yet, open, or being filled, and under each branch the open patches found by marker, with where each now is and who it is for.
 
 The survey says how much of real work has this shape.
 
@@ -238,7 +294,7 @@ Between 80% and 86% of commits change no signature. The last row is small becaus
 
 What a fill's merge does not promise: that the body is right. A wrong body is wrong about itself, and is found the way it would be in any workflow. It does not invalidate another branch's work, which is the only thing quilt's check is for. Where a repository's check command is a proof checker, a signature can carry a proof obligation and the check is proof; quilt does nothing special to get it.
 
-Not built: a check that a branch filling a stub changed only what was assigned to it, and anything that re-plans when a fill turns out to need a different signature. Today that case is a signature change, which takes the checked path.
+Not built: a check that a branch filling a patch changed only what was assigned to it, and anything that re-plans when a fill turns out to need a different signature. Today that case is a signature change, which takes the checked path.
 
 ### Fitting in
 
@@ -284,7 +340,7 @@ Tasks come in three shapes: disjoint work, a shared file, and a forced signature
 - The kernel documentation says that changing the lower layer of a mounted overlay is not allowed and that the result is undefined. The lower layer is the main checkout, and a merge into the main line updates its files. An idle view is put right the next time it is entered. A view with a command running at that moment is exposed, and the effect has not been tested.
 - A long agent session holds its mount for the whole session, which widens that window, and saves only when it ends. A crash before then leaves the work in the view's files, where the next command finds and saves it. Saving at intervals during a session is not built.
 - Outside Linux a view has a path of its own. Rewriting recorded paths fixed the one case tried (an editable Python install). Paths inside binary files, and caches keyed on a hash of the path, are not fixed, and such a cache is rebuilt in the view.
-- An APFS clone is made per file. A dependency tree of 100,000 files needs 100,000 clones, and the time has not been measured.
+- A clone is made per file. A dependency tree of 100,000 files needs 100,000 clones; 10,141 files (`node_modules`) were cloned in 0.31 to 0.35 s on XFS. APFS has not been measured.
 - Inside the overlay's namespace the command runs as user 0. Some tools refuse to run as root.
 - Unprivileged user namespaces can be switched off by a distribution or a container runtime. Where they are, the overlay tier is unavailable and the coarser tiers apply. How common that is has not been checked.
 - A check that passes with the main checkout's dependencies may be wrong when the branch changes the dependencies themselves. The view shares what is installed, and a branch that edits a manifest has to install inside its view.
@@ -292,7 +348,7 @@ Tasks come in three shapes: disjoint work, a shared file, and a forced signature
 - Reading a change's shape from syntax misses what syntax does not show: a body that changes behaviour others rely on, or a signature in a language whose grammar yields no functions. Such a change merges unchecked.
 - Every unmerged local branch counts as in flight, so a repository with many old branches gets a noisy and slow `status`.
 - A function is identified by its name, so a rename reads as a removal and an addition.
-- Windows has not been considered beyond the checkout tier.
+- Native Windows is not supported, because `git quilt` starts commands with `sh` and takes file locks with `fcntl`; it refuses to run and says to use WSL 2. WSL 2 should give the overlay view, which is read from the kernel configuration and not run.
 - More than one repository is not designed. A change that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
 
 ## Platform facts
@@ -343,14 +399,14 @@ Each entry was read at the linked page on 2026-11-28. Absence of a feature means
 
 ### Unfinished programs and specifications
 
-Hazel and GHC call an unfinished part of a program a typed hole. quilt calls it a stub.
+Hazel and GHC call an unfinished part of a program a typed hole. quilt calls it a patch, after a patchwork quilt.
 
 - [Hazel](https://hazel.org/): incomplete programs type-check and run.
 - [GHC typed holes](https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/typed_holes.html): a hole is an error unless `-fdefer-typed-holes` is given.
 - [Bend 2](https://github.com/bendlang/bend): a young proof-checked language (its README says to expect bugs). A person states laws in `LAWS.bend`, "each an open claim: the human writes it, the AI does not touch it", and an agent proves them in `PROOF.bend`. `?TODO` leaves a goal open, a law left open in one file may be filled in another, and `bend PROOF.bend` is the gate that passes only when every law holds. Read from its README and guide; nothing was run.
 - Lean's `sorry` was listed here before. Its definition was not read, so it is left out.
 
-How these bear on quilt is in "Stubs" above. quilt cannot depend on any one such language, because it has to work on existing repositories in any language. They show what a strong check command buys, and quilt's part is to run it at the right moment.
+How these bear on quilt is in "Patches" above. quilt cannot depend on any one such language, because it has to work on existing repositories in any language. They show what a strong check command buys, and quilt's part is to run it at the right moment.
 
 ### What was not found
 
