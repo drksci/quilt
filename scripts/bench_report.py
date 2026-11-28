@@ -23,8 +23,9 @@ def main(pages: str, images: str) -> None:
     measures = bench_charts.LIVE if source == live else bench_charts.SCRIPTED
     folder = Path(images)
     folder.mkdir(parents=True, exist_ok=True)
-    drawn = bench_charts.summary(scenarios, "dark", title, measures)
-    (folder / "summary.svg").write_text(bench_charts.card(drawn))
+    for mode in bench_charts.INK:
+        drawn = bench_charts.summary(scenarios, mode, title, measures)
+        (folder / f"summary-{mode}.svg").write_text(drawn)
     print(f"drew the README's pictures in {images} from {source.name}")
 
 

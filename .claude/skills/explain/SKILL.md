@@ -1,0 +1,92 @@
+---
+name: explain
+description: How this project explains itself, in pictures and in words. Use it whenever you write or change the README, anything under docs/, the replay page, a diagram, a chart, an animation, a recording, a caption or an error message, and whenever someone says something is confusing, noisy, dull, abstract or hard to follow. It holds the one colour palette, the rules for diagrams and motion, and the rules for plain language. Read it before drawing or writing, not after.
+---
+
+# Explaining quilt
+
+A reader arrives knowing Git and nothing about quilt. They give the page a few seconds. Everything here serves one aim: after those seconds they can say what quilt does differently, and they believe it because they saw something real.
+
+Two habits do most of the work. Show the real thing, not a symbol for it. And remove whatever the reader did not need.
+
+## Words
+
+Write for someone smart who is in a hurry.
+
+- **Say what it is before how it works.** "A view is the repository as one branch has it" comes before overlay mounts.
+- **Use the reader's words.** They say file, function, branch, merge, test. Use a quilt word (hole, view, plan) only after one sentence has said what it is in theirs.
+- **One idea to a sentence, and make it concrete.** "Two agents that add a line to the same changelog will conflict" beats "contention on shared surfaces".
+- **Give the number, its unit, and what was measured.** "59 s with three conflicts, against 23 s with none" beats "much faster".
+- **Say a limit once, in the place for limits.** `docs/status.md` holds what is unbuilt and unverified. The README does not repeat it; it carries a status badge and a link. A reader who meets a caveat in every paragraph stops reading.
+- **Headings state the point.** "Bodies merge at once, signatures are checked", not "Merge semantics".
+- **No selling.** No "powerful", "seamless", "elegant", "robust". No slogans in threes. No "not X, but Y" when "Y" alone says it. If a sentence would survive in an advertisement, rewrite it as a fact.
+- Third person, Australian English, as `AGENTS.md` requires.
+- An error message says what happened and what to do next, with the exact command.
+
+Read a draft aloud. Anything you would skip when explaining it to a colleague at their desk, cut.
+
+## Pictures
+
+A picture earns its place when it shows something a sentence cannot: a shape, a sequence, a comparison.
+
+- **One picture, one idea.** If the caption needs "and", it is two pictures. Put a heading above each that states the idea, and build them up in order so the last one is the result.
+- **Draw real things.** `demo_helpers.py`, `def slugify()`, `CHANGES.rst`, `uv.lock`, `.venv/`, the actual command, the actual prompt. Never a box labelled "code" or "dependencies". Recognition is instant; abstraction has to be decoded.
+- **Compare side by side, on one scale.** quilt on the left, the usual way on the right, same clock, same axis. A difference the reader can see needs no sentence to claim it.
+- **Take it from data.** Every figure, console line and bar comes from the logged run in `docs/pages/results*.json`, drawn by a script. Nothing is typed in by hand, so nothing can drift from what happened. If a picture needs a fact the log lacks, add it to the log.
+- **Label directly.** Put the name on the thing. A legend is for when that is impossible, and it sits next to what it explains.
+- **Leave things out.** For each element ask what the reader loses without it. Axes, borders, a second metric, a fourth level of detail: if the answer is "nothing", remove it. Make secondary things smaller and quieter before adding a third weight of text.
+- **A familiar frame helps.** A console looks like a console. A transcript looks like the agent's own interface: the prompt, `●` for a turn, `● Read(path)` for a tool, `⎿` for its result, a status line beneath for the running totals.
+
+## Motion
+
+Motion is for time and change, and nothing else.
+
+- Animate when order or duration is the point: a replay, a hole being filled, branches landing. A static idea gets a still picture.
+- Replay at a speed that loops in about ten seconds. Say so when it is faster than life.
+- The last frame is the whole picture. With motion off (`prefers-reduced-motion`) the picture is drawn complete and still, and nothing is lost.
+- When several things happen at once, show them at once: four agents working are four consoles, which become one again when their work merges.
+
+## Colour
+
+There is one palette, in `scripts/tokens.py`. Every script imports it and the page links the CSS it writes. Do not write a hex value anywhere else. To change a colour, change it there and run `scripts/bench`, which redraws everything.
+
+| Token | Means | Light | Dark |
+|---|---|---|---|
+| `model` | a turn of the model | `#6a4ce2` | `#9887ef` |
+| `read` | reading and searching | `#f2a600` | `#d28e05` |
+| `edit` | editing; and quilt itself in a comparison | `#257de0` | `#338ced` |
+| `run` | running a command; setting up; a worktree per agent in a comparison | `#f47230` | `#e76624` |
+| `merge` | merged, filled, done | `#00b894` | `#00a888` |
+| `bad` | a conflict, a refusal, a failing test | `#ec4647` | `#eb6263` |
+| `good` | a passing test | `#008a17` | `#0aac23` |
+| `text`, `soft`, `grid`, `panel`, `surface` | the page | | |
+
+- **A colour keeps its meaning.** Blue is always editing or quilt. Red is always something that went wrong. A reader learns the code once.
+- **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
+- **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.
+- **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. This palette passes the colour-vision checks in both modes in the order the charts place colours side by side; a new adjacency has to be checked again.
+- **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
+
+## Where things are
+
+| What | Made by | Lands in |
+|---|---|---|
+| Results of a run, every step and turn | `scripts/bench` | `docs/pages/results.json`, `results-live.json` |
+| The palette as CSS | `scripts/tokens.py` | `docs/pages/tokens.css` |
+| README recording: two consoles on one clock | `scripts/demo_split.py` | `docs/img/demo-{light,dark}.svg` |
+| README diagrams: topology, a hole, what merges | `scripts/demo_topology.py` | `docs/img/` |
+| README summary of all scenarios | `scripts/bench_report.py` | `docs/img/summary-{light,dark}.svg` |
+| Replays, files, flame graphs, totals | the page itself, in the browser | `docs/pages/index.html` |
+
+The page draws from the JSON when it loads, so new results need no regeneration there. Only the README's pictures are files, because a README cannot run a script.
+
+## Before you commit
+
+Look at it. Render every picture you touched in light and in dark, and the page at a phone's width, and read what a stranger would read.
+
+1. Can each picture's idea be said in one short sentence, and does its heading say it?
+2. Is every name on screen something real from the run?
+3. Is anything on screen that no one would miss?
+4. Does every colour mean what the table says?
+5. Is it complete with motion switched off?
+6. Do the words pass the read-aloud test, and are the limits in `docs/status.md` and not here?

@@ -18,4 +18,8 @@
 - `scripts/bench` takes `--agent`, `--model`, `--harness` and `--scenario`, records every turn of every agent with its tokens and tool calls, and stamps results with the versions that produced them.
 - The README's recording is two consoles on one clock, quilt beside a worktree per agent, drawn from the benchmark's log by `scripts/demo_split.py`.
 - Added `docs/llms.txt`, which an agent is pointed at, and `docs/usage.md` for people. They replace `docs/agents.md`.
+- The replay page is rebuilt around the transcript: the set-up, then what each agent was told, did and said, shown as a terminal agent shows it, with a status line, the files as they change, and a flame graph of agent time. It follows the reader's light or dark theme.
+- The benchmark records the watched files after every merge, including a conflict as it sat on disk, retries a workspace that Git failed to make, and writes results after every scenario.
+- The README recording splits into one console per agent while they work, and its footer is a flame graph.
+- Added `scripts/tokens.py`, the one palette every picture and the page use, and `.claude/skills/explain/`, the rules for explaining quilt in pictures and words.
 

@@ -21,7 +21,7 @@ The whole loop runs and is tested on Linux: work on a branch in a view, save, me
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [llms.txt](llms.txt) is what an agent is pointed at. [usage.md](usage.md) is the same for a person.
-- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo_split.py` draws the README's two-console recording from that log, and `scripts/demo_topology.py` its three diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 
 Not verified:
 
@@ -111,15 +111,15 @@ Real agents, both ways. Flask at `49943b5a`, four agents per scenario, one run e
 
 | Scenario | A worktree per agent | quilt |
 |---|---|---|
-| Disjoint files | 10 s, 4 agent runs, 13 turns, 426 tokens out, $0.24, 0 conflicting or refused, main line passes | 10 s, 4 agent runs, 15 turns, 472 tokens out, $0.25, 0 conflicting or refused, main line passes |
-| Four holes in one file, one changelog | 57 s, 7 agent runs, 33 turns, 2,243 tokens out, $0.56, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 20 turns, 1,344 tokens out, $0.35, 0 conflicting or refused, main line passes |
-| Two agents rewrite one function | 73 s, 7 agent runs, 39 turns, 2,198 tokens out, $0.61, 3 conflicting or refused, main line passes | 49 s, 5 agent runs, 27 turns, 1,639 tokens out, $0.44, 1 conflicting or refused, main line passes |
-| A signature changes under another agent's code | 16 s, 4 agent runs, 18 turns, 835 tokens out, $0.29, 0 conflicting or refused, main line FAILS | 36 s, 5 agent runs, 23 turns, 1,092 tokens out, $0.37, 0 conflicting or refused, main line passes |
+| Disjoint files | 9 s, 4 agent runs, 12 turns, 413 tokens out, $0.23, 0 conflicting or refused, main line passes | 11 s, 4 agent runs, 15 turns, 469 tokens out, $0.25, 0 conflicting or refused, main line passes |
+| Four holes in one file, one changelog | 55 s, 7 agent runs, 30 turns, 2,137 tokens out, $0.53, 3 conflicting or refused, main line passes | 24 s, 4 agent runs, 21 turns, 1,499 tokens out, $0.37, 0 conflicting or refused, main line passes |
+| Two agents rewrite one function | 72 s, 7 agent runs, 36 turns, 2,476 tokens out, $0.60, 3 conflicting or refused, main line passes | 39 s, 5 agent runs, 23 turns, 1,348 tokens out, $0.40, 1 conflicting or refused, main line passes |
+| A signature changes under another agent's code | 14 s, 4 agent runs, 18 turns, 743 tokens out, $0.29, 0 conflicting or refused, main line FAILS | 34 s, 5 agent runs, 22 turns, 1,067 tokens out, $0.36, 0 conflicting or refused, main line passes |
 
-- All four scenarios cost $1.71 with a worktree per agent and $1.40 with quilt.
+- All four scenarios cost $1.65 with a worktree per agent and $1.39 with quilt.
 - In the worktree arm every conflict but one was in the changelog, and an agent took 12 to 23 s to settle each.
 - In the last scenario quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
-- This is the third run of the benchmark. The second gave the same picture within a few seconds per scenario. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
+- This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per scenario. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
 - One harness and one model, on small tasks.
 
 Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.

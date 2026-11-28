@@ -1,0 +1,3 @@
+/* Written by scripts/tokens.py. Change the colours there. */
+:root { color-scheme: light dark; --model: #6a4ce2; --read: #f2a600; --edit: #257de0; --run: #f47230; --merge: #00b894; --bad: #ec4647; --good: #008a17; --text: #1f2328; --soft: #59636e; --grid: #d8dee4; --panel: #f6f8fa; --surface: #ffffff; --mark: #fff8c5; --work: #257de0; --setup: #f47230; --rest: #f47230; }
+@media (prefers-color-scheme: dark) { :root { --model: #9887ef; --read: #d28e05; --edit: #338ced; --run: #e76624; --merge: #00a888; --bad: #eb6263; --good: #0aac23; --text: #e6edf3; --soft: #9198a1; --grid: #30363d; --panel: #161b22; --surface: #0d1117; --mark: #3a3000; --work: #338ced; --setup: #e76624; --rest: #e76624; } }
