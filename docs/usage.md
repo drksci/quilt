@@ -35,9 +35,10 @@ The branch is made if it is new. When the command ends, quilt commits whatever i
 | Command | What it does |
 |---|---|
 | [`git quilt run BRANCH -- COMMAND`](#run-a-command-or-an-agent-on-a-branch) | Runs a command or an agent on a branch. `--merge` merges when it succeeds |
+| [`git quilt alone -- COMMAND`](#run-tests-alone) | Runs a command with a private `localhost`, so it cannot clash on a port. `run BRANCH --alone` does the same on a branch |
 | [`git quilt switch BRANCH`](#run-a-command-or-an-agent-on-a-branch) | Opens a shell on a branch, made if new. `--from OTHER` starts it from another branch |
 | [`git quilt status`](#see-what-is-in-flight) | Shows branches in flight, overlaps, patches and locks. `--json` gives data |
-| [`git quilt merge BRANCH`](#merge-a-branch) | Merges into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check` |
+| [`git quilt merge BRANCH`](#merge-a-branch) | Merges into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check`, `--shared` |
 | [`git quilt plan FILE`](#plan-a-change) | Declares patches, fills them in parallel, merges |
 | [`git quilt assign --for BRANCH PATH...`](#assign-a-function-or-lock-a-file) | Gives files or functions to one branch |
 | [`git quilt lock PATH...`](#assign-a-function-or-lock-a-file) | Keeps every branch from merging a change to a file, a directory or a function |
@@ -66,6 +67,39 @@ With `--merge`, the branch merges as soon as the command succeeds:
 $ git quilt run c4 --merge -- sh -c "echo z > new.txt"
 Merged 'c4' into main as 146754e2. No tests needed: no signature changed.
 ```
+
+## Run tests alone
+
+Two agents that run the same test suite at once clash when the suite binds a fixed port, such as 8000 on `localhost`. A view holds files, not ports, so it does not prevent that. `alone` runs one command in a network of its own: `127.0.0.1` is private to the command, and there is no outside network. It is for one command at a time, since an agent needs the network and a test run seldom does.
+
+```console
+$ python3 serve.py            # another agent's test server holds port 8765
+OSError: [Errno 98] Address already in use
+$ git quilt run a --alone -- python3 serve.py
+bound ok
+$ git quilt alone -- python3 serve.py       # the same, from inside a view
+bound ok
+```
+
+`git quilt alone -- COMMAND` works inside a view, where an agent already is, and anywhere else. `git quilt run BRANCH --alone -- COMMAND` does the same on a branch. The command's output and exit status are its own.
+
+Every check quilt runs is a test run, so it runs alone by default: the check in `git quilt merge`, and the plan's check on the outline and on each merge. A check that needs the network is run with `git quilt merge BRANCH --shared`, or `shared = true` at the top of the plan file. If a check fails in a way that suggests it needed the network (a host that does not resolve, a refused connection to an address that is not local), the message says so:
+
+```console
+$ git quilt merge s2 --check "pytest -q"
+git quilt: 's2' merges cleanly, and the check `pytest -q` then fails, so nothing was merged.
+Temporary failure in name resolution
+Fix it on the branch: bring it up to date with `git quilt run s2 -- git merge main`, run the check there, and merge again. The check ran with a private network, and its output suggests it needed the outside one. Run it with the network: `git quilt merge s2 --shared`.
+```
+
+Where a private network cannot be made, because this is not Linux, `unshare` is missing, or the kernel refuses a user namespace, the command runs as it would without `--alone`, and quilt says so once:
+
+```console
+$ QUILT_NO_ALONE=1 git quilt alone -- python3 serve.py
+git quilt: ports are shared here (QUILT_NO_ALONE is set), so this ran without a private network. Two commands that bind the same port at once will clash.
+```
+
+`QUILT_NO_ALONE=1`, as above, makes quilt treat a private network as unavailable. It exists to test that fallback. Another reason reads, for example, `the kernel refused a new network namespace (...)`.
 
 ## See what is in flight
 
@@ -127,6 +161,7 @@ git quilt: 'a' was to fill src/search.py::clamp and has not changed it. Fill wha
 | `--check COMMAND` | Uses this check command in place of the one found |
 | `--always` | Runs the check even if no signature changed |
 | `--no-check` | Merges without running the check |
+| `--shared` | Runs the check with the outside network and the machine's ports, not [alone](#run-tests-alone) |
 
 ## Plan a change
 

@@ -11,7 +11,7 @@ import os
 import sys
 from dataclasses import asdict
 
-from . import __version__, locks, mcp, patches, task, view
+from . import __version__, alone, locks, mcp, patches, task, view
 from . import merge as merges
 from . import plan as plans
 from . import status as statuses
@@ -53,6 +53,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     x.add_argument("--timing", action="store_true", help="report how long the view took to make")
     x.add_argument("--merge", action="store_true", help="merge the branch if the command succeeds")
+    x.add_argument(
+        "--alone",
+        action="store_true",
+        help="give the command a private localhost, so it cannot clash on a port",
+    )
+    x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
+    x = command("alone", "run a command with a private localhost: git quilt alone -- COMMAND")
     x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
     command("clean", "delete a branch's view on disk; the branch stays", "task")
     x = command(
@@ -78,6 +85,11 @@ def main(argv: list[str] | None = None) -> int:
         "--always", action="store_true", help="run the check even if no signature changed"
     )
     x.add_argument("--no-check", action="store_true", help="merge without running the check")
+    x.add_argument(
+        "--shared",
+        action="store_true",
+        help="run the check with the outside network and the machine's ports (default: alone)",
+    )
     x = command("plan", "run a plan file: declare stubs, fill them in parallel, merge", "file")
     x.add_argument("--log", metavar="FILE", help="write each step as a line of JSON")
     x.add_argument("--keep", action="store_true", help="do not merge the plan's branch at the end")
@@ -114,7 +126,11 @@ def _dispatch(args: argparse.Namespace) -> int:
         print(plans.render(log))
         return 0 if all(step["ok"] for step in log.steps) else 1
     elif name == "merge":
-        print(merges.merge(repo, args.task, args.check, not args.no_check, args.always))
+        print(
+            merges.merge(
+                repo, args.task, args.check, not args.no_check, args.always, shared=args.shared
+            )
+        )
     elif name == "run":
         if not args.argv:
             raise GitError(
@@ -126,12 +142,18 @@ def _dispatch(args: argparse.Namespace) -> int:
             took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"
             print(f"git quilt: {made.tier} view {took}", file=sys.stderr)
         fresh = args.start if task.tip(repo, args.task) is None else None
-        code = view.run(repo, args.task, args.argv, args.tier, fresh)
+        code = view.run(repo, args.task, args.argv, args.tier, fresh, args.alone)
         if args.merge and code == 0:
             print(merges.merge(repo, args.task), file=sys.stderr)
         else:
             _warn(repo, args.task)
         return code
+    elif name == "alone":
+        if not args.argv:
+            raise GitError(
+                "no command given. Put it after `--`, as in `git quilt alone -- pytest`."
+            )
+        return alone.run(args.argv)
     elif name == "clean":
         view.remove(repo, args.task)
     elif name == "lock":

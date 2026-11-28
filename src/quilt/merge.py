@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import tempfile
 
-from . import locks, patches, view
+from . import alone, locks, patches, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git, raw
@@ -38,11 +38,13 @@ def merge(
     checked: bool = True,
     always: bool = False,
     within: bool = False,
+    shared: bool = False,
 ) -> str:
     """Merge a task and return what happened, as text for a person or an agent.
 
     `within` says that the branch it merges into is a plan's, whose outline already passed the
     check, so a fill that changes a signature is checked there too, not only at the end.
+    The check runs alone, with a private localhost, unless `shared` asks for the network.
     """
     if os.environ.get(view.INSIDE):
         raise GitError(
@@ -143,7 +145,7 @@ def merge(
     else:
         check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
         if check:
-            _check(repo, task, commit, check, _short(branch))
+            _check(repo, task, commit, check, _short(branch), shared)
             note = f"Tests passed first (`{check}`): {reason}."
         else:
             note = (
@@ -238,20 +240,26 @@ def _finish(repo: str, task: str) -> None:
         git(repo, "update-ref", "-d", tasks.ref(task), at.strip())
 
 
-def _check(repo: str, task: str, commit: str, check: str, branch: str) -> None:
+def _check(
+    repo: str, task: str, commit: str, check: str, branch: str, shared: bool = False
+) -> None:
     trial = f"quilt-merging-{task}"
     git(repo, "update-ref", tasks.ref(trial), commit)
     try:
-        code, output = view.run_captured(repo, trial, ["sh", "-c", check])
+        code, output = view.run_captured(repo, trial, ["sh", "-c", check], alone=not shared)
     finally:
         view.remove(repo, trial)
         attempt(repo, "update-ref", "-d", tasks.ref(trial))
     if code != 0:
         tail = "\n".join(output.rstrip().splitlines()[-30:])
+        hint = ""
+        if not shared and alone.needed_outside(output):
+            hint = " " + alone.NEEDS_NETWORK.format(run=f"`git quilt merge {task} --shared`")
         raise CheckFailed(
             f"'{task}' merges cleanly, and the check `{check}` then fails, so nothing was "
             f"merged.\n{tail}\nFix it on the branch: bring it up to date with "
-            f"`git quilt run {task} -- git merge {branch}`, run the check there, and merge again."
+            f"`git quilt run {task} -- git merge {branch}`, run the check there, and merge "
+            f"again.{hint}"
         )
 
 

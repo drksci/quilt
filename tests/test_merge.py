@@ -38,7 +38,11 @@ def sh(repo, name, script):
 
 def test_work_done_in_a_view_with_ordinary_tools_is_saved_to_the_task(repo):
     path, git = repo
-    sh(path, "one", "sed -i 's/return 1/return 10/' m.py; echo new > extra.txt; echo x > deps/y")
+    sh(
+        path,
+        "one",
+        "perl -pi -e 's/return 1/return 10/' m.py; echo new > extra.txt; echo x > deps/y",
+    )
     assert task.read(path, "one", "m.py").decode() == M.format(a=10, b=2)
     assert task.read(path, "one", "extra.txt") == b"new\n"
     assert git("ls-tree", "-r", "--name-only", "refs/heads/one").count("deps") == 0
@@ -49,15 +53,15 @@ def test_work_done_in_a_view_with_ordinary_tools_is_saved_to_the_task(repo):
 
 def test_commits_the_agent_makes_itself_are_kept_as_they_are(repo):
     path, git = repo
-    sh(path, "one", "sed -i 's/return 1/return 10/' m.py; git commit -qam 'Return ten from a'")
+    sh(path, "one", "perl -pi -e 's/return 1/return 10/' m.py; git commit -qam 'Return ten from a'")
     assert git("log", "-1", "--format=%s", "refs/heads/one") == "Return ten from a"
     assert git("rev-list", "--count", "main..refs/heads/one") == "1"
 
 
 def test_tasks_that_touch_different_units_and_one_list_both_merge(repo):
     path, git = repo
-    sh(path, "one", "sed -i 's/return 1/return 10/' m.py; echo '- from one' >> CHANGES.md")
-    sh(path, "two", "sed -i 's/return 2/return 20/' m.py; echo '- from two' >> CHANGES.md")
+    sh(path, "one", "perl -pi -e 's/return 1/return 10/' m.py; echo '- from one' >> CHANGES.md")
+    sh(path, "two", "perl -pi -e 's/return 2/return 20/' m.py; echo '- from two' >> CHANGES.md")
     assert status.concerns(path, "two") == []
     assert "no signature changed" in merge.merge(path, "one", check="python3 m.py")
     assert "Tests passed first (`python3 m.py`)" in merge.merge(
@@ -73,15 +77,19 @@ def test_tasks_that_touch_different_units_and_one_list_both_merge(repo):
 
 def test_a_true_conflict_is_settled_inside_the_task_with_plain_git(repo):
     path, git = repo
-    sh(path, "one", "sed -i 's/return 1/return 10/' m.py")
-    sh(path, "two", "sed -i 's/return 1/return 11/' m.py")
+    sh(path, "one", "perl -pi -e 's/return 1/return 10/' m.py")
+    sh(path, "two", "perl -pi -e 's/return 1/return 11/' m.py")
     merge.merge(path, "one", checked=False)
     with pytest.raises(GitError) as refused:
         merge.merge(path, "two", checked=False)
     assert "both changed: m.py" in str(refused.value)
     assert "`git quilt run two -- git merge main`" in str(refused.value)
     assert view.run(path, "two", ["git", "merge", "-q", "main"]) != 0  # Git reports the conflict
-    sh(path, "two", "sed -i -e '/^[<=>]/d' -e '/return 10/d' m.py; git commit -qam 'Settle a'")
+    sh(
+        path,
+        "two",
+        "perl -ni -e 'print unless /^[<=>]/ || /return 10/' m.py; git commit -qam 'Settle a'",
+    )
     assert "Merged 'two' into main" in merge.merge(path, "two", checked=False)
     with open(f"{path}/m.py") as merged:
         assert merged.read() == M.format(a=11, b=2)
@@ -90,7 +98,7 @@ def test_a_true_conflict_is_settled_inside_the_task_with_plain_git(repo):
 def test_a_failing_check_stops_the_merge_and_says_why(repo):
     path, git = repo
     head = git("rev-parse", "main")
-    sh(path, "one", "sed -i 's/return 1/return 1 +/' m.py")
+    sh(path, "one", "perl -pi -e 's/return 1/return 1 +/' m.py")
     with pytest.raises(GitError) as refused:
         merge.merge(path, "one", check="python3 m.py", always=True)
     assert "the check `python3 m.py` then fails, so nothing was merged" in str(refused.value)
@@ -103,7 +111,7 @@ def test_one_command_does_the_work_and_merges_it(repo, capsys):
     from quilt.cli import main
 
     path, git = repo
-    edit = "sed -i 's/return 1/return 10/' m.py"
+    edit = "perl -pi -e 's/return 1/return 10/' m.py"
     assert main(["-C", path, "run", "one", "--merge", "--", "sh", "-c", edit]) == 0
     assert "Merged 'one' into main" in capsys.readouterr().err
     with open(f"{path}/m.py") as merged:
@@ -127,7 +135,7 @@ def test_an_agent_inside_a_view_is_briefed_for_where_it_is(repo, tmp_path_factor
 
 def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_late(repo):
     path, git = repo
-    sh(path, "widen", "sed -i 's/def a():/def a(n):/; s/return 1/return n/' m.py")
+    sh(path, "widen", "perl -pi -e 's/def a\\(\\):/def a(n):/; s/return 1/return n/' m.py")
     sh(path, "caller", "printf 'import m\\n\\nprint(m.a())\\n' > use.py")
     check = "python3 use.py 2>&1 || python3 m.py"
     # The branch that changes the signature is checked, and passes: nothing calls a() yet.
@@ -140,7 +148,7 @@ def test_a_branch_written_against_an_old_signature_is_checked_when_it_merges_lat
     sh(path, "caller", "git merge -q main")
     with pytest.raises(GitError, match="the check `python3 use.py` then fails"):
         merge.merge(path, "caller", check="python3 use.py")
-    sh(path, "caller", "sed -i 's/m.a()/m.a(1)/' use.py")
+    sh(path, "caller", "perl -pi -e 's/m.a\\(\\)/m.a(1)/' use.py")
     said = merge.merge(path, "caller", check="python3 use.py")
     assert ": a() changed on main since it began." in said
     assert "Merged 'caller' into main" in said
@@ -152,7 +160,7 @@ def test_fills_merge_into_the_plan_and_the_plan_merges_once_complete(repo):
     sh(path, "plan", f"printf '{stub}' >> m.py")
     locks.take(path, "fill-c", ["m.py::c"])
     locks.take(path, "fill-d", ["m.py::d"])
-    fill = "sed -i '/def {0}(n)/{{n;s/raise NotImplementedError/return n/}}' m.py"
+    fill = "perl -pi -e 's/raise NotImplementedError/return n/ if $p; $p = /def {0}[(]n[)]/' m.py"
     assert view.run(path, "fill-c", ["sh", "-c", fill.format("c")], start="plan") == 0
     assert view.run(path, "fill-d", ["sh", "-c", fill.format("d")], start="plan") == 0
     shown = status.render(status.status(path))
@@ -176,7 +184,7 @@ def test_a_plan_file_runs_the_whole_procedure_and_logs_every_step(repo, tmp_path
 
     path, git = repo
     work = tmp_path_factory.mktemp("plan")
-    fill = "sed -i '/def {0}(n)/{{n;s/raise NotImplementedError/return n/}}' m.py"
+    fill = "perl -pi -e 's/raise NotImplementedError/return n/ if $p; $p = /def {0}[(]n[)]/' m.py"
     stub = "".join(f"\\n\\ndef {n}(n):\\n    raise NotImplementedError\\n" for n in "cd")
     (work / "plan.toml").write_text(
         f"""
@@ -224,12 +232,14 @@ def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back(repo, 
     )
     # scale's fill finds it needs a factor, and changes the signature it was given.
     scale = (
-        "sed -i 's/def scale(n):/def scale(n, k):/; /def scale/{n;s/raise .*/return n * k/}' m.py"
+        "perl -pi -e 's/def scale[(]n[)]:/def scale(n, k):/; "
+        "s/raise .*/return n * k/ if $p; $p = /def scale/' m.py"
     )
     # double's fill calls scale the way the plan first said, until it is told otherwise.
     (work / "double.sh").write_text(
         "call='scale(n)'; [ -n \"$QUILT_NOTE\" ] && call='scale(n, 2)'\n"
-        'sed -i "/def double/{n;s/raise .*/return $call/;s/return scale(n)/return $call/}" m.py\n'
+        'call="$call" perl -pi -e \'s/raise .*|return scale[(]n[)]/return $ENV{call}/ if $p; '
+        "$p = /def double/' m.py\n"
         "git commit -qam 'Fill double' 2>/dev/null; true\n"
     )
     (work / "plan.toml").write_text(

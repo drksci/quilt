@@ -20,6 +20,7 @@ Everything in these tables is built and tested on Linux unless a note says other
 |---|---|
 | `git quilt switch BRANCH` | Opens a shell on a branch. The branch is an ordinary Git branch, made from the main line if new, and checked out only in its view. The main checkout is not switched or written to |
 | `git quilt run BRANCH -- COMMAND` | Runs a command on the branch. `run --merge` merges when the command succeeds |
+| `git quilt alone -- COMMAND`, `run --alone` | Runs a command in a network namespace of its own (`unshare -Urn`, then `lo` brought up with the ioctl `SIOCSIFFLAGS`, since there may be no `ip`), so `127.0.0.1` is private to the command and there is no outside network. Per command, never per view. Every check quilt runs (the merge check, the plan's check on the outline and on each merge) runs this way unless `merge --shared` or `shared = true` in the plan says otherwise. Where a namespace cannot be made, the command runs as before and quilt says once that ports are shared. Tested on Linux in both builds. Not run on macOS, where it falls back |
 | Views | Made on demand under `.git/quilt/views/`. quilt takes the finest kind the machine supports: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) or `copy` (any filesystem). `checkout` (no dependencies) is used only when asked for |
 | Path rewriting | In a clone or a copy, the main checkout's path is rewritten to the view's wherever a copied text file records it |
 | `git quilt clean BRANCH` | Deletes a view and leaves the branch |
@@ -298,16 +299,36 @@ Why quilt was slower is in the agents' turn logs, recorded for each step (`turns
 
 - Time per turn was the same in both arms: 2.6 to 3.8 s in quilt, 2.8 to 4.1 s with worktrees.
 - Two quilt agents, `part-2` (docstrings) and `part-4` (CLI and docs), each lost 120 s to one test command that did not return before the agent's own 120 s limit. Each had run httpx's test suite while another agent was running it. The suite starts a test server on one fixed port, so a second copy running at the same time hangs. Two `pytest tests/client` run at once outside quilt reproduce it: one finished in 5 s with errors and the other did not finish in 60 s. Nothing in quilt waited on them, and every other fill merged on time.
-- That is a clash of two views, and it can equally hit a worktree per agent, where it did not happen in this run because the agents ran their tests at different moments. It is the port-per-view gap listed under Next. One run per arm cannot say how often it happens. The 229 s is therefore not a measure of quilt's own overhead: its merges and checks took 8 s in all.
+- That is a clash of two views, and it can equally hit a worktree per agent, where it did not happen in this run because the agents ran their tests at different moments. It is the shared-port gap that `git quilt alone` is for (see the rerun below). One run per arm cannot say how often it happens. The 229 s is therefore not a measure of quilt's own overhead: its merges and checks took 8 s in all.
 - The orchestrator took 42 s, against 17 s without the outline: writing the outline took four more turns.
 - The replan at 208 s re-ran `part-4` for 17 s and $0.09 for nothing. The test that decides whether a fill uses a changed signature counted the words `get` and `request` in the changelog and the documents that `part-4` edited. It now counts only files that hold functions. The identity prototype's `affected()` would have decided the same on that case (it reads the same added words, and reported `get()` and `request()` as mentioned by the branch), so it does not remove this fault on its own.
+
+**Rerun of the quilt arm with `git quilt alone`, one run.** Only the quilt arm was run again (`bench_real.py httpx-proxy --tool quilt --method outline --reuse`), from the same orchestrator call and outline as above, charged to it as before. The worktree arm was not rerun. Every quilt agent was given `docs/llms.txt` as its instructions (`--append-system-prompt`, with `git-quilt` on its `PATH` so that `git quilt` works as the page says), so the guidance reached it as a real agent gets it. The four agents cost $0.54 (the table's $0.73 counts the orchestrator's $0.19 again).
+
+| | git worktree | quilt, first run | quilt, this run |
+|---|---|---|---|
+| Withheld tests passing | 76 of 79 | 76 of 79 | 76 of 79 |
+| Wall time | 72.2 s | 229.1 s | 791.4 s |
+| Merges refused | 0 | 0 | 0 |
+| Settled by an agent | 0 | 0 | 0 |
+| Agent cost, orchestrator included | $0.64 | $0.83 | $0.73 |
+
+quilt loses on wall time and on cost, and ties on tests and on refused merges. It did not win on any measure that was timed, and one run cannot say how large the gap is.
+
+This run did not test `alone`, because no agent used it. The prompt of each agent named the test command (`.venv/bin/python -m pytest ...`), and the two agents that ran tests (`part-1` and `part-4`) ran that command, in the view and not through `git quilt alone`, though the page said to run tests that way. The other two ran none. What happened instead:
+
+- Step timings: the outline check 0.8 s; the four fills 15.1 s (`part-3`, 4 turns), 19.8 s (`part-2`, 5 turns), 41.8 s (`part-1`, 8 turns) and 745.0 s (`part-4`, 9 turns); the merges 1.2, 1.1, 1.1, 1.5 s and the plan's merge 1.4 s; the final check 2.5 s. The orchestrator's 42 s and 8 turns are the earlier call's. quilt's own steps took 8 s in all.
+- One test command stalled. `part-4` ran `pytest tests/test_main.py` 20 s in, while `part-1` was running httpx's tests, and the command did not return within the agent's 120 s limit, so Claude Code moved it to the background. The agent finished its work and gave its answer at 149 s. Claude Code then waited for the abandoned test command, and exited at 745 s, so the step took five times as long as the agent's work. As far as the log shows, the other agent's test run held the port, as in the first run.
+- That the clash is a shared port, and that `alone` removes it, was checked without a model on the same repository (the outline commit, 322 tests in `tests/test_main.py` and `tests/client`), by starting two runs at once. Plain, one run finished in 4.9 s with 30 failures and the other did not return in 60 s. With `git quilt alone`, both finished in 3.7 s and 4.2 s, with the same 33 failures. A single run alone has 3 more failures than a single plain run, `test_sync_proxy_close` and the two async ones: they fetch `http://example.com` through a proxy that the sandbox provides, and in a private network they fail with `Temporary failure in name resolution`. That is the case the `--shared` advice is for. Those three tests fail on the outline whichever way they are run in a machine with no outside network.
+
+After this run the page was changed: the rule now stands near the top of `docs/llms.txt` and says to run whatever test command the agent is given as `git quilt alone -- COMMAND`. That wording has not been measured. A second run of the quilt arm would cost about $0.55 in agent time. Until it is made, the claim that `alone` removes the 120 s stalls in a real run is not shown; what is shown is the two-run test above, and that agents given the earlier wording did not use it.
 
 Where the time and cost went, by phase. Each figure is the sum over the steps of that phase, so steps that ran at once add up to more than the wall time. The merge column includes the check that ran inside the merge. The table is computed from `docs/pages/results-real.json` and `results-live.json` by `scripts/bench_phases.py`, and a test fails if it is not what the script prints.
 
 | Run | Tool | Wall | orchestrate | workspace or view | outline and its check | fill | merge, with its check | settle | final check | Cost |
 |---|---|---|---|---|---|---|---|---|---|---|
 | httpx-proxy | git worktree | 72 s | 42 s, $0.19 | 4 s | 0 s | 94 s, $0.46 | 0 s | - | 3 s | $0.64 |
-| httpx-proxy | quilt | 229 s | 42 s, $0.19 | - | 1 s | 393 s, $0.64 | 8 s | - | 2 s | $0.83 |
+| httpx-proxy | quilt | 791 s | 42 s, $0.19 | - | 1 s | 822 s, $0.54 | 6 s | - | 3 s | $0.73 |
 | fills | git worktree | 55 s | - | 2 s | 0 s | 50 s, $0.29 | 0 s | 40 s, $0.24 | 2 s | $0.53 |
 | fills | quilt | 24 s | - | - | 0 s | 71 s, $0.37 | 2 s | - | 2 s | $0.37 |
 | collision | git worktree | 72 s | - | 2 s | - | 58 s, $0.33 | 0 s | 55 s, $0.27 | 2 s | $0.60 |
@@ -334,6 +355,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | What | State | What to do |
 |---|---|---|
 | `clone` view on macOS and Windows | Run only on Linux | See below, after this table |
+| The Python test suite on macOS | Passes in CI | The `macos` job in `.github/workflows/check.yml` runs the tests on a GitHub-hosted Mac (APFS) on every pull request, and a failure blocks the merge. It first passed on commit `488fad3`. Its earlier runs had 25 failures: BSD `grep` reads `-Z` as "decompress", and BSD `sed` rejects the `sed -i` form the tests used. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. No person has yet used quilt on a Mac, and nothing has been measured there. |
 | Native Windows | Not run | `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. No ReFS or Dev Drive was available |
 | WSL 2 | Read from source, not run | See below, after this table |
 | Clone view on very large trees | Measured to 10,141 files | The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold |
@@ -402,4 +424,4 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 6. Live-run harness and the first task, comparing serial, a worktree per agent, an uncoordinated shared tree, and quilt.
 7. Run the httpx task again in both methods, more than once, so that a stall such as the shared test port can be told from quilt's own cost; then the other two real tasks (`commander-help-groups`, `cobra-completion-desc`).
 8. Build the graph of changes (signatures, bodies, list entries and files as nodes, "uses" as edges) as one explicit module. The rules apply it implicitly today, through the unit finder, the kind rules and the merge.
-9. A port for each view, so that agents running servers in their views do not clash. A view has its own files and no network of its own.
+9. Run the quilt arm of httpx once more with the stronger wording in `docs/llms.txt`, to see whether agents then use `git quilt alone` and the stalls go. Offer `alone` as an option of the MCP `quilt_run` tool (not built).

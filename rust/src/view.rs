@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Instant, SystemTime};
 
+use crate::alone;
 use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::git;
@@ -318,8 +319,21 @@ pub fn run(
     argv: &[String],
     tier: Option<&str>,
     start: Option<&str>,
+    alone: bool,
 ) -> Result<i32> {
-    Ok(spawn(repo, task, argv, tier, start, &[], false)?.0)
+    Ok(spawn(
+        repo,
+        task,
+        argv,
+        tier,
+        start,
+        &[],
+        How {
+            captured: false,
+            alone,
+        },
+    )?
+    .0)
 }
 
 /// Run a command in the task's view and return its exit status and its output.
@@ -330,9 +344,21 @@ pub fn run_captured(
     tier: Option<&str>,
     start: Option<&str>,
     env: &[(String, String)],
+    alone: bool,
 ) -> Result<(i32, String)> {
-    let (code, output) = spawn(repo, task, argv, tier, start, env, true)?;
+    let how = How {
+        captured: true,
+        alone,
+    };
+    let (code, output) = spawn(repo, task, argv, tier, start, env, how)?;
     Ok((code, String::from_utf8_lossy(&output).into_owned()))
+}
+
+/// How a command is run: whether its output is kept, and whether it gets a private localhost.
+#[derive(Clone, Copy)]
+struct How {
+    captured: bool,
+    alone: bool,
 }
 
 fn spawn(
@@ -342,7 +368,7 @@ fn spawn(
     tier: Option<&str>,
     start: Option<&str>,
     extra: &[(String, String)],
-    captured: bool,
+    how: How,
 ) -> Result<(i32, Vec<u8>)> {
     let view = materialise(repo, task, tier, start)?;
     let synced = view.root.join("synced");
@@ -361,6 +387,12 @@ fn spawn(
     }
     env.push((INSIDE.to_string(), task.to_string()));
     env.extend(extra.iter().cloned());
+    // Only the command is made alone: the saving before and after it keeps the network.
+    let argv = &if how.alone {
+        alone::wrap(argv)
+    } else {
+        argv.to_vec()
+    };
 
     let mut cmd;
     let _bound; // kept until the command ends: the overlay reaches the Git directory through it
@@ -411,7 +443,7 @@ fn spawn(
         _bound = Some(bound);
     }
     cmd.envs(env.iter().map(|(k, v)| (k, v)));
-    let result = run_command(cmd, captured);
+    let result = run_command(cmd, how.captured);
     if let Some((pointer, outside)) = restore {
         fs::write(pointer, outside)?;
     }
@@ -723,7 +755,7 @@ fn overlay_problem(main: &Path, home: &Path) -> Option<String> {
     ))
 }
 
-fn which(name: &str) -> Option<PathBuf> {
+pub fn which(name: &str) -> Option<PathBuf> {
     let path = std::env::var_os("PATH")?;
     std::env::split_paths(&path)
         .map(|dir| dir.join(name))

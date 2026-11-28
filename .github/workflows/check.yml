@@ -19,18 +19,17 @@ jobs:
           git config --global user.name ci
           git config --global user.email ci@localhost
       - run: scripts/check
-  # macOS has not been verified by hand. This job says what happens there and does not
-  # block a merge: a clone view on APFS is the tier it would exercise.
+  # The tests on a GitHub-hosted Mac (APFS). -rs lists each test that was skipped and why,
+  # so the log says which kinds of view ran there.
   macos:
     runs-on: macos-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: |
           git config --global user.name ci
           git config --global user.email ci@localhost
-      - run: uv run pytest -q
+      - run: uv run pytest -q -rs
   # The Rust build of quilt, held to the same black-box suite as the Python one.
   rust:
     runs-on: ubuntu-latest

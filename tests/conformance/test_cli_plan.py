@@ -338,7 +338,7 @@ def test_a_fill_sent_back_three_times_stops_the_plan_and_says_to_settle_the_sign
 
 def test_a_plan_with_no_branch_name_merges_unrelated_fills_into_the_main_line(repo, tmp_path):
     fills = [
-        fill("fill-x", "sed -i 's/x + 1/x + 100/' lib.py\n"),
+        fill("fill-x", "perl -pi -e 's/x \\+ 1/x + 100/' lib.py\n"),
         fill("fill-y", "echo '- y' >> CHANGES.md\n"),
     ]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name=None))
@@ -349,7 +349,7 @@ def test_a_plan_with_no_branch_name_merges_unrelated_fills_into_the_main_line(re
 
 def test_the_plans_check_runs_when_a_fill_changes_a_signature(repo, tmp_path):
     mark = tmp_path / "plan-check-ran"
-    fills = [fill("fill-x", "sed -i 's/def alpha(x)/def alpha(x, y)/' lib.py\n")]
+    fills = [fill("fill-x", "perl -pi -e 's/def alpha\\(x\\)/def alpha(x, y)/' lib.py\n")]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name=None, check=f"touch {mark}"))
     assert done.code == 0 and mark.exists()
     assert "Tests passed first" in done.out and "it changes alpha()" in done.out
@@ -357,7 +357,7 @@ def test_the_plans_check_runs_when_a_fill_changes_a_signature(repo, tmp_path):
 
 def test_a_plan_whose_check_fails_merges_nothing(repo, tmp_path):
     head = repo.git("rev-parse", "main")
-    fills = [fill("fill-x", "sed -i 's/def alpha(x)/def alpha(x, y)/' lib.py\n")]
+    fills = [fill("fill-x", "perl -pi -e 's/def alpha\\(x\\)/def alpha(x, y)/' lib.py\n")]
     done = repo.quilt("plan", write_plan(tmp_path, fills, name=None, check="exit 1"))
     assert done.code == 1 and "run the check there, and merge again" in done.out
     assert repo.git("rev-parse", "main") == head and "fill-x" in repo.branches()
@@ -414,9 +414,9 @@ def test_a_fill_being_sent_back_does_not_hold_up_a_fill_that_is_done(repo, tmp_p
 
 def test_a_refused_merge_does_not_stop_the_fills_that_finish_after_it(repo, tmp_path):
     head = repo.git("rev-parse", "main")
-    first = "sed -i 's/x + 1/x + 100/' lib.py\n"
+    first = "perl -pi -e 's/x \\+ 1/x + 100/' lib.py\n"
     wait = waits_for(repo, "plan", "lib.py", "x + 100")
-    second = wait + "sed -i 's/x + 1/x + 200/' lib.py\n"
+    second = wait + "perl -pi -e 's/x \\+ 1/x + 200/' lib.py\n"
     third = wait + "echo '- third' >> CHANGES.md\n"
     fills = [fill("one", first), fill("two", second), fill("three", third)]
     plan = write_plan(tmp_path, fills, name="plan", declare="echo plan > plan.txt\n")
@@ -680,7 +680,8 @@ def parking_plan(repo, tmp_path, check):
     """`one` needs the module `two` writes, and `two` waits until `one` has been parked."""
     log = tmp_path / "steps.jsonl"
     edit = (
-        "sed -i 's/^import os$/import os\\nimport newmod/; s/def alpha(x)/def alpha(x, y=0)/' "
+        "perl -pi -e 's/^import os$/import os\\nimport newmod/; "
+        "s/def alpha\\(x\\)/def alpha(x, y=0)/' "
         "lib.py\n"
     )
     park = (

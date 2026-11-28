@@ -150,7 +150,7 @@ def test_a_branch_name_git_would_accept_but_quilt_does_not_is_refused_with_the_a
 
 def test_work_a_command_leaves_uncommitted_is_committed_to_the_branch(repo):
     script = (
-        "sed -i 's/x + 1/x + 10/' lib.py; echo new > extra.txt; mkdir -p sub/dir; "
+        "perl -pi -e 's/x \\+ 1/x + 10/' lib.py; echo new > extra.txt; mkdir -p sub/dir; "
         "echo deep > sub/dir/f.txt; printf '#!/bin/sh\\n' > go.sh; chmod +x go.sh; rm notes.txt"
     )
     repo.edit("w", script)
@@ -163,7 +163,9 @@ def test_work_a_command_leaves_uncommitted_is_committed_to_the_branch(repo):
 
 
 def test_commits_a_command_makes_itself_are_kept_with_their_own_messages(repo):
-    repo.edit("w", "sed -i 's/x + 1/x + 10/' lib.py; git commit -qam 'Return ten from alpha'")
+    repo.edit(
+        "w", "perl -pi -e 's/x \\+ 1/x + 10/' lib.py; git commit -qam 'Return ten from alpha'"
+    )
     assert repo.git("log", "-1", "--format=%s", "w") == "Return ten from alpha"
     assert repo.git("rev-list", "--count", "main..w") == "1"
     repo.edit("w", "echo x >> notes.txt; git commit -qam two; echo late > late.txt")

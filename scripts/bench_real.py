@@ -41,8 +41,8 @@ import bench_tasks as real
 HERE = Path(__file__).resolve().parent
 # What a person or an agent does by hand when told of a conflict: keep both sides' lines and commit.
 SETTLE = (
-    "git diff --name-only --diff-filter=U | xargs -r sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' "
-    "-e '/^>>>>>>> /d'\ngit add -A\ngit commit -qm 'Settle the merge' 2>/dev/null || true\n"
+    "for f in $(git diff --name-only --diff-filter=U); do "
+    "perl -ni -e 'print unless /^<<<<<<< / || /^=======$/ || /^>>>>>>> /' \"$f\"; done\ngit add -A\ngit commit -qm 'Settle the merge' 2>/dev/null || true\n"
 )
 # The scripted agents finish this far apart, in the order of the parts, so that the order of the
 # merges is the same on every run.
@@ -415,6 +415,8 @@ def quilt_arm(
 ) -> dict:
     """The outline on a plan branch and checked, then every part from it, each merged as it is done."""
     arm = base.Arm(repo, list(task.focus))
+    # The agents are given quilt's own page for agents, docs/llms.txt, as they would be in use.
+    base.GUIDE = HERE.parent / "docs" / "llms.txt" if base.LIVE else None
     parts = begin(arm, task, source, scratch, f"{task.key}-quilt", n)
     quilt, check, peak = f"{base.QUILT} -C {repo}", shlex.quote(task.check), [0]
     outline = scratch / "outline.patch"
@@ -496,6 +498,7 @@ def quilt_arm(
     out = finish(arm, task, repo, clones, peak[0])
     if base.LIVE:
         counted(out, arm, scratch, f"{task.key}-quilt")
+    base.GUIDE = None
     return out | {"parts": [p for p, _ in parts]}
 
 

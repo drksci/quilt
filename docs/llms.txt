@@ -4,6 +4,8 @@
 
 Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. It needs `git` and `uv`.
 
+Whatever test command you are given, run it as `git quilt alone -- COMMAND`, for example `git quilt alone -- pytest tests/`. It gives the command a private `localhost`, so a test server on a fixed port cannot clash with another agent's, and two test runs that did clash would hang each other. It has no outside network: where a test needs one, run it without `alone`.
+
 ## First
 
 ```
@@ -42,6 +44,7 @@ git quilt merge BRANCH
 
 - `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
 - `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
+- `run BRANCH --alone -- COMMAND` runs it with a private `localhost` and no outside network, as `git quilt alone` does. Use it for tests. `merge` runs its check that way; if the check needed the network, add `--shared`.
 - `merge` merges the branch into the main line. If a function's signature changed, the repository's check command runs on the result first.
 
 To start another agent on its own branch, start its process inside the view:

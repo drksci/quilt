@@ -2,6 +2,7 @@
 //!
 //! Git finds this as `git quilt` once `git-quilt` is on PATH.
 
+mod alone;
 mod error;
 mod git;
 mod locks;
@@ -75,6 +76,18 @@ enum Command {
         /// merge the branch if the command succeeds
         #[arg(long)]
         merge: bool,
+        /// give the command a private localhost, so it cannot clash on a port
+        #[arg(long)]
+        alone: bool,
+        /// what to run
+        #[arg(last = true, value_name = "-- command")]
+        argv: Vec<String>,
+    },
+    /// run a command with a private localhost: git quilt alone -- COMMAND
+    Alone {
+        /// bring `lo` up and become the command; for quilt's own use inside the new network
+        #[arg(long, hide = true)]
+        up: bool,
         /// what to run
         #[arg(last = true, value_name = "-- command")]
         argv: Vec<String>,
@@ -116,6 +129,9 @@ enum Command {
         /// merge without running the check
         #[arg(long)]
         no_check: bool,
+        /// run the check with the outside network and the machine's ports (default: alone)
+        #[arg(long)]
+        shared: bool,
     },
     /// run a plan file: declare stubs, fill them in parallel, merge
     Plan {
@@ -185,6 +201,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
                 &[shell],
                 tier.tier.as_deref(),
                 tier.start.as_deref(),
+                false,
             )?;
             warn(repo, &task)?;
             return Ok(code);
@@ -203,6 +220,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
             check,
             always,
             no_check,
+            shared,
         } => {
             out::line(&merge::merge(
                 repo,
@@ -211,6 +229,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
                 !no_check,
                 always,
                 false,
+                shared,
             )?);
         }
         Command::Run {
@@ -218,6 +237,7 @@ fn dispatch(cli: Cli) -> Result<i32> {
             tier,
             timing,
             merge,
+            alone,
             argv,
         } => {
             if argv.is_empty() {
@@ -239,13 +259,24 @@ fn dispatch(cli: Cli) -> Result<i32> {
             } else {
                 None
             };
-            let code = view::run(repo, &task, &argv, kind, fresh)?;
+            let code = view::run(repo, &task, &argv, kind, fresh, alone)?;
             if merge && code == 0 {
-                out::note(&merge::merge(repo, &task, None, true, false, false)?);
+                out::note(&merge::merge(repo, &task, None, true, false, false, false)?);
             } else {
                 warn(repo, &task)?;
             }
             return Ok(code);
+        }
+        Command::Alone { up, argv } => {
+            if up {
+                return alone::up(&argv);
+            }
+            if argv.is_empty() {
+                return Err(Error::new(
+                    "no command given. Put it after `--`, as in `git quilt alone -- pytest`.",
+                ));
+            }
+            return alone::run(&argv);
         }
         Command::Clean { task } => view::remove(repo, &task)?,
         Command::Lock { surface, task } => {

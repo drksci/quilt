@@ -29,20 +29,20 @@
    "method": "outline",
    "tasks": 1,
    "resolved": 0,
-   "interference": 0.25,
-   "slowdown": 1.10781787149274,
-   "disk": 3.0,
-   "dollars": 0.8267,
+   "interference": 0.0,
+   "slowdown": 1.0052385815689324,
+   "disk": 41.0,
+   "dollars": 0.7293,
    "score": 0.0,
    "each": {
     "httpx-proxy": {
      "resolved": 0,
      "passed": 76,
      "total": 79,
-     "interference": 0.25,
-     "slowdown": 1.11,
-     "disk": 3.0,
-     "dollars": 0.83,
+     "interference": 0.0,
+     "slowdown": 1.01,
+     "disk": 41.0,
+     "dollars": 0.73,
      "score": 0
     }
    }
