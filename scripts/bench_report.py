@@ -2,8 +2,7 @@
 
 The results are JSON under docs/pages/, and the page there draws everything
 else from them in the browser. Only the README needs pictures made ahead of
-time, because a README cannot run a script: two of them, in a light and a
-dark version, taken from the runs with real agents when there are any.
+time, because a README cannot run a script: two of them, each on its own background, taken from the runs with real agents when there are any.
 """
 
 from __future__ import annotations
@@ -20,16 +19,12 @@ def main(pages: str, images: str) -> None:
     source = live if live.exists() else scripted
     data = json.loads(source.read_text())
     scenarios = data["scenarios"]
-    fills = next(s for s in scenarios if s["key"] == "fills")
     title = f"Four agents on flask, at once ({data['agents']})"
     measures = bench_charts.LIVE if source == live else bench_charts.SCRIPTED
     folder = Path(images)
     folder.mkdir(parents=True, exist_ok=True)
-    for mode in bench_charts.INK:
-        (folder / f"summary-{mode}.svg").write_text(
-            bench_charts.summary(scenarios, mode, title, measures)
-        )
-        (folder / f"views-{mode}.svg").write_text(bench_charts.views(fills, mode))
+    drawn = bench_charts.summary(scenarios, "dark", title, measures)
+    (folder / "summary.svg").write_text(bench_charts.card(drawn))
     print(f"drew the README's pictures in {images} from {source.name}")
 
 

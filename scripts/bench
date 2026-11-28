@@ -5,7 +5,7 @@
 #   scripts/bench PATH sonnet     real agents, through the `claude` command. This spends tokens,
 #                                 about 3 US dollars for all four scenarios both ways.
 # The results go to docs/pages/, where the page draws them. Nothing else needs regenerating
-# except the README's two pictures, which this also draws.
+# except the README's summary picture, which this also draws.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here" && uv sync -q
@@ -23,4 +23,5 @@ out=docs/pages/results.json
 [ -n "$2" ] && out=docs/pages/results-live.json
 .venv/bin/python scripts/bench_scenarios.py "$repo" "$out" $2
 .venv/bin/python scripts/bench_report.py docs/pages docs/img
+(cd scripts && ../.venv/bin/python demo_topology.py ../docs/img)
 echo "wrote $out"
