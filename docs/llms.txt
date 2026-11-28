@@ -8,7 +8,7 @@ Every command you run on a branch has a `localhost` of its own and the usual out
 
 ## First
 
-```
+```bash
 git quilt brief
 ```
 
@@ -16,7 +16,7 @@ It prints the rule files, tools and check commands this repository already has. 
 
 Then find out where you are:
 
-```
+```bash
 echo "$QUILT_BRANCH"
 ```
 
@@ -34,7 +34,7 @@ You are already inside that branch's view. Work exactly as you normally would.
 
 You are outside any view. Do not edit the checkout with your file tools. Pick a short branch name and work through commands.
 
-```
+```bash
 git quilt status
 git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE
 git quilt run BRANCH -- COMMAND
@@ -49,7 +49,7 @@ git quilt merge BRANCH
 
 To start another agent on its own branch, start its process inside the view:
 
-```
+```bash
 git quilt run OTHER-BRANCH -- AGENT-COMMAND
 ```
 
@@ -60,7 +60,7 @@ Write the outline first, check it, then fan out. Each piece of the change is a p
 1. Split the work into parts, one for each agent, and name a branch for each.
 2. Commit the shared seams to a plan branch. Write the new types and aliases, the new parameters, and a stand-in for each function that a part will write. Do not write anything that is one part's own work.
 
-```
+```bash
 git quilt run search -- sh -c 'PUT THE SEAMS IN THE FILES'
 ```
 
@@ -82,7 +82,7 @@ patches = ["search.query"]               # the patches this fill writes, if the 
 run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}'"
 ```
 
-```
+```bash
 git quilt plan search.toml
 ```
 

@@ -9,6 +9,8 @@ A reader arrives knowing Git and nothing about quilt. They give the page a few s
 
 Two habits do most of the work. Show the real thing, not a symbol for it. And remove whatever the reader did not need.
 
+README and docs pages have their own rules, in [STYLE.md](STYLE.md). Read it with this file when you write one.
+
 ## Words
 
 Write for someone smart who is in a hurry.
