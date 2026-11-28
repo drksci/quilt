@@ -29,7 +29,7 @@ in. quilt does not know or care which.
 
     [[fill]]
     branch = "fill-slugify"
-    stubs = ["helpers.slugify"]            # the stubs it writes, marked `quilt:patch helpers.slugify`
+    patches = ["helpers.slugify"]          # marked `quilt:patch helpers.slugify` in the stand-in
     run = "claude -p 'Fill in slugify in src/helpers.py'"
 """
 
@@ -41,7 +41,7 @@ import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import locks, merge, stubs, view
+from . import locks, merge, patches, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, git
@@ -108,11 +108,11 @@ def load(path: str) -> dict:
         if not fill.get("branch") or not fill.get("run"):
             raise GitError(f"Every [[fill]] in {path} needs a `branch` and a `run` command.")
         tasks.ref(fill["branch"])
-        for stub_id in fill.get("stubs", []):
-            if not isinstance(stub_id, str) or not stubs.valid(stub_id):
+        for patch_id in fill.get("patches", []):
+            if not isinstance(patch_id, str) or not patches.valid(patch_id):
                 raise GitError(
-                    f"'{stub_id}' in `stubs` of {path} is not a stub ID. Use letters, digits, "
-                    '`-`, `_` and `.`, as in `stubs = ["search.index"]`.'
+                    f"'{patch_id}' in `patches` of {path} is not a patch ID. Use letters, digits, "
+                    '`-`, `_` and `.`, as in `patches = ["search.index"]`.'
                 )
     if not fills:
         raise GitError(f"The plan {path} has no [[fill]]. Add at least one.")
@@ -139,11 +139,11 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
     declared = plan.get("declare")
     if declared and not log.step("declare", name, lambda: command(name, declared, None)):
         return log
-    wanted = [i for f in fills for i in f.get("stubs", [])]
-    if wanted and not log.step("stubs", name or "", lambda: _marked(repo, name, wanted)):
+    wanted = [i for f in fills for i in f.get("patches", [])]
+    if wanted and not log.step("patches", name or "", lambda: _marked(repo, name, wanted)):
         return log
     for fill in fills:
-        held = fill.get("holes", []) + [stubs.STUB + i for i in fill.get("stubs", [])]
+        held = fill.get("holes", []) + [patches.PATCH + i for i in fill.get("patches", [])]
         if held and not log.step(
             "reserve", fill["branch"], lambda f=fill, h=held: locks.take(repo, f["branch"], h)
         ):
@@ -220,17 +220,17 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
 
 
 def _marked(repo: str, name: str | None, wanted: list[str]) -> str:
-    """Every stub a fill lists has a marker on the plan's branch."""
+    """Every patch a fill lists has a marker on the plan's branch."""
     at = (name and tasks.tip(repo, name)) or tasks.base(repo)
-    have = {m.id for m in stubs.find(repo, at)}
+    have = {m.id for m in patches.find(repo, at)}
     missing = [i for i in dict.fromkeys(wanted) if i not in have]
     if missing:
         raise GitError(
-            f"The plan lists stubs that have no marker on {name or 'the current branch'}: "
-            f"{', '.join(missing)}. Make the declare command write `{stubs.WORD} ID` in each "
+            f"The plan lists patches that have no marker on {name or 'the current branch'}: "
+            f"{', '.join(missing)}. Make the declare command write `{patches.WORD} ID` in each "
             "stand-in (in its doc comment or a comment line in its body), then run the plan again."
         )
-    return f"{len(set(wanted))} stubs are marked."
+    return f"{len(set(wanted))} patches are marked."
 
 
 def _stuck(branch: str) -> str:

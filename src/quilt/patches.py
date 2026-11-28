@@ -1,13 +1,13 @@
-"""Stubs that are found by a marker in the text, not by a path and a name.
+"""Patches that are found by a marker in the text, not by a path and a name.
 
-A stub is marked by the words `quilt:patch ID` anywhere inside the function,
+A patch is marked by the words `quilt:patch ID` anywhere inside the function,
 normally in its doc comment or on a comment line in its stand-in body, where ID
 is made of letters, digits, `-`, `_` and `.`. `quilt:patch ID for BRANCH` also
 names the branch that is to fill it. The marker is plain text, so it works in
 any language's comment syntax and quilt has no code per language.
 
-The stub's identity is its ID. Wherever the marker moves, the stub is there:
-a rename, a move to another file or a new signature changes nothing. A stub is
+The patch's identity is its ID. Wherever the marker moves, the patch is there:
+a rename, a move to another file or a new signature changes nothing. A patch is
 open while a marker is present and filled once a branch has removed it.
 
 Markers are found by searching the text of a tree with `git grep`, so any
@@ -31,11 +31,12 @@ import tree_sitter_language_pack as pack
 from . import units
 from .git import GitError, marked_generated, raw
 
-STUB = "stub:"  # a lock on this surface assigns a stub, by ID, to a branch
+PATCH = "patch:"  # a lock on this surface assigns a patch, by ID, to a branch
 WORD = "quilt:patch"
 ID = r"[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?"
 MARK = re.compile(
-    rf"(?<![`\w]){WORD}[ \t]+({ID})(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?"
+    rf"(?<![`\w]){WORD}[ \t]+({ID})"
+    r"(?:[ \t]+for[ \t]+([A-Za-z0-9][A-Za-z0-9._-]*)([ \t]+generated\b)?)?"
 )
 
 
@@ -86,16 +87,16 @@ def _branch(name: str | None) -> str | None:
 
 
 def owners(held: dict) -> dict[str, str]:
-    """The branch each stub is assigned to by the plan file, from the locks."""
+    """The branch each patch is assigned to by the plan file, from the locks."""
     return {
-        lock.surface.removeprefix(STUB): lock.holder
+        lock.surface.removeprefix(PATCH): lock.holder
         for lock, _ in held.values()
-        if lock.surface.startswith(STUB)
+        if lock.surface.startswith(PATCH)
     }
 
 
 def owner(mark: Mark, assigned: dict[str, str]) -> str | None:
-    """Who the stub is for: the marker's own `for`, else the plan file's assignment."""
+    """Who the patch is for: the marker's own `for`, else the plan file's assignment."""
     return mark.branch or assigned.get(mark.id)
 
 

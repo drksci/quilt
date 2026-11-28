@@ -13,7 +13,7 @@ import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import locks, stubs, view
+from . import locks, patches, view
 from . import task as tasks
 from .git import Blobs, Commit, GitError, changes, git, raw
 from .locks import PERSON, Lock
@@ -22,7 +22,7 @@ from .units import units
 
 
 @dataclass
-class StubState:
+class PatchState:
     id: str
     where: str  # `path::function` when the function is known, else `path:line`
     assigned: str | None  # the branch it is for
@@ -41,7 +41,7 @@ class TaskState:
     files: list[str] = field(default_factory=list)
     surfaces: dict[str, str] = field(default_factory=dict)  # surface to kind
     edges: list[str] = field(default_factory=list)  # units whose signature it changes or removes
-    stubs: list[StubState] = field(default_factory=list)  # stubs still open on the branch
+    patches: list[PatchState] = field(default_factory=list)  # patches still open on the branch
 
 
 @dataclass
@@ -90,7 +90,7 @@ def status(repo: str, only: str | None = None) -> Status:
     )
     touched: dict[str, Touched] = {}
     held = locks.held(repo)
-    given = stubs.owners(held)
+    given = patches.owners(held)
     blobs, cache = Blobs(repo), {}
     try:
         for line in listed.splitlines():
@@ -117,10 +117,13 @@ def status(repo: str, only: str | None = None) -> Status:
                     dict(sorted(touched[name].units.items())),
                     sorted(touched[name].edge_changed),
                     [
-                        StubState(
-                            m.id, stubs.where(repo, commit, m), stubs.owner(m, given), m.generated
+                        PatchState(
+                            m.id,
+                            patches.where(repo, commit, m),
+                            patches.owner(m, given),
+                            m.generated,
                         )
-                        for m in stubs.find(repo, commit)
+                        for m in patches.find(repo, commit)
                     ],
                 )
             )
@@ -129,7 +132,7 @@ def status(repo: str, only: str | None = None) -> Status:
 
     out.locks = sorted((lock for lock, _ in held.values()), key=lambda k: k.surface)
     for lock in out.locks:
-        if lock.by != PERSON and not lock.surface.startswith(stubs.STUB):
+        if lock.by != PERSON and not lock.surface.startswith(patches.PATCH):
             mine = next((t for t in out.tasks if t.name == lock.holder), None)
             out.holes[lock.surface] = (
                 "being filled"
@@ -243,6 +246,10 @@ def render(s: Status) -> str:
             if surface in shared:
                 mark = "!" if shared[surface].collides else "~"
             lines.append(f"{rail}   {mark} {kind:<7} {surface}")
+        for p in t.patches:
+            who = f", for {p.assigned}" if p.assigned else ""
+            made = ", generated" if p.generated else ""
+            lines.append(f"{rail}     patch   {p.id}  {p.where}{who}{made}")
     if s.overlaps:
         lines += ["", "overlaps"]
         for o in s.overlaps:
@@ -258,7 +265,7 @@ def render(s: Status) -> str:
 
 def _locks_section(s: Status, written: set[str]) -> list[str]:
     out = []
-    holes = [k for k in s.locks if k.by != PERSON and not k.surface.startswith(stubs.STUB)]
+    holes = [k for k in s.locks if k.by != PERSON and not k.surface.startswith(patches.PATCH)]
     if holes:
         out += ["", "stubs"]
         out += [f"  {k.surface}  {s.holes.get(k.surface, 'open')}, for {k.holder}" for k in holes]
