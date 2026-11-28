@@ -3,34 +3,79 @@
   "repository": "pallets/flask",
   "commit": "49943b5a",
   "date": "2026-11-28",
-  "agents": 4
+  "agents": 4,
+  "pairs": 6
  },
+ "tasks": [
+  {
+   "key": "disjoint",
+   "name": "independent",
+   "file": 0,
+   "function": 0,
+   "depend": 0
+  },
+  {
+   "key": "fills",
+   "name": "same file",
+   "file": 6,
+   "function": 0,
+   "depend": 0
+  },
+  {
+   "key": "collision",
+   "name": "same function",
+   "file": 6,
+   "function": 1,
+   "depend": 0
+  },
+  {
+   "key": "signature",
+   "name": "dependent",
+   "file": 3,
+   "function": 0,
+   "depend": 1
+  }
+ ],
  "rows": [
   {
    "system": "quilt",
    "arm": "quilt",
    "version": "0.1.0",
    "model": "claude-sonnet-5-5",
-   "agent": "Claude Code 2.1.332 (Claude Code)",
+   "agent": "Claude Code 2.1.332",
+   "method": "none",
    "tasks": 4,
    "resolved": 4,
-   "merges": 18,
-   "clean": 17,
-   "seconds": 26.915,
-   "dollars": 0.34695
+   "interference": 0.1875,
+   "slowdown": 1.745793826265728,
+   "dollars": 0.34695,
+   "score": 64.83133312601451,
+   "each": {
+    "disjoint": 89,
+    "fills": 85,
+    "collision": 42,
+    "signature": 44
+   }
   },
   {
    "system": "git worktree",
    "arm": "worktree",
    "version": "2.43.0",
    "model": "claude-sonnet-5-5",
-   "agent": "Claude Code 2.1.332 (Claude Code)",
+   "agent": "Claude Code 2.1.332",
+   "method": "none",
    "tasks": 4,
    "resolved": 3,
-   "merges": 17,
-   "clean": 11,
-   "seconds": 37.7025,
-   "dollars": 0.4122
+   "interference": 0.75,
+   "slowdown": 2.7284849693814857,
+   "dollars": 0.4122,
+   "score": 32.68187733007657,
+   "each": {
+    "disjoint": 84,
+    "fills": 24,
+    "collision": 22,
+    "signature": 0
+   }
   },
   {
    "system": "quilt",
@@ -38,12 +83,19 @@
    "version": "0.1.0",
    "model": null,
    "agent": null,
+   "method": "none",
    "tasks": 4,
    "resolved": 4,
-   "merges": 19,
-   "clean": 17,
-   "seconds": 7.0275,
-   "dollars": null
+   "interference": 0.3125,
+   "slowdown": 3.516382053636746,
+   "dollars": null,
+   "score": 37.687229412273595,
+   "each": {
+    "disjoint": 64,
+    "fills": 35,
+    "collision": 37,
+    "signature": 14
+   }
   },
   {
    "system": "git worktree",
@@ -51,12 +103,19 @@
    "version": "2.43.0",
    "model": null,
    "agent": null,
+   "method": "none",
    "tasks": 4,
    "resolved": 3,
-   "merges": 17,
-   "clean": 11,
-   "seconds": 4.395,
-   "dollars": null
+   "interference": 0.75,
+   "slowdown": 1.5276040966024036,
+   "dollars": null,
+   "score": 49.040704631960665,
+   "each": {
+    "disjoint": 72,
+    "fills": 60,
+    "collision": 64,
+    "signature": 0
+   }
   }
  ]
 }

@@ -5,7 +5,8 @@
 #   scripts/bench PATH --agent claude          real agents. This spends tokens: about 3 US dollars
 #                                              for all four scenarios both ways with sonnet.
 #     --model NAME       the model the agents use (default: sonnet)
-#     --harness NAME     a method layered on the agent (default: none)
+#     --method NAME      a method layered on the agent, such as a multi-agent workflow (default: none)
+#     --tool NAME        a tool that keeps the agents apart: quilt, git-worktree; repeat it (default: all)
 #     --scenario KEY     one of disjoint, fills, collision, signature (default: all)
 # Every turn of every agent is recorded, and the results are stamped with the versions of quilt,
 # git, the agent and the model. They go to docs/pages/, where the page draws them. Nothing else
