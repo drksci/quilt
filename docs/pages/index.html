@@ -34,7 +34,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .sc .what { display: block; font-size: 13px; background: var(--surface); border: 1px solid var(--grid); border-radius: 12px 12px 12px 3px; padding: 6px 10px; }
 .sc .at { display: flex; align-items: center; gap: 6px; padding: 9px 12px 4px; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .sc .at a { color: var(--text); font-weight: 600; text-decoration: none; }
-.sc .at a:hover { text-decoration: underline; }
+.sc .at a:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
 .sc .at span { margin-left: auto; }
 .sc .at svg { width: 14px; height: 14px; flex: none; fill: var(--text); }
 #sets button { margin-left: 4px; }
@@ -62,6 +62,7 @@ details summary { cursor: pointer; font-size: 13px; }
 #marks button.on::after { height: 9px; top: -1px; }
 #caption { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 7px 12px; border-top: 1px solid var(--grid); font-size: 13px; }
 #caption:empty { display: none; }
+#caption .about { color: inherit; text-decoration: none; } #caption .about:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
 #caption > .ic { width: 15px; height: 15px; color: var(--soft); }
 #caption > span:last-child { min-width: 0; }
 .ghost { display: inline-flex; align-items: center; justify-content: center; height: 28px; min-width: 28px; padding: 0 6px; background: transparent; border: none; border-radius: var(--r); color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -73,8 +74,8 @@ input[type=range] { --p: 0%; flex: 1; min-width: 0; margin: 0; height: 16px; bac
 input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: transparent; }
 input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: transparent; }
 input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: transparent; }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
-input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); } /* deslop-ignore 19: a slider thumb is round, as in shadcn */
 .out { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
 .out b { color: var(--text); font-weight: 600; }
 .out .bad b { color: var(--bad); }
@@ -95,7 +96,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .head .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
 .head h3 { margin: 0; white-space: nowrap; }
 .head .repo { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--soft); text-decoration: none; }
-.head .repo:hover { text-decoration: underline; }
+.head .repo:hover { text-decoration: underline; } /* deslop-ignore 09: an underline on hover marks a link */
 .head .repo svg { width: 13px; height: 13px; fill: currentColor; }
 .screens { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .screens .active { display: inline-flex; align-items: center; gap: 7px; min-width: 0; font-size: 12px; padding: 2px 9px 2px 7px; border: 1px solid var(--edit); border-radius: var(--r); white-space: nowrap; }
@@ -179,6 +180,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .chip.q::before, .chip.q::after { content: ""; position: absolute; left: 0; width: 3px; height: 34%; }
 .chip.q::before { top: 0; background: var(--mark-1); } .chip.q::after { bottom: 0; background: var(--mark-3); }
 .chip .ic { width: 17px; height: 17px; color: var(--soft); }
+.term .marked > .by, .term .agent.marked > summary { background: var(--mark); box-shadow: -6px 0 0 var(--mark), 6px 0 0 var(--mark); border-radius: 2px; }
 .term .folds { cursor: pointer; }
 .term .folds:not(.now):not(.open) .snip { display: none; }
 .snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -662,7 +664,9 @@ function draw() {
     caption.replaceChildren(...(here ? [icon("info"),
       here.side ? $("span", { class: `chip ${here.side === "quilt" ? "q" : ""}` }, icon(here.side === "quilt" ? "quilt" : "branch"), here.side === "quilt" ? "quilt" : "git worktree") : null,
       here.who ? $("span", { class: "chip" }, icon("shell"), called(here.who)) : null,
-      $("span", {}, here.text)] : []).filter(Boolean));
+      $("a", { href: `${link()}/${here.t.toFixed(1)}`, class: "about", title: "Show this in the transcript" }, here.text)] : []).filter(Boolean));
+    const go = caption.querySelector(".about");
+    if (go) go.onclick = (e) => { e.preventDefault(); t = here.t + 0.02; setPlaying(false); draw(); const row = document.querySelector(".term .marked"); if (row) row.scrollIntoView({ block: "center", behavior: "smooth" }); };
   }
   document.querySelectorAll("#marks button").forEach((b, i) => b.classList.toggle("on", moments[i] === here));
   for (const [arm] of ARMS) {
@@ -697,6 +701,8 @@ function draw() {
       const hidden = t < +row.dataset.t || (only[arm] && row.dataset.who && row.dataset.who !== only[arm]);
       row.classList.toggle("later", !!hidden);
       row.classList.toggle("now", !hidden && t < +row.dataset.end);
+      const about = !hidden && here && (!here.side || here.side === arm) && t - here.t < 6 && Math.abs(+row.dataset.t - here.t) < (here.side ? 0.03 : 1.2);
+      row.classList.toggle("marked", !!about);
       if (!hidden) lastShown = row;
       if (!hidden && row.act) {
         const busy = t < +row.dataset.end;
