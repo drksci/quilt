@@ -687,11 +687,13 @@ function summary() {
     ["Cost", "down", (r) => r.dollars, (r) => (r.dollars === null ? "n/a" : `$${r.dollars.toFixed(2)}`)],
     ["Score", "up", (r) => r.score, (r) => r.score.toFixed(0)],
   ];
-  const head = $("tr", {}, $("th", {}, "Tool"), $("th", {}, "Agent"), $("th", {}, "Method"), $("th", {}, "Model"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
+  const head = $("tr", {}, $("th", {}, "Tool"), $("th", {}, "Agent"), $("th", {}, "Model"), $("th", {}, "Method"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
   const rows = board.rows.map((r) => {
     const peers = board.rows.filter((x) => x.model === r.model && x.agent === r.agent && x.method === r.method);
-    const row = $("tr", {}, $("td", {}, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), `${r.system} ${r.version}`)),
-      $("td", {}, r.agent || "script"), $("td", {}, r.method || "none"), $("td", {}, r.model || "none"));
+    // short values; the version of each is on hover
+    const agent = r.agent ? r.agent.replace(/ [\d.]+$/, "") : "script";
+    const row = $("tr", {}, $("td", { title: `${r.system} ${r.version}` }, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), r.system)),
+      $("td", { title: r.agent || "a script that makes fixed edits, with no model" }, agent), $("td", { title: r.model || "no model" }, r.short || "none"), $("td", {}, r.method || "none"));
     for (const [, way, value, show] of cols) {
       const mine = value(r), all = peers.map(value).filter((v) => v !== null);
       const best = mine !== null && all.length > 1 && mine === (way === "up" ? Math.max(...all) : Math.min(...all)) && new Set(all).size > 1;

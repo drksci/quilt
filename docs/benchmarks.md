@@ -91,11 +91,11 @@ The score is success weighted by time, modelled on "success weighted by path len
 
 `scripts/bench` ends by running `scripts/bench_table.py`, which computes all of this from the logged runs and writes `docs/pages/leaderboard.json` for the replay page.
 
-| Tool | Agent | Method | Model | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |
+| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |
 |---|---|---|---|---|---|---|---|---|
-| quilt 0.1.0 | Claude Code 2.1.332 | none | claude-sonnet-5-5 | 4/4 | 0.19 | 1.75× | $0.35 | 65 |
-| git worktree 2.43.0 | Claude Code 2.1.332 | none | claude-sonnet-5-5 | 3/4 | 0.75 | 2.73× | $0.41 | 33 |
-| quilt 0.1.0 | script | none | none | 4/4 | 0.31 | 3.52× | n/a | 38 |
-| git worktree 2.43.0 | script | none | none | 3/4 | 0.75 | 1.53× | n/a | 49 |
+| quilt | Claude Code | sonnet | none | 4/4 | 0.19 | 1.75× | $0.35 | 65 |
+| git worktree | Claude Code | sonnet | none | 3/4 | 0.75 | 2.73× | $0.41 | 33 |
+| quilt | script | none | none | 4/4 | 0.31 | 3.52× | n/a | 38 |
+| git worktree | script | none | none | 3/4 | 0.75 | 1.53× | n/a | 49 |
 
 Each task was run once, which is too few to put an interval on any figure. In the rows with a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost: quilt runs the repository's tests before a merge that changes a signature, and that dominates.
