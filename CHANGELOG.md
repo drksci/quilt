@@ -51,3 +51,4 @@
 - Each scenario card opens with the request as a person would type it in chat, with the four tasks it was split into beneath.
 - The replay page's Benchmarks table lists every result for both ways (time, cost, conflicts, work redone, tests on main) with a score out of 100 whose rubric is stated above it, and the average for each. The current scenario's rows are highlighted.
 - An agent going again is called "revise". Git steps on the replay page say where from and where to.
+- Each column of the replay opens with the request as typed, ending "using four parallel agents". An agent appears in the header only once it has been started, and its turn reads as the orchestrator starting it. The page notes that the split into four tasks was fixed by the benchmark, not chosen by a model.
