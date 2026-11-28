@@ -4,7 +4,7 @@ quilt is a set of Git subcommands. Each agent works on its own branch in a view:
 
 ## Install
 
-quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.0 has ready-built binaries for Linux x86-64 and for macOS on Apple silicon and Intel.
+quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.1 has ready-built binaries for Linux x86-64 and for macOS on Apple silicon and Intel.
 
 ```bash
 curl -fsSL https://drksci.github.io/quilt/install.sh | sh
@@ -176,6 +176,8 @@ overlaps
 ```
 
 Each overlap says what the merge will do. A changelog or a list file merges as the union of both sides (`entries commute`) and a lockfile is regenerated, not merged. For the loose text of a code file (its imports, or functions added at the end) and for a file one branch renames while another edits it, quilt asks Git, which will do the same at merge time: `collide`, `merge is clean, as the edits are apart` or `merge follows the rename`. A branch that an agent makes for itself inside its view (`git branch spare`) is part of that agent's work and is not shown as another agent.
+
+A branch with no commit of its own yet and a command in its view is shown as `NAME  nothing saved yet: a command is running in its view, or was cut off.` If the command was cut off (quilt itself was killed), `git quilt run NAME -- true` saves what it wrote ([test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 
 A branch that has fallen behind the branch it started from (for example a fill, after another fill merged into the plan's branch) is compared with what that branch has gained since, so the overlap shows before the merge refuses. A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches`.
 

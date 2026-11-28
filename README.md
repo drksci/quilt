@@ -59,40 +59,41 @@ An agent works in a view: a thin layer over the one repository that holds only w
 
 You already do this in tests. To test code that calls a service nobody has written yet, you mock it: agree the interface, fake the body, build against it. quilt does that in the repository.
 
-Take a real request from [httpx](https://github.com/encode/httpx/commit/f8981f3d). Before the agents start, the shared piece goes in with its final shape and a stand-in body:
+Take the request in the picture above, a real one from [WordPress](https://github.com/WordPress/wordpress-develop/commit/8c0adc93): one careful helper for stripping script tags, used in six places. Laid out for quilt, the helper goes in first with its final shape and a stand-in body:
 
-```python
-# httpx/_client.py, in the outline
-def _get_proxy_map(self, proxy, proxies, allow_env_proxies):
-    # quilt:patch proxy.map
-    ...  # a stand-in, so everything that calls this already runs
+```php
+// src/wp-includes/script-loader.php, in the outline
+function wp_remove_surrounding_empty_script_tags( $contents ) {
+	// quilt:patch script.strip
+	return $contents; // a stand-in, so everything that calls this already runs
+}
 ```
 
-quilt calls that piece a patch, as in a patchwork quilt (not a diff file). Whoever plans the work writes it, usually the agent you asked. The comment is how it follows the piece, so a rename or a move does not lose it. `Client` and `AsyncClient` already call `_get_proxy_map`, so the other three agents build from the first minute, and one agent writes the real body and deletes the comment.
+quilt calls that piece a patch, as in a patchwork quilt (not a diff file). Whoever plans the work writes it, usually the agent you asked. The comment is how it follows the piece, so a rename or a move does not lose it. The other three agents can call the helper from the first minute, and one agent writes the real body and deletes the comment.
 
 The commit that holds the patches is the outline. A plan names the outline's branch, the check command, and who fills what:
 
 ```toml
-name = "proxy"            # the branch that holds the outline
-check = "pytest -q"       # run on the outline, and wherever a merge needs it
+name = "script-tags"                 # the branch that holds the outline
+check = "vendor/bin/phpunit --group dependencies"   # run on the outline, and wherever a merge needs it
 
 [[fill]]
-branch = "client"
-patches = ["proxy.map"]
-run = "claude -p 'Fill in _get_proxy_map in httpx/_client.py. Keep its signature.'"
+branch = "helper"
+patches = ["script.strip"]
+run = "claude -p 'Fill in wp_remove_surrounding_empty_script_tags. Keep its signature.'"
 
 [[fill]]
-branch = "api"
-run = "claude -p 'Add proxy= to every top-level function in httpx/_api.py.'"
+branch = "widgets"
+run = "claude -p 'Use the helper in the archives and categories widgets.'"
 ```
 
-`git quilt plan proxy.toml` checks the outline, starts every fill at once in a view of its own, and merges each as it finishes.
+`git quilt plan script-tags.toml` checks the outline, starts every fill at once in a view of its own, and merges each as it finishes.
 
 A patch is whatever size the work is ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_patches.py)):
 
 | Patch | Where the comment goes | quilt reports it as |
 |---|---|---|
-| A function or method | in its body or doc comment | `httpx/_client.py::BaseClient._get_proxy_map` |
+| A function or method | in its body or doc comment | `src/wp-includes/script-loader.php::wp_remove_surrounding_empty_script_tags` |
 | A whole class | in the class's doc comment | `app/cache.py::Cache` |
 | A whole file | on its first line | `docs/caching.md:1` |
 | A config or SQL block | on the line above it | `deploy/config.yaml:1` |
@@ -116,7 +117,7 @@ quilt is meant to stay out of the way, for the agent and for you.
 - **quilt adds nothing to the repository.** No config file, no hooks, no service in the background. Its state lives inside `.git`. A plan file is yours to keep or throw away, and a patch comment is gone by the time its work merges ([design](https://drksci.github.io/quilt/design)).
 - **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary branch and each merge an ordinary merge commit ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 - **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
-- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent is killed half-way, the next command saves it ([scenario 11](https://drksci.github.io/quilt/scenarios)).
+- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent, or quilt itself, is killed half-way, the next command on that branch saves it ([scenario 11](https://drksci.github.io/quilt/scenarios), [test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 - **It cleans up after itself.** A merged branch's view is removed ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 - **It says what to do next.** Every refusal names the command that fixes it, so the agent carries on without you.
 
@@ -165,7 +166,7 @@ One task has been run by real agents with both tools starting from the same outl
 | Agent cost | $0.64 | $0.83 | $0.73 |
 | Wall time | 72 s | 229 s | 791 s |
 
-quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs one agent's test command stalled, as far as the log shows on a port another agent's tests were holding. `git quilt alone` is meant for that, and in the second run the agents did not use it, so it is not yet shown to help in a real run. Giving every view private ports with nothing to ask for is the work in hand ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs one agent's test command stalled, as far as the log shows on a port another agent's tests were holding. Since those runs every command in a view gets a localhost of its own with nothing to ask for ([measured](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)). No real-agent run has been repeated since, so it is not yet shown to remove the stall ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
 
 Earlier, on four small flask tasks with one run each, quilt left the main line passing in all four and the worktrees in three. quilt was faster on two (24 s against 55 s, 39 s against 72 s) and slower on two (11 s against 9 s, 34 s against 14 s) ([figures](https://drksci.github.io/quilt/benchmarks), [replays](https://drksci.github.io/quilt/pages/)).
 
@@ -173,6 +174,6 @@ Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, rip
 
 ## Status
 
-Alpha. [Version 0.1.0](https://github.com/drksci/quilt/releases/tag/v0.1.0) has ready-built binaries for Linux x86-64 and for macOS; Linux on ARM builds from source. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha. [Version 0.1.1](https://github.com/drksci/quilt/releases/tag/v0.1.1) has ready-built binaries for Linux x86-64 and for macOS; Linux on ARM builds from source. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

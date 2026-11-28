@@ -66,7 +66,9 @@ const QUIET_STAT: [&str; 4] = [
 const SESSION: &str = r#"
 G="git -c core.checkStat=minimal -c core.trustctime=false"
 synced=$1; busy=$1.busy; shift
-if [ ! -e "$busy" ]; then $G reset -q --hard && $G clean -fdq || exit 125
+if [ ! -e "$busy" ]; then
+  $G reset -q --hard && $G clean -fdq || exit 125
+  $G rev-parse HEAD > "$synced"
 elif [ "$(cat "$synced" 2>/dev/null)" != "$($G rev-parse HEAD)" ]; then exit 124
 fi
 : > "$busy"
@@ -108,6 +110,32 @@ pub struct View {
     pub tree: PathBuf,
     /// Seconds, when this call created the view.
     pub made_in: Option<f64>,
+}
+
+/// Point a view's `.git` file back at the repository if a command that was cut off left it
+/// pointing at the path it used inside its mount. That path is gone, and nothing Git does in the
+/// view works until the file names the real one again.
+fn mend_pointer(upper: &Path, common: &str) -> Result<()> {
+    let pointer = upper.join(".git");
+    let Ok(now) = fs::read_to_string(&pointer) else {
+        return Ok(());
+    };
+    let aimed = now.trim().strip_prefix("gitdir: ").unwrap_or("");
+    if aimed.is_empty() || Path::new(aimed).exists() {
+        return Ok(());
+    }
+    let wanted = pointer.to_string_lossy();
+    let Ok(admins) = fs::read_dir(Path::new(common).join("worktrees")) else {
+        return Ok(());
+    };
+    for admin in admins.flatten() {
+        let names = fs::read_to_string(admin.path().join("gitdir")).unwrap_or_default();
+        if names.trim() == wanted {
+            fs::write(&pointer, format!("gitdir: {}\n", admin.path().display()))?;
+            break;
+        }
+    }
+    Ok(())
 }
 
 /// Where a repository's Git directory is and where its main checkout is. Neither moves while a
@@ -443,6 +471,7 @@ fn spawn(
             &["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )?;
         let common = common.trim().to_string();
+        mend_pointer(&upper, &common)?;
         let admin = git(
             &upper_text,
             &["rev-parse", "--path-format=absolute", "--git-dir"],

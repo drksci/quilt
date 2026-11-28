@@ -1,6 +1,6 @@
 {
   "name": "git-quilt",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Git subcommands that let several coding agents work on one repository at once",
   "license": "MIT",
   "repository": "github:drksci/quilt",

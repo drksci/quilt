@@ -1,6 +1,6 @@
 [package]
 name = "quilt"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Git subcommands that let several agents work on one repository at once"
 license = "MIT"
