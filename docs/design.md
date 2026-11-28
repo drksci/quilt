@@ -29,19 +29,18 @@ Treat the repository as a database under snapshot isolation.
 | Schema | the edges: the signatures that units show each other |
 | Constraint | a lock held by a person |
 
-The work itself is organised as holes and plugs. A unit has an edge (its name and signature) and an interior (its body). The edge is a contract that other code is written against, and the interior is a hole that someone fills. A hole can be held open by a stand-in body, in the way a polyfill stands in for a missing feature, so that everything written against the edge already runs. Filling a hole changes one interior and nothing that anyone else relies on.
+The work is organised as holes and plugs. A unit has an edge, which is its name and signature, and an interior, which is its body. Other code is written against the edge. The interior is a hole for someone to fill. A hole can be kept open with a placeholder body, much as a polyfill stands in for a browser feature that is missing, so that code written against the edge already runs. Filling a hole changes one body and leaves alone everything other branches depend on.
 
-This is not test-driven development and asks for no tests. Safety between agents comes from the shape of a change, which quilt reads from the syntax, and not from a test suite run at every step.
+quilt does not ask for tests to be written first, or at all. What keeps agents from breaking each other is the kind of change each one makes, and quilt reads that from the syntax.
 
-Four properties follow, and they are the design.
+Four things follow from this.
 
-- **A plug needs no gate.** A branch that only fills bodies, adds units or adds list entries cannot undo what another branch relies on, so it merges at once. In two real histories that is about four commits in five. The repository's check is spent only where a signature changes.
+1. A branch that only fills bodies, adds units or adds entries to a list cannot undo something another branch relies on, so it is merged at once. In the two histories surveyed, about four commits in five are of this kind. The repository's check is run only where a signature changes.
+2. An agent has nothing new to learn. In its view it edits files with its usual tools, runs the tests, and uses `git` and `gh` as it would anywhere.
+3. Every write succeeds. What a command wrote is committed to the branch when the command ends, so work cannot be lost. Conflicts are found when a branch merges, and are reported as warnings before that.
+4. quilt adds no file, hook or setting to the repository or to a harness. What it keeps is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
 
-- **An agent learns nothing.** Inside its view it edits files with its usual tools, runs the tests, and uses `git` and `gh` as always. There is no special way to write a file.
-- **Nothing is refused and nothing is lost.** Every write succeeds. What a command wrote is committed to the branch when it ends. Conflicts are found when a branch merges, and reported early as warnings.
-- **Nothing is left behind.** quilt adds no file, hook or setting to the repository or to a harness. Its state is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
-
-A person or an agent needs three commands: `run` (or `switch`), `status` and `merge`. A planned change needs one: `plan`.
+Day to day there are three commands: `run` (or `switch`), `status` and `merge`. A planned change adds `plan`.
 
 ## How it works
 
@@ -49,9 +48,9 @@ A person or an agent needs three commands: `run` (or `switch`), `status` and `me
 
 `git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch if it is new: from the main line, or with `--from OTHER` from another branch, which Git then records as its upstream. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while tasks work.
 
-Because the task is an ordinary branch, checked out in its view, everything that understands branches works without quilt's help: `git log main..BRANCH`, `git diff`, `git push`, `gh pr create`. Git itself refuses to check the branch out a second time in the main checkout.
+The task is an ordinary branch, checked out in its view, so anything that understands branches works on it: `git log main..BRANCH`, `git diff`, `git push`, `gh pr create`. Git itself refuses to check the branch out a second time in the main checkout.
 
-Unfinished work is therefore always a commit on a named branch. This removes the lost-work failure.
+Unfinished work is always a commit on a named branch, which is what stops it being lost.
 
 ### A view is the repository, privately
 
@@ -72,7 +71,7 @@ A clone or a copy sits at a path of its own, and dependencies often record the a
 
 No other mechanism was found that needs nothing from the platform. A sandbox for WebAssembly cannot run native build and test tools. A filesystem of quilt's own would need FUSE or an NFS mount, which is more to install and more that differs between systems, and on macOS it still could not put two views at one path.
 
-The branch is the truth and a view is a cache of it. Views live under `.git/quilt/views/`, and `git quilt clean BRANCH` deletes one without losing anything committed.
+The branch holds the work. A view is only a cache of it. Views live under `.git/quilt/views/`, and `git quilt clean BRANCH` deletes one without losing anything committed.
 
 ### Saving
 
@@ -183,7 +182,7 @@ Not built: a check that a branch filling a hole changed only what was reserved f
 
 ### Fitting in
 
-quilt sits below the agent, at the level of files and processes. It has no opinion on prompts, plans, specifications or roles, and carries no knowledge of any particular method or tool.
+quilt works at the level of files and processes, underneath the agent. It does not look at prompts, plans, specifications or roles, and has no knowledge of any particular method or tool.
 
 - `git quilt brief` prints a briefing for an agent. It lists what the repository already has (rule files, tool directories, pipelines, check commands) and tells the agent to keep following it. Inside a view it says so and tells the agent to work as usual; outside, it says how to start work on a branch. The agent does the fitting in.
 - The check command comes from the repository: an executable `check` or `test` script, a Makefile target, or a command quoted in a rule file. Where none is found, `merge` says the result was not checked.
@@ -198,7 +197,7 @@ A process cannot be moved into a view after it has started. The overlay exists o
 - An agent started with `git quilt run BRANCH -- AGENT` is inside, and needs nothing else.
 - An agent that is already running, or a subagent that shares its parent's process, is outside. It changes a branch through commands (`git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE`) or through the tool server, and must not edit the checkout with its own file tools. A view with a real path (`--tier clone` or `--tier copy`) is the other way: its directory can be edited directly.
 
-This is the main limit of the approach. Whether harnesses can be made to start each subagent as its own process inside a view has not been looked at.
+This is the main limitation. Whether harnesses can be made to start each subagent as its own process inside a view has not been looked at.
 
 A WebAssembly sandbox was considered for isolation and rejected: build and test tools are native processes and cannot run in one. It may suit packaging the unit splitter.
 

@@ -2,7 +2,7 @@
 
 The results are JSON under docs/pages/, and the page there draws everything
 else from them in the browser. Only the README needs pictures made ahead of
-time, because a README cannot run a script: three of them, in a light and a
+time, because a README cannot run a script: two of them, in a light and a
 dark version, taken from the runs with real agents when there are any.
 """
 
@@ -30,7 +30,6 @@ def main(pages: str, images: str) -> None:
             bench_charts.summary(scenarios, mode, title, measures)
         )
         (folder / f"views-{mode}.svg").write_text(bench_charts.views(fills, mode))
-        (folder / f"replay-{mode}.svg").write_text(bench_charts.timeline(fills, mode))
     print(f"drew the README's pictures in {images} from {source.name}")
 
 
