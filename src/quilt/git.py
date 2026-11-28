@@ -76,15 +76,25 @@ def history(repo: str, rev: str, count: int) -> list[Commit]:
         if line.startswith("commit "):
             commits.append(Commit(line[7:]))
         elif line.startswith(":"):
-            meta, _, path = line.partition("\t")
-            old_mode, new_mode, old, new, _status = meta[1:].split()
-            if "160000" in (old_mode, new_mode):  # a submodule pointer, not a file
-                continue
-            commits[-1].changes.append(
-                Change(path, None if old == NULL else old, None if new == NULL else new)
-            )
+            change = _change(line)
+            if change:
+                commits[-1].changes.append(change)
     commits.reverse()
     return commits
+
+
+def changes(repo: str, old: str, new: str) -> list[Change]:
+    """The files that differ between two commits."""
+    raw_lines = git(repo, "diff-tree", "-r", "--raw", "--no-abbrev", "--no-renames", old, new)
+    return [c for c in map(_change, raw_lines.splitlines()) if c]
+
+
+def _change(line: str) -> Change | None:
+    meta, _, path = line.partition("\t")
+    old_mode, new_mode, old, new, _status = meta[1:].split()
+    if "160000" in (old_mode, new_mode):  # a submodule pointer, not a file
+        return None
+    return Change(path, None if old == NULL else old, None if new == NULL else new)
 
 
 def marked_generated(repo: str, rev: str, paths: set[str]) -> set[str]:

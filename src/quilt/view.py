@@ -129,10 +129,28 @@ def materialise(repo: str, task: str, tier: str | None = None) -> View:
 
 def run(repo: str, task: str, argv: list[str], tier: str | None = None) -> int:
     """Run a command in the task's view and return its exit status."""
+    return _spawn(repo, task, argv, tier).returncode
+
+
+def run_captured(repo: str, task: str, argv: list[str], tier: str | None = None) -> tuple[int, str]:
+    """Run a command in the task's view and return its exit status and its output."""
+    done = _spawn(
+        repo,
+        task,
+        argv,
+        tier,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    return done.returncode, done.stdout.decode("utf-8", "replace")
+
+
+def _spawn(repo: str, task: str, argv: list[str], tier: str | None, **pipes):
     view = materialise(repo, task, tier)
     if view.tier != OVERLAY:
         try:
-            return subprocess.run(argv, cwd=view.tree, check=False).returncode
+            return subprocess.run(argv, cwd=view.tree, check=False, **pipes)
         except OSError as error:
             hint = (
                 " A checkout view starts without dependencies: install them in it first."
@@ -154,9 +172,15 @@ def run(repo: str, task: str, argv: list[str], tier: str | None = None) -> int:
         paths = [common, bound, str(view.tree), str(upper), str(view.root / "work"), commit]
         try:
             mounted = ["unshare", "-Urm", "sh", "-c", MOUNT, "quilt", *paths, *argv]
-            return subprocess.run(mounted, check=False).returncode
+            return subprocess.run(mounted, check=False, **pipes)
         finally:
             pointer.write_text(outside)
+
+
+def tier_of(repo: str, task: str) -> str | None:
+    """The kind of view a task has on disk, or None when it has none."""
+    marker = views_dir(repo) / task / "tier"
+    return marker.read_text().strip() if marker.exists() else None
 
 
 def remove(repo: str, task: str) -> None:

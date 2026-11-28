@@ -15,6 +15,10 @@ Built to measure the riskiest part of the design. These commands work and are te
 - `git quilt run TASK -- COMMAND` runs a command in a view of the task, made on demand and kept under `.git/quilt/views/`. With no command it opens a shell there. `git quilt drop-view TASK` deletes the view and leaves the ref.
 - Three kinds of view, finest first: `overlay` (Linux), `clone` (APFS, Btrfs, XFS) and `checkout` (anywhere, without dependencies).
 - `scripts/measure-view REPO [COMMAND]` times all of it on a repository.
+- `git quilt status` draws the tasks in flight, the surfaces each touches by kind, and the overlaps between tasks, marked as colliding or as able to stand. `--json` gives the same as data.
+- `git quilt init` reports what it found in a repository (view tier, shared dependency directories, rule files, check commands) and writes nothing.
+- `git quilt mcp` serves status, init, read, write, run and survey as tools over the Model Context Protocol on stdio.
+- [agents.md](agents.md) is a page an agent can be pointed at with one sentence.
 
 Not verified:
 
@@ -22,6 +26,10 @@ Not verified:
 - Views on a repository with more than about 3,000 tracked files.
 - Two commands at once in one task's view. An overlay's written layer cannot be shared by two mounts.
 - Submodules, sparse checkouts and a main checkout with uncommitted changes.
+- The tool server against a real harness. It has answered hand-written requests only.
+- The address in [agents.md](agents.md) and the `uvx --from git+https://…` command, which work only once this is on the main branch. The same command against a local path was run and took 1.4 s.
+- Whether an agent given only that page uses quilt correctly.
+- `init` finds check commands only as executable `check` or `test` scripts, Makefile targets, and backticked commands in `AGENTS.md`, `CLAUDE.md` and `CONTRIBUTING.md`. It found none in flask.
 
 ## Not built
 

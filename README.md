@@ -2,7 +2,7 @@
 
 Several coding agents on one repository, without a worktree each. quilt is a set of Git subcommands that keeps each task's edits as commits on a hidden ref, runs its tests in a view that borrows the main checkout's dependencies, and is meant to land each change only after it passes the repository's own checks against the current head.
 
-`git quilt survey` is built. Task refs and views exist as a prototype (`write`, `read`, `run`). Claims and `land` are designed in [docs/design.md](docs/design.md) and not written. [docs/status.md](docs/status.md) keeps the line between the three, with the measurements.
+`git quilt survey` is built. Task refs, views and the status picture exist as a prototype (`write`, `read`, `run`, `status`, `init`, `mcp`). Claims and `land` are designed in [docs/design.md](docs/design.md) and not written. [docs/status.md](docs/status.md) keeps the line between the three, with the measurements.
 
 ## Why
 
@@ -63,6 +63,37 @@ The first commits the file to `refs/quilt/tasks/my-task` and leaves the checkout
 ```
 
 Grammars are fetched the first time a language is seen, so the first run needs a network connection.
+
+## See what is in flight
+
+```bash
+git quilt status
+```
+
+```text
+main  49943b5a
+├─ blog  2 edits, 2 files, idle 1 s
+│    ~ list    CHANGES.rst::<top>
+│    ! code    examples/tutorial/flaskr/blog.py::index
+└─ nav  3 edits, 3 files, idle 0 s, overlay view
+     ~ list    CHANGES.rst::<top>
+     ! code    examples/tutorial/flaskr/blog.py::index
+       list    src/flask/app.py::<top>
+
+overlaps
+  ~ CHANGES.rst::<top>  blog, nav  entries commute
+  ! examples/tutorial/flaskr/blog.py::index  blog, nav  collide
+```
+
+`!` marks a surface two tasks change in ways that collide. `~` marks one where both changes can stand.
+
+## Hand it to an agent
+
+Nothing has to be installed or configured. Tell the agent:
+
+> Use quilt for parallel development: https://github.com/drksci/quilt/blob/main/docs/agents.md
+
+That page tells it how to run quilt through `uvx` and how to work in a task. For a harness that prefers tool calls, `git quilt mcp` serves the same commands over the Model Context Protocol. `git quilt init` shows what quilt found in a repository and writes nothing.
 
 ## Kinds of shared surface
 

@@ -11,3 +11,7 @@
 - Added `scripts/measure-view`, which times task writes and each kind of view on a repository.
 - `git quilt run` with no command opens a shell in the task's view.
 - Rewrote the design around Git's object store as the layered filesystem, with the platform facts and related work checked against their sources.
+- Added `git quilt status`, which draws the tasks in flight and marks where two tasks overlap and whether they collide.
+- Added `git quilt init`, a first look at a repository that writes nothing.
+- Added `git quilt mcp`, which serves quilt as tools for an agent over the Model Context Protocol.
+- Added `docs/agents.md`, a page an agent can be pointed at to start using quilt.
