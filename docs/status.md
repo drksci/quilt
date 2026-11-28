@@ -355,7 +355,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | What | State | What to do |
 |---|---|---|
 | `clone` view on macOS and Windows | Run only on Linux | See below, after this table |
-| The Python test suite on macOS | Pending a green run | The `macos` job in `.github/workflows/check.yml` runs `uv run pytest -q` on a GitHub-hosted Mac (APFS). It is not a required check. Its first runs had 19 failures, all from `sed -i`, which BSD `sed` rejects; the tests now edit with `perl -pi`. Until that job is green this stays pending. It does not cover the Rust build, the overlay view or `--alone` (Linux only, so skipped) or `scripts/measure-view` |
+| The Python test suite on macOS | Passes in CI | The `macos` job in `.github/workflows/check.yml` runs the tests on a GitHub-hosted Mac (APFS) on every pull request, and a failure blocks the merge. It first passed on commit `488fad3`. Its earlier runs had 25 failures: BSD `grep` reads `-Z` as "decompress", and BSD `sed` rejects the `sed -i` form the tests used. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. No person has yet used quilt on a Mac, and nothing has been measured there. |
 | Native Windows | Not run | `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. No ReFS or Dev Drive was available |
 | WSL 2 | Read from source, not run | See below, after this table |
 | Clone view on very large trees | Measured to 10,141 files | The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold |
