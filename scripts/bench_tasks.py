@@ -675,25 +675,26 @@ TASKS = {
                     },
                 ),
                 Part(
-                    "template-check",
+                    "exec-check",
                     "Give `prepare_outtmpl` an `_exec` argument. When it is set, raise the error "
                     "for any conversion that is not `d`, `i`, `f` or `q`, for a default with shell "
-                    "characters in it, and for an unsafe `outtmpl_na_placeholder`.",
-                    {"yt_dlp/YoutubeDL.py": [2, 3, 4]},
+                    "characters in it, and for an unsafe `outtmpl_na_placeholder`. Make `ExecPP` "
+                    "check each of its commands that way once it has a downloader, unless the "
+                    "compat option `allow-unsafe-exec-expansion` is set.",
+                    {"yt_dlp/YoutubeDL.py": [2, 3, 4], "yt_dlp/postprocessor/exec.py": None},
                 ),
                 Part(
-                    "exec-postprocessor",
-                    "Make `ExecPP` check each of its commands with `prepare_outtmpl(..., "
-                    "_exec=True)` once it has a downloader, unless the compat option "
-                    "`allow-unsafe-exec-expansion` is set.",
-                    {"yt_dlp/postprocessor/exec.py": None},
+                    "compat-option",
+                    "Add the `allow-unsafe-exec-expansion` compat option in yt_dlp/options.py, "
+                    "drop it from the `youtube-dl` and `youtube-dlc` aliases, and say in the "
+                    "`--exec` help which conversions are allowed.",
+                    {"yt_dlp/options.py": None},
                 ),
                 Part(
-                    "compat-option-docs",
-                    "Add the `allow-unsafe-exec-expansion` compat option (and drop it from the "
-                    "`youtube-dl` and `youtube-dlc` aliases), say in the `--exec` help which "
-                    "conversions are allowed, and explain it in the readme.",
-                    {"yt_dlp/options.py": None, "README.md": None},
+                    "readme",
+                    "Explain the `allow-unsafe-exec-expansion` compat option, and the new limit "
+                    "on `--exec`, in the readme.",
+                    {"README.md": None},
                 ),
             ),
         ),
