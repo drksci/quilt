@@ -102,7 +102,9 @@ def row(run: dict, arm: str, live: bool) -> dict:
         "slowdown": mean("slowdown"),
         "dollars": mean("dollars") if live else None,
         "score": mean("score"),
-        "each": {key: round(m["score"]) for key, m in each.items()},
+        "each": {
+            key: {name: round(value, 2) for name, value in m.items()} for key, m in each.items()
+        },
     }
 
 

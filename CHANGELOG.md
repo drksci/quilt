@@ -61,3 +61,7 @@
 - The results table keeps each value short (tool, agent, model, method, in that order) and gives versions on hover.
 - The agent on its own is the "default" method (`--method default`), and the results table shows the model as people say it (Sonnet 5.5).
 - Under the results table the replay page charts the score on each task for each tool, in order of how much the agents overlap.
+- The agents' time is a compact strip under each transcript's status line: the whole at the top and finer rows below, in the side's one colour, outlined until the replay reaches it. The separate section is gone.
+- Under the results table the replay page charts every measure by task as small charts side by side.
+- A step in the transcript stays on one line and is cut with an ellipsis; the whole reason is on hover.
+- No gradients on the replay page: the slider's fill and the stripe on quilt chips are flat bands.

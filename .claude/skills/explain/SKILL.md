@@ -65,7 +65,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 - **A colour keeps its meaning.** Blue is always editing or quilt. Red is always something that went wrong. A reader learns the code once.
 - **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
 - **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.
-- **A flame graph is coloured by depth.** Embers at the base, flame at the tips, from the `FLAME` ramp in `scripts/tokens.py`. Its colours say how deep a frame is and nothing else; the name is on the frame.
+- **No gradients.** Fills are flat. Where depth has to show, as in the strip of agent time under a transcript, use one colour with lighter steps, and an outline for what has not happened yet.
 - **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. The four colours that sit side by side in charts (`model`, `read`, `edit`, `run`) pass the colour-vision checks in both modes in that order. `merge`, `bad` and `good` are status colours: a red and a green that some readers cannot tell apart, so each always comes with its word and its icon.
 - **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
 

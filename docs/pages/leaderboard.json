@@ -52,10 +52,34 @@
    "dollars": 0.34695,
    "score": 64.83133312601451,
    "each": {
-    "disjoint": 89,
-    "fills": 85,
-    "collision": 42,
-    "signature": 44
+    "disjoint": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 1.12,
+     "dollars": 0.25,
+     "score": 89.17
+    },
+    "fills": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 1.18,
+     "dollars": 0.37,
+     "score": 84.66
+    },
+    "collision": {
+     "resolved": 1,
+     "interference": 0.5,
+     "slowdown": 2.39,
+     "dollars": 0.4,
+     "score": 41.87
+    },
+    "signature": {
+     "resolved": 1,
+     "interference": 0.25,
+     "slowdown": 2.29,
+     "dollars": 0.36,
+     "score": 43.62
+    }
    }
   },
   {
@@ -73,10 +97,34 @@
    "dollars": 0.4122,
    "score": 32.68187733007657,
    "each": {
-    "disjoint": 84,
-    "fills": 24,
-    "collision": 22,
-    "signature": 0
+    "disjoint": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 1.19,
+     "dollars": 0.23,
+     "score": 84.36
+    },
+    "fills": {
+     "resolved": 1,
+     "interference": 1.5,
+     "slowdown": 4.1,
+     "dollars": 0.53,
+     "score": 24.39
+    },
+    "collision": {
+     "resolved": 1,
+     "interference": 1.5,
+     "slowdown": 4.55,
+     "dollars": 0.6,
+     "score": 21.98
+    },
+    "signature": {
+     "resolved": 0,
+     "interference": 0.0,
+     "slowdown": 1.08,
+     "dollars": 0.29,
+     "score": 0
+    }
    }
   },
   {
@@ -94,10 +142,34 @@
    "dollars": null,
    "score": 37.687229412273595,
    "each": {
-    "disjoint": 64,
-    "fills": 35,
-    "collision": 37,
-    "signature": 14
+    "disjoint": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 1.55,
+     "dollars": 0.0,
+     "score": 64.37
+    },
+    "fills": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 2.86,
+     "dollars": 0.0,
+     "score": 34.95
+    },
+    "collision": {
+     "resolved": 1,
+     "interference": 0.5,
+     "slowdown": 2.7,
+     "dollars": 0.0,
+     "score": 37.04
+    },
+    "signature": {
+     "resolved": 1,
+     "interference": 0.75,
+     "slowdown": 6.95,
+     "dollars": 0.0,
+     "score": 14.39
+    }
    }
   },
   {
@@ -115,10 +187,34 @@
    "dollars": null,
    "score": 49.040704631960665,
    "each": {
-    "disjoint": 72,
-    "fills": 60,
-    "collision": 64,
-    "signature": 0
+    "disjoint": {
+     "resolved": 1,
+     "interference": 0.0,
+     "slowdown": 1.38,
+     "dollars": 0.0,
+     "score": 72.35
+    },
+    "fills": {
+     "resolved": 1,
+     "interference": 1.5,
+     "slowdown": 1.66,
+     "dollars": 0.0,
+     "score": 60.25
+    },
+    "collision": {
+     "resolved": 1,
+     "interference": 1.5,
+     "slowdown": 1.57,
+     "dollars": 0.0,
+     "score": 63.55
+    },
+    "signature": {
+     "resolved": 0,
+     "interference": 0.0,
+     "slowdown": 1.5,
+     "dollars": 0.0,
+     "score": 0
+    }
    }
   }
  ]

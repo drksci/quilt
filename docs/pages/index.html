@@ -49,7 +49,10 @@ details summary { cursor: pointer; font-size: 13px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
 .player { margin: 8px 0 12px; background: var(--panel); border: 1px solid var(--grid); border-radius: var(--r); }
 .playback { display: flex; align-items: center; gap: 10px; padding: 5px 10px 4px 6px; }
-.track { position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 7px; }
+.track { --p: 0%; position: relative; flex: 1; min-width: 0; display: flex; padding-bottom: 7px; }
+.track::before, .track::after { content: ""; position: absolute; left: 0; top: 5px; height: 6px; border-radius: 999px; background: var(--grid); width: 100%; pointer-events: none; }
+.track::after { background: var(--edit); width: var(--p); }
+.track input { position: relative; z-index: 1; }
 #marks { position: absolute; left: 7px; right: 7px; bottom: 0; height: 7px; }
 #marks button { position: absolute; bottom: 0; width: 9px; height: 9px; margin-left: -4.5px; padding: 0; border: none; background: transparent; cursor: pointer; }
 #marks button::after { content: ""; position: absolute; left: 3.5px; top: 1px; width: 2px; height: 7px; border-radius: 1px; background: var(--soft); }
@@ -65,9 +68,9 @@ details summary { cursor: pointer; font-size: 13px; }
 #clock { font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
 #clock b { color: var(--text); font-weight: 500; }
 input[type=range] { --p: 0%; flex: 1; min-width: 0; margin: 0; height: 16px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
-input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: linear-gradient(to right, var(--edit) var(--p), var(--grid) var(--p)); }
-input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: var(--grid); }
-input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--edit); }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: transparent; }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 999px; background: transparent; }
+input[type=range]::-moz-range-progress { height: 6px; border-radius: 999px; background: transparent; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -4px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--surface); border: 1.5px solid var(--edit); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
 .out { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
@@ -151,9 +154,9 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
 .term .quilt, .term .cmd { margin: 8px 0; }
-.term .by { display: flex; align-items: baseline; gap: 8px; margin: 3px 0; }
+.term .by { display: flex; align-items: center; gap: 8px; margin: 3px 0; min-width: 0; }
 .term .by b { font-weight: 600; white-space: nowrap; }
-.term .by .why { color: var(--soft); font-size: 12px; }
+.term .by .why { color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 11.5px; font-weight: 500; line-height: 1.5; padding: 1px 8px 1px 6px;
   border-radius: var(--r); color: var(--c); background: color-mix(in srgb, var(--c) 13%, transparent); }
 .badge .ic { width: 12px; height: 12px; }
@@ -161,7 +164,9 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .chip { flex: none; display: inline-flex; align-items: center; gap: 5px; align-self: center; white-space: nowrap; font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
   padding: 2px 8px 2px 6px; border: 1px solid var(--grid); border-radius: var(--r); background: transparent; color: var(--text); }
 .chip.q { position: relative; padding-left: 10px; overflow: hidden; }
-.chip.q::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(var(--mark-1) 0 33.3%, var(--mark-2) 33.3% 66.6%, var(--mark-3) 66.6%); }
+.chip.q { box-shadow: inset 3px 0 0 var(--mark-2); }
+.chip.q::before, .chip.q::after { content: ""; position: absolute; left: 0; width: 3px; height: 34%; }
+.chip.q::before { top: 0; background: var(--mark-1); } .chip.q::after { bottom: 0; background: var(--mark-3); }
 .chip .ic { width: 17px; height: 17px; color: var(--soft); }
 .term .folds { cursor: pointer; }
 .term .folds:not(.now):not(.open) .snip { display: none; }
@@ -182,7 +187,8 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .ic { width: 13px; height: 13px; flex: none; }
 .pick { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
 .pick button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; }
-.flame { width: 100%; height: auto; display: block; }
+.spent { margin-top: 8px; }
+.flame { width: 100%; height: 38px; display: block; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
 table { width: 100%; max-width: 900px; border-collapse: collapse; font-size: 13px; border-top: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); }
@@ -191,10 +197,12 @@ td { padding: 7px 14px 7px 0; white-space: nowrap; }
 td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 td.best { font-weight: 700; }
 .charted { font-size: 13px; font-weight: 600; margin: 22px 0 6px; }
-.scores { width: 100%; max-width: 640px; height: auto; display: block; }
-.scores .tick { font-size: 11px; fill: var(--soft); font-variant-numeric: tabular-nums; }
-.scores .name { font-size: 12px; font-weight: 600; fill: var(--text); }
-.keys { display: flex; gap: 16px; font-size: 12px; color: var(--soft); margin: 4px 0 14px 34px; }
+.panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 6px 22px; max-width: 900px; }
+.panel { margin: 0; } .panel figcaption { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+.scores { width: 100%; height: auto; display: block; }
+.scores .tick { font-size: 10px; fill: var(--soft); font-variant-numeric: tabular-nums; }
+.scores .name { font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; fill: var(--text); }
+.keys { display: flex; gap: 16px; font-size: 12px; color: var(--soft); margin: 2px 0 10px; }
 .keys .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 tr.on td { background: var(--panel); }
 #tasks { max-width: 640px; }
@@ -232,10 +240,6 @@ tr.on td { background: var(--panel); }
     <span><i style="background:var(--merge);border-radius:2px"></i>merged in</span>
     <span><i style="background:var(--bad);border-radius:2px"></i>a conflict</span>
   </div>
-
-  <h2>Where the agents' time went</h2>
-  <div class="two" id="flames"></div>
-  <p class="soft" style="font-size:12px;margin-top:6px">Each chart reads from the bottom: all agent time, then the phase, the agent, what it was doing, and the tool. Both are on one scale.</p>
 
   <h2 id="sum-title">Benchmarks</h2>
   <div style="overflow-x:auto"><table id="sum" aria-label="Benchmark results for each combination that was run"></table></div>
@@ -424,7 +428,7 @@ function turn(e) {
     const mine = e.kind === "quilt";
     const line = (what, why, badge) => put($("div", { class: "by", title: e.said || "" },
       $("span", { class: mine ? "chip q" : "chip" }, mine ? icon(...(e.sym || ["quilt"])) : icon("branch"), e.text), $("b", {}, what),
-      badge ? $("span", { class: "badge", style: `--c: var(--${badge[1]})` }, icon(badge[2]), badge[0]) : null, why ? $("span", { class: "why" }, why) : null));
+      badge ? $("span", { class: "badge", style: `--c: var(--${badge[1]})` }, icon(badge[2]), badge[0]) : null, why ? $("span", { class: "why", title: why }, why) : null));
     if (e.flow) line(e.flow[0], e.flow[1], e.badge);
     for (const [hole, who] of e.pairs || []) line(`${hole}()`, `for ${called(who)}`);
     if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
@@ -502,8 +506,8 @@ function pick(key, at) {
 
 const only = {};  // which agent each transcript is following, or none for all
 function build() {
-  const arms = document.getElementById("arms"), filesBox = document.getElementById("files"), flames = document.getElementById("flames");
-  arms.replaceChildren(); filesBox.replaceChildren(); flames.replaceChildren();
+  const arms = document.getElementById("arms"), filesBox = document.getElementById("files");
+  arms.replaceChildren(); filesBox.replaceChildren();
   const made = Object.fromEntries(ARMS.map(([arm]) => [arm, flame(arm)]));
   const widest = Math.max(...Object.values(made).map((f) => f.total)) || 1;
   for (const [arm, title] of ARMS) {
@@ -564,25 +568,30 @@ function build() {
     })), $("div", { class: "src", id: `${arm}-src`, tabindex: 0 }));
     filesBox.append(fcard);
 
-    // the flame graph
-    const { frames, total } = made[arm], W = 540, fh = 16, levels = Math.max(...frames.map((f) => f[0])) + 1;
+    // the agents' time, under the status line
+    const { frames, total } = made[arm], W = 540, fh = 6, levels = Math.max(...frames.map((f) => f[0])) + 1, tall = levels * (fh + 2);
     const root = document.createElementNS(NS, "svg");
-    root.setAttribute("viewBox", `0 0 ${W} ${levels * (fh + 1) + 2}`); root.setAttribute("class", "flame"); root.setAttribute("role", "img");
-    root.setAttribute("aria-label", `Where the agents' time went: ${title}, ${total.toFixed(0)} seconds in all`);
-    for (const [level, x0, x1, name, kind] of frames) {
+    root.setAttribute("viewBox", `0 0 ${W} ${tall}`); root.setAttribute("class", "flame"); root.setAttribute("role", "img"); root.setAttribute("preserveAspectRatio", "none");
+    root.setAttribute("aria-label", `Where the agents' time went: ${title}, ${total.toFixed(0)} seconds of agent time in all`);
+    const clip = document.createElementNS(NS, "clipPath"); clip.setAttribute("id", `${arm}-sofar`);
+    const upto = document.createElementNS(NS, "rect");
+    for (const [k, v] of Object.entries({ x: 0, y: 0, width: 0, height: tall, id: `${arm}-upto` })) upto.setAttribute(k, v);
+    clip.append(upto); root.append(clip);
+    const done = document.createElementNS(NS, "g"); done.setAttribute("clip-path", `url(#${arm}-sofar)`);
+    const tone = arm === "quilt" ? "var(--edit)" : "var(--run)";
+    for (const [level, x0, x1, name] of frames) {
       const w = ((x1 - x0) / widest) * W;
-      if (w < 0.5) continue;
-      const y = (levels - 1 - level) * (fh + 1);
-      const r = document.createElementNS(NS, "rect");
-      for (const [k, v] of Object.entries({ x: (x0 / widest) * W, y, width: Math.max(0.5, w - 0.7), height: fh, rx: 2, fill: `var(--flame-${Math.min(level, 5)})` })) r.setAttribute(k, v);
-      const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; r.append(tip); root.append(r);
-      if (w > name.length * 6 + 8) {
-        const text = document.createElementNS(NS, "text");
-        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: `var(--on-flame-${Math.min(level, 5)})`, "font-weight": 600 })) text.setAttribute(k, v);
-        text.textContent = name; root.append(text);
-      }
+      if (w < 0.8) continue;
+      const box = { x: (x0 / widest) * W + 0.5, y: level * (fh + 2) + 0.5, width: Math.max(0.6, w - 1.4), height: fh, rx: 1.5 };
+      const outline = document.createElementNS(NS, "rect"), solid = document.createElementNS(NS, "rect");
+      for (const [k, v] of Object.entries({ ...box, fill: "none", stroke: tone, "stroke-width": 0.8, opacity: 0.45 })) outline.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ ...box, fill: tone, opacity: 1 - 0.14 * Math.min(level, 4) })) solid.setAttribute(k, v);
+      const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; outline.append(tip);
+      root.append(outline); done.append(solid);
     }
-    flames.append($("section", { class: "card" }, $("h3", {}, `${title} · ${total.toFixed(0)} s of agent time`), root));
+    root.append(done);
+    root.dataset.scale = W / widest;
+    document.getElementById(arm).append($("div", { class: "spent", title: `Agent time: ${total.toFixed(0)} s. Top row is all of it; below, by phase, agent, activity and tool.` }, root));
   }
 }
 
@@ -626,7 +635,7 @@ function draw() {
   document.getElementById("clock").replaceChildren($("b", {}, at.toFixed(1)), ` / ${span.toFixed(1)} s`);
   const scrub = document.getElementById("scrub");
   scrub.value = Math.round((at / span) * 1000);
-  scrub.style.setProperty("--p", `${(at / span) * 100}%`);
+  scrub.parentElement.style.setProperty("--p", `${(at / span) * 100}%`);
   const here = [...moments].reverse().find((m) => m.t <= t);
   const caption = document.getElementById("caption");
   const said = here ? here.text : "";
@@ -645,6 +654,9 @@ function draw() {
     const turns = done.reduce((a, s) => a + (s.turns || 0), 0), cost = done.reduce((a, s) => a + (s.cost_usd || 0), 0);
     const tokens = done.reduce((a, s) => a + (s.tokens_out || 0), 0);
     const model = (all.find((s) => s.model) || {}).model;
+    const sofar = all.reduce((sum, x) => sum + (["workspace", "fill", "replan", "settle", "merge"].includes(x.phase) ? Math.min(Math.max(t - x.start, 0), x.seconds) : 0), 0);
+    const strip = document.querySelector(`#${arm} .flame`);
+    if (strip) document.getElementById(`${arm}-upto`).setAttribute("width", sofar * +strip.dataset.scale);
     const where = only[arm] ? `${called(only[arm])}: ${arm === "quilt" ? "view of" : "wt/"}${arm === "quilt" ? " " : ""}${only[arm]}` : "main";
     const tests = over ? (result.main_passes ? ["check", "good", "tests pass"] : ["conflict", "bad", "tests FAIL"]) : null;
     document.getElementById(`${arm}-out`).replaceChildren(...[
@@ -719,42 +731,48 @@ function summary() {
   document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
 }
 
-// Score by task for each tool, on the run with a model where there is one. Two lines over the
-// tasks in order of overlap: thin lines, ringed markers, the ends labelled, a tooltip on each point.
+// Each measure by task for each tool, on the run with a model where there is one: one small chart
+// for each measure, the same tasks along the bottom in order of overlap, the same two lines.
 function drawScores() {
   const live = board.rows.some((r) => r.model);
   const lines = board.rows.filter((r) => (live ? r.model : true)).slice(0, 2);
-  const tasks = board.tasks, W = 640, H = 230, left = 34, right = 128, top = 14, bottom = 34;
-  const x = (i) => left + (i * (W - left - right)) / (tasks.length - 1), y = (v) => top + (1 - v / 100) * (H - top - bottom);
+  const tasks = board.tasks;
   const el = (tag, attrs, text) => { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); if (text !== undefined) node.textContent = text; return node; };
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "scores", "aria-label": `Score on each task: ${lines.map((r) => `${r.system} ${tasks.map((t) => r.each[t.key]).join(", ")}`).join("; ")}` });
-  for (const v of [0, 50, 100]) {
-    svg.append(el("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }), el("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, String(v)));
-  }
-  tasks.forEach((t, i) => svg.append(el("text", { x: x(i), y: H - 10, "text-anchor": i === 0 ? "start" : i === tasks.length - 1 ? "end" : "middle", class: "tick" }, t.name)));
-  const ends = lines.map((r) => y(r.each[tasks[tasks.length - 1].key]));
-  lines.forEach((r, n) => {
-    const tone = r.arm === "quilt" ? "var(--edit)" : "var(--run)";
-    const points = tasks.map((t, i) => [x(i), y(r.each[t.key]), r.each[t.key], t.name]);
-    svg.append(el("polyline", { points: points.map(([px, py]) => `${px},${py}`).join(" "), fill: "none", stroke: tone, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
-    for (const [px, py, value, name] of points) {
-      const dot = el("circle", { cx: px, cy: py, r: 4.5, fill: tone, stroke: "var(--surface)", "stroke-width": 2 });
-      dot.append(el("title", {}, `${r.system}, ${name}: ${value}`));
-      const hit = el("circle", { cx: px, cy: py, r: 12, fill: "transparent" });
-      hit.append(el("title", {}, `${r.system}, ${name}: ${value}`));
-      svg.append(dot, hit);
-    }
-    // the end of each line carries its name and value; nudged apart if the two ends are close
-    let ly = ends[n] + 4;
-    if (Math.abs(ends[0] - ends[1]) < 14) ly += (ends[n] <= ends[1 - n] && n === (ends[0] <= ends[1] ? 0 : 1) ? -7 : 7);
-    const last = points[points.length - 1];
-    svg.append(el("text", { x: last[0] + 12, y: ly, class: "name" }, `${r.system}  ${last[2]}`));
-    const first = points[0];
-    svg.append(el("text", { x: first[0], y: first[1] + (n === (lines[0].each[tasks[0].key] >= lines[1].each[tasks[0].key] ? 0 : 1) ? -10 : 18), "text-anchor": "start", class: "tick" }, String(first[2])));
+  const measures = [
+    ["score", "Score ↑", (v) => v.toFixed(0), 100],
+    ["interference", "Interference ↓", (v) => v.toFixed(2), null],
+    ["slowdown", "Slowdown ↓", (v) => `${v.toFixed(1)}×`, null],
+    ...(live ? [["dollars", "Cost ↓", (v) => `$${v.toFixed(2)}`, null]] : []),
+  ];
+  const panels = measures.map(([field, title, show, fixed]) => {
+    const W = 300, H = 150, left = 10, right = 46, top = 12, bottom = 24;
+    const values = lines.map((r) => tasks.map((t) => r.each[t.key][field]));
+    const most = fixed || Math.max(...values.flat(), 0.01) * 1.1;
+    const x = (i) => left + (i * (W - left - right)) / (tasks.length - 1), y = (v) => top + (1 - v / most) * (H - top - bottom);
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "scores", "aria-label": `${title} on each task: ${lines.map((r, n) => `${r.system} ${values[n].map(show).join(", ")}`).join("; ")}` });
+    svg.append(el("line", { x1: left, x2: W - right, y1: y(0), y2: y(0), stroke: "var(--grid)", "stroke-width": 1 }));
+    tasks.forEach((t, i) => svg.append(el("text", { x: x(i), y: H - 6, "text-anchor": i === 0 ? "start" : i === tasks.length - 1 ? "end" : "middle", class: "tick" }, t.name.replace("same ", ""))));
+    const ends = values.map((v) => y(v[v.length - 1]));
+    lines.forEach((r, n) => {
+      const tone = r.arm === "quilt" ? "var(--edit)" : "var(--run)";
+      const points = values[n].map((v, i) => [x(i), y(v), v, tasks[i].name]);
+      svg.append(el("polyline", { points: points.map(([px, py]) => `${px},${py}`).join(" "), fill: "none", stroke: tone, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+      for (const [px, py, value, name] of points) {
+        const dot = el("circle", { cx: px, cy: py, r: 4, fill: tone, stroke: "var(--surface)", "stroke-width": 2 });
+        const hit = el("circle", { cx: px, cy: py, r: 11, fill: "transparent" });
+        hit.append(el("title", {}, `${r.system}, ${name}: ${show(value)}`));
+        svg.append(dot, hit);
+      }
+      // only the end of each line carries a number; the two are nudged apart when close
+      const near = Math.abs(ends[0] - ends[1]) < 13, upper = ends[n] < ends[1 - n] || (ends[n] === ends[1 - n] && n === 0);
+      svg.append(el("text", { x: W - right + 8, y: ends[n] + 4 + (near ? (upper ? -6 : 6) : 0), class: "name" }, show(points[points.length - 1][2])));
+    });
+    return $("figure", { class: "panel" }, $("figcaption", {}, title), svg);
   });
-  document.getElementById("chart").replaceChildren(svg,
-    $("p", { class: "keys" }, ...lines.flatMap((r) => [$("span", { class: "key" }, $("i", { style: `background:var(--${r.arm === "quilt" ? "edit" : "run"})` }), r.system)])));
-  document.getElementById("chart-title").textContent = `Score on each task, as the agents' work overlaps more${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
+  document.getElementById("chart").replaceChildren(
+    $("p", { class: "keys" }, ...lines.map((r) => $("span", { class: "key" }, $("i", { style: `background:var(--${r.arm === "quilt" ? "edit" : "run"})` }), r.system))),
+    $("div", { class: "panels" }, ...panels));
+  document.getElementById("chart-title").textContent = `Each measure by task, as the agents' work overlaps more${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
 }
 
 function choose(name, key, at) {
