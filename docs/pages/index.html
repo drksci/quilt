@@ -100,6 +100,12 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 .term .quilt .by svg { width: 12px; height: 12px; flex: none; align-self: center; }
 .term .quilt .by b { font-weight: 600; white-space: nowrap; }
 .term .quilt .by span { color: var(--soft); font-size: 12px; }
+.term .folds { cursor: pointer; }
+.term .folds:not(.now):not(.open) .snip { display: none; }
+.snip .path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 8px; font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.snip .path span { border: 1px solid var(--grid); border-radius: var(--r); padding: 0 6px; background: var(--panel); }
+.snip .path span.bad { border-color: var(--bad); }
+.snip .path i { font-style: normal; color: var(--soft); }
 .snip { margin: 6px 0 0; border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
 .snip .name { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); padding: 2px 8px; background: var(--panel); display: flex; justify-content: space-between; gap: 8px; }
 .snip .src { height: auto; max-height: 190px; border: none; border-radius: 0; font-size: 11px; padding: 4px 0; }
@@ -215,7 +221,8 @@ function hunk(step, prev, want) {
       if (a > 0 && lines[a - 1].trim()) a--;
       look = (i) => (i >= from ? "new" : "");
     }
-    return { path, rows: lines.slice(a, b + 1).map((text, i) => ({ n: a + i + 1, text, look: look(a + i) })) };
+    const unit = (file.units || []).find((u) => u.body <= b && u.to >= a - 1);
+    return { path, unit: want === "holes" || !unit ? "" : unit.name, rows: lines.slice(a, b + 1).map((text, i) => ({ n: a + i + 1, text, look: look(a + i) })) };
   }
   return null;
 }
@@ -231,19 +238,19 @@ function events(arm) {
   for (const s of steps(arm)) {
     if (s.phase === "workspace") out.push({ t: s.start, who: s.who, kind: "cmd", text: `git worktree add wt/${s.who} -b ${s.who} && uv sync`, sub: `${s.seconds.toFixed(1)} s`, end: end(s) });
     else if (s.phase === "declare") {
-      if (quilt) out.push({ t: end(s), kind: "quilt", text: `git quilt plan ${plan}.toml`, flow: [`${holes.length} holes on branch ${s.who}`, "signatures with placeholder bodies"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole" });
+      if (quilt) out.push({ t: end(s), kind: "quilt", text: `git quilt plan ${plan}.toml`, flow: [`${holes.length} holes on branch ${s.who}`, "signatures with placeholder bodies"], hunk: hunk(s, prev, "holes"), caption: "dashed: a hole", end: end(s) + LINGER, onto: s.who });
       else out.push({ t: end(s), kind: "note", text: `The same placeholder functions are committed to main before the worktrees are made.` });
       seen(s);
     } else if (s.phase === "reserve") reserved.push(s);
     else if (s.phase === "merge") {
       const clash = (s.output || "").split("\n").find((l) => l.includes("CONFLICT")) || s.said;
-      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: `git merge ${s.who}`, sub: s.ok ? "merged" : clash, bad: !s.ok, good: s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict" });
+      if (!quilt) out.push({ t: end(s), who: s.who, kind: "cmd", text: `git merge ${s.who}`, sub: s.ok ? "merged" : clash, bad: !s.ok, good: s.ok, hunk: s.ok ? null : hunk(s, prev, "clash"), caption: "conflict", end: end(s) + LINGER, onto: "main" });
       else {
         const onto = plan && s.who !== plan ? plan : "main";
         const why = (s.said || "").match(/\((not checked: |checked with `[^`]*`, because )(.*)\)\.?$/);
         const checked = why && why[1].startsWith("checked");
         const flow = s.ok ? [`${s.who} → ${onto} ✓`, checked ? "tests run first: a signature changed" : "no tests needed"] : [`${s.who} conflicts with ${onto}`, "sent back to its agent"];
-        out.push({ t: end(s), who: s.who, kind: "quilt", text: `git quilt merge ${s.who}`, flow, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said });
+        out.push({ t: end(s), who: s.who, kind: "quilt", text: `git quilt merge ${s.who}`, flow, bad: !s.ok, hunk: s.ok ? hunk(s, prev) : null, caption: `now in ${onto}`, said: s.said, end: end(s) + LINGER, onto });
       }
       seen(s);
     } else {
@@ -264,6 +271,7 @@ function events(arm) {
 }
 
 const CD = /^(cd [^&;]+(&&|;)\s*)+/;
+const LINGER = 4;  // seconds of the replay a step's picture stays open
 const VERB = { Read: "Read", Grep: "Searched", Glob: "Searched", Edit: "Edited", Write: "Wrote", Bash: "Ran" };
 const NS = "http://www.w3.org/2000/svg";
 function mark(kind) {
@@ -276,8 +284,11 @@ function mark(kind) {
   svg.append(r);
   return svg;
 }
-function snippet(found, caption) {
-  return $("div", { class: "snip" }, $("div", { class: "name" }, $("span", {}, found.path), $("span", {}, caption || "")),
+function snippet(found, caption, onto) {
+  const where = $("div", { class: "path" }, $("span", {}, base(found.path)));
+  if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
+  if (onto) where.append($("i", {}, caption === "conflict" ? "✕" : "→"), $("span", { class: caption === "conflict" ? "bad" : "" }, onto));
+  return $("div", { class: "snip" }, where,
     $("div", { class: "src" }, ...found.rows.map((r) => $("div", { class: r.look }, $("i", {}, String(r.n)), $("span", {}, r.text || " ")))));
 }
 function turn(e) {
@@ -295,14 +306,15 @@ function turn(e) {
     return $("details", { class: "e tool later" }, $("summary", {}, `${e.who}: ${said} · ${e.seconds.toFixed(0)} s`), $("pre", {}, each.join("\n")));
   } else if (e.kind === "cmd") {
     put($("span", { class: "mono" }, `$ ${e.text}`), e.sub ? $("span", { class: "sub mono" + (e.bad ? " bad" : e.good ? " good" : "") }, e.sub) : null);
-    if (e.hunk) put(snippet(e.hunk, e.caption));
+    if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
   } else if (e.kind === "note") put(e.text);
   else if (e.kind === "quilt") {
     const line = (icon, what, why) => put($("div", { class: "by", title: e.said || e.text }, mark(icon), $("b", {}, what), $("span", {}, why)));
     if (e.flow) line(e.bad || /sent back/.test(e.flow[0]) ? "bad" : /✓/.test(e.flow[0]) ? "fill" : "hole", e.flow[0], e.flow[1]);
     for (const [hole, who] of e.pairs || []) line("hole", `${hole}()`, `reserved for ${who}`);
-    if (e.hunk) put(snippet(e.hunk, e.caption));
+    if (e.hunk) put(snippet(e.hunk, e.caption, e.onto));
   } else put(tag(), $("span", { class: "clip", title: e.text }, plain(e.text)), e.sub ? $("span", { class: "sub" }, e.sub) : null);
+  if (e.hunk) { row.classList.add("folds"); row.onclick = () => row.classList.toggle("open"); row.title = "Show or hide the file"; }
   return row;
 }
 
