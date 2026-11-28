@@ -719,3 +719,21 @@ def test_a_parked_fill_whose_check_still_fails_is_refused_and_nothing_bad_reache
     assert "run the check there, and merge again" in done.out
     assert "import newmod" not in repo.blob("main", "lib.py")
     assert repo.git("rev-parse", "main") != head and "one" in repo.branches()
+
+
+def test_a_word_in_a_changelog_does_not_send_a_fill_back(repo, tmp_path):
+    """`scale` is in the prose of a document, not in code that calls it, so nothing is re-run."""
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "notes.py": py_stub("notes", "maths.notes"),
+    }
+    scale = writes({"scale.py": "def scale(n, k):\n    return n * k\n"})
+    prose = waits_for(repo, "maths", "scale.py", "scale(n, k)") + (
+        "echo 'Call scale with a factor.' >> CHANGES.md\n"
+        + writes({"notes.py": "def notes(n):\n    return n\n"})
+    )
+    fills = [fill("fill-notes", prose, ["maths.notes"]), fill("fill-scale", scale, ["maths.scale"])]
+    done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
+    assert done.code == 0, done.both
+    assert "replan" not in {phase for phase, _ in phases(rows(done))}
+    assert "Call scale with a factor." in repo.blob("main", "CHANGES.md")

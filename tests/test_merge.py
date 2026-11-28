@@ -227,6 +227,7 @@ def test_a_fill_that_changes_a_signature_sends_the_fills_that_use_it_back(repo, 
     )
     # double's fill calls scale the way the plan first said, until it is told otherwise.
     (work / "double.sh").write_text(
+        f"until git -C {path} show maths:m.py | grep -q 'def scale(n, k)'; do sleep 0.1; done\n"
         "call='scale(n)'; [ -n \"$QUILT_NOTE\" ] && call='scale(n, 2)'\n"
         'sed -i "/def double/{n;s/raise .*/return $call/;s/return scale(n)/return $call/}" m.py\n'
         "git commit -qam 'Fill double' 2>/dev/null; true\n"

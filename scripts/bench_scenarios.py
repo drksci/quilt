@@ -309,7 +309,11 @@ AGENTS = {
 # A method layered on the agent (BMAD, Beads, Spec Kit and the like): a command run once in the
 # repository before any agent starts, and text put in front of every prompt. "default" is the agent
 # on its own; others are added here.
-HARNESSES = {"default": {"name": "default", "setup": "", "preface": ""}}
+HARNESSES = {
+    "default": {"name": "default", "setup": "", "preface": ""},
+    # The orchestrator also writes the shared seams, and every tool starts its agents from them.
+    "outline": {"name": "outline", "setup": "", "preface": ""},
+}
 AGENT, HARNESS = "claude", "default"
 
 
