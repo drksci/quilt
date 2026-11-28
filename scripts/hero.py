@@ -196,7 +196,9 @@ def cloth(reel: Reel, f: dict, tiles: list[dict]) -> None:
         given = LAY + 2.2 + (k - 1) * 0.5
         done = MERGE + 1.6 + f["merged"].get(k, k - 1) * 0.7
         if t["block"]:
-            reel.at(lay, code(t["bx"], t["by"], t["block"], ink["soft"], 10))
+            room = int(w / 6.1)
+            block = t["block"] if len(t["block"]) <= room else t["block"][: room - 1] + "…"
+            reel.at(lay, code(t["bx"], t["by"], block, ink["soft"], 10))
         short = (
             t["name"]
             if len(t["name"]) <= (w - 34) / 6.1
