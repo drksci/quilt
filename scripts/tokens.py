@@ -44,6 +44,18 @@ INK = {
 }
 
 
+# A flame graph is coloured by depth, not by role: embers at the base, flame at the tips.
+# (colour, the colour of text on it)
+FLAME = [
+    ("#4a1d96", "#ffffff"),
+    ("#8f1fa3", "#ffffff"),
+    ("#c21f6b", "#ffffff"),
+    ("#e0432f", "#ffffff"),
+    ("#ef7f1a", "#17143a"),
+    ("#f5b81f", "#17143a"),
+]
+
+
 def css() -> str:
     def block(mode: str) -> str:
         return " ".join(f"--{role}: {value};" for role, value in INK[mode].items())
@@ -52,6 +64,9 @@ def css() -> str:
         "/* Written by scripts/tokens.py. Change the colours there. */\n"
         f":root {{ color-scheme: light dark; {block('light')} }}\n"
         f"@media (prefers-color-scheme: dark) {{ :root {{ {block('dark')} }} }}\n"
+        + ":root { "
+        + " ".join(f"--flame-{i}: {c}; --on-flame-{i}: {t};" for i, (c, t) in enumerate(FLAME))
+        + " }\n"
     )
 
 

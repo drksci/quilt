@@ -376,7 +376,7 @@ function flame(arm) {
   const PHASE = { workspace: ["set up", "run"], fill: ["work", "edit"], replan: ["sent back", "read"], settle: ["settling conflicts", "bad"], merge: ["merge", "merge"] };
   for (const s of steps(arm)) {
     if (!PHASE[s.phase]) continue;
-    const phase = PHASE[s.phase], who = [s.who, phase[1]], turns = s.trace || [];
+    const phase = PHASE[s.phase], who = [called(s.who), phase[1]], turns = s.trace || [];
     let used = 0;
     for (const turn of turns) {
       add([phase, who, ["model", "model"]], turn.end - turn.start); used += turn.end - turn.start;
@@ -458,11 +458,11 @@ function build() {
       if (w < 0.5) continue;
       const y = (levels - 1 - level) * (fh + 1);
       const r = document.createElementNS(NS, "rect");
-      for (const [k, v] of Object.entries({ x: (x0 / widest) * W, y, width: Math.max(0.5, w - 0.7), height: fh, rx: 2, fill: `var(--${kind === "setup" ? "setup" : kind})` })) r.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ x: (x0 / widest) * W, y, width: Math.max(0.5, w - 0.7), height: fh, rx: 2, fill: `var(--flame-${Math.min(level, 5)})` })) r.setAttribute(k, v);
       const tip = document.createElementNS(NS, "title"); tip.textContent = `${name} · ${(x1 - x0).toFixed(1)} s`; r.append(tip); root.append(r);
       if (w > name.length * 6 + 8) {
         const text = document.createElementNS(NS, "text");
-        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: "#fff", "font-weight": 600 })) text.setAttribute(k, v);
+        for (const [k, v] of Object.entries({ x: (x0 / widest) * W + 4, y: y + 12, "font-size": 10, fill: `var(--on-flame-${Math.min(level, 5)})`, "font-weight": 600 })) text.setAttribute(k, v);
         text.textContent = name; root.append(text);
       }
     }
