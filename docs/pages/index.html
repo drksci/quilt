@@ -31,10 +31,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .sc:has(button[aria-pressed="true"]) { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
 .sc button { all: unset; cursor: pointer; padding: 2px 12px 10px; display: flex; flex-direction: column; flex: 1; }
 .sc button:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; border-radius: var(--r); }
-.sc .what { display: block; font-size: 13px; margin: 0 0 8px; flex: 1; }
-.sc .got { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
-.sc .got i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
-.sc .got .bad { color: var(--bad); font-weight: 600; }
+.sc .what { display: block; font-size: 13px; flex: 1; }
 .sc .at { display: flex; align-items: center; gap: 6px; padding: 9px 12px 4px; font-size: 12px; color: var(--soft); white-space: nowrap; }
 .sc .at a { color: var(--text); font-weight: 600; text-decoration: none; }
 .sc .at a:hover { text-decoration: underline; }
@@ -68,9 +65,13 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 .src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
 .src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .src .empty { color: var(--soft); padding: 10px; display: block; white-space: normal; font-family: inherit; }
-.head { display: flex; align-items: baseline; gap: 10px; white-space: nowrap; }
-.head h3 { margin: 0; }
-.head code { margin-left: auto; font-size: 12px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.head h3 { margin: 0; white-space: nowrap; }
+.screens { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 1px; }
+.screens button { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; padding: 1px 4px; background: transparent; border-color: transparent; color: var(--soft); }
+.screens button[aria-pressed="true"] { color: var(--text); border-color: var(--grid); box-shadow: none; background: var(--surface); }
+.screens svg { width: 12px; height: 10px; }
+.screens button.busy svg { color: var(--run); }
 .cond { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; color: var(--soft); margin: 4px 0 10px; }
 .cond > * + *::before { content: "·"; margin-right: 8px; opacity: .6; }
 .term { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r) var(--r) 0 0; height: 470px; overflow: auto;
@@ -166,7 +167,7 @@ td:first-child { font-weight: 600; padding-left: 8px; }
   <p class="soft" id="note" style="font-size:12.5px;margin-top:18px"></p>
 </main>
 <script>
-const ARMS = [["quilt", "quilt"], ["worktree", "A worktree per agent"]];
+const ARMS = [["quilt", "quilt"], ["worktree", "git worktree"]];
 const CARD = {
   disjoint: "Add four small functions, each to a different file.",
   fills: "Add a module of four functions. Each agent writes one, and adds a line to the changelog.",
@@ -285,6 +286,15 @@ function mark(kind) {
   svg.append(r);
   return svg;
 }
+function screen() {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 14 12"); svg.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(NS, "path");
+  path.setAttribute("d", "M1.5 1h11a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-6a.5.5 0 0 1 .5-.5ZM4.5 11h5M7 8v3");
+  for (const [k, v] of Object.entries({ fill: "none", stroke: "currentColor", "stroke-width": 1.2, "stroke-linecap": "round" })) path.setAttribute(k, v);
+  svg.append(path);
+  return svg;
+}
 function snippet(found, caption, onto) {
   const where = $("div", { class: "path" }, $("span", {}, base(found.path)));
   if (found.unit) where.append($("i", {}, "›"), $("span", {}, `${found.unit}()`));
@@ -376,7 +386,7 @@ function build() {
     const plan = scenario.plan;
     const tool = arm === "quilt"
       ? [`quilt ${v.quilt || ""}`.trim(), plan ? `git quilt plan ${plan}.toml` : "git quilt plan work.toml"]
-      : [`git ${v.git || ""} worktrees`.trim(), "git worktree add, uv sync, git merge"];
+      : [`git ${v.git || ""}`.trim(), "git worktree add, uv sync, git merge"];
     const asks = scenario.agents;
     // Two lines: what it is and the command; then the conditions, which are the same on both sides.
     const prompts = $("a", { href: "#" }, `the ${asks.length} prompts`);
@@ -387,8 +397,14 @@ function build() {
       const row = [...document.querySelectorAll(`#${arm}-term .user:not(.later)`)].pop();
       if (row) document.getElementById(`${arm}-term`).scrollTop = row.offsetTop - 8;
     };
-    const head = $("div", { class: "head" }, $("h3", {}, title), $("span", { class: "soft" }, tool[0].replace(/^quilt |^git /, "")), $("code", {}, tool[1]));
+    const screens = $("div", { class: "screens", role: "group", "aria-label": "Whose turns to show" }, ...["", ...scenario.agents.map((a) => a.branch)].map((name) => {
+      const b = $("button", { "data-who": name, "aria-pressed": name === only[arm], title: name ? `Show only ${name}` : "Show everything" }, screen(), name || "main");
+      b.onclick = () => { only[arm] = name; screens.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
+      return b;
+    }));
+    const head = $("div", { class: "head" }, $("h3", {}, title), screens);
     const start = $("div", { class: "cond" },
+      $("span", {}, tool[0]),
       $("span", {}, `${asks.length} × ${agent.replace(/ \([^)]*\)/, "")}`),
       v.harness && v.harness !== "none" ? $("span", {}, `harness ${v.harness}`) : null,
       $("span", {}, prompts));
@@ -468,7 +484,7 @@ function draw() {
   for (const [arm] of ARMS) {
     const result = scenario[arm], all = steps(arm), over = t >= result.wall_seconds;
     const done = all.filter((s) => end(s) <= t);
-    const refused = done.filter((s) => s.phase === "merge" && !s.ok).length;
+    const refused = done.filter((s) => (s.phase === "merge" && !s.ok) || s.phase === "replan").length;
     const turns = done.reduce((a, s) => a + (s.turns || 0), 0), cost = done.reduce((a, s) => a + (s.cost_usd || 0), 0);
     const tokens = done.reduce((a, s) => a + (s.tokens_out || 0), 0);
     const model = (all.find((s) => s.model) || {}).model;
@@ -478,6 +494,10 @@ function draw() {
       [over ? (result.main_passes ? "pass" : "FAIL") : "…", " tests on main", over ? (result.main_passes ? "good" : "bad") : ""]];
     document.getElementById(`${arm}-out`).replaceChildren(...line.map(([v, k, tone]) => $("span", { class: tone }, $("b", {}, v), k)));
     const term = document.getElementById(`${arm}-term`);
+    document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {
+      const who = b.dataset.who;
+      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "declare" || x.phase === "reserve")));
+    });
     let lastShown = null;
     term.classList.toggle("one", !!only[arm]);
     term.querySelectorAll(".e").forEach((row) => {
@@ -523,12 +543,7 @@ function choose(name, key, at) {
   document.querySelectorAll("#sets button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.set === set));
   document.getElementById("tabs").replaceChildren(...data.scenarios.map((sc) => {
     const what = CARD[sc.key] || sc.title;
-    const got = (arm, tone) => {
-      const r = sc[arm], n = r.merges_refused;
-      const extra = !r.main_passes ? ", main fails" : n && arm === "worktree" ? `, ${n} conflict${n > 1 ? "s" : ""}` : "";
-      return $("span", { class: r.main_passes ? "" : "bad" }, $("i", { style: `background:var(--${tone})` }), `${arm === "quilt" ? "quilt" : "worktrees"} ${r.wall_seconds.toFixed(0)} s${extra}`);
-    };
-    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what), $("span", { class: "got" }, got("quilt", "edit"), got("worktree", "run")));
+    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what));
     b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
     const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     icon.setAttribute("viewBox", "0 0 16 16"); icon.setAttribute("aria-hidden", "true");
