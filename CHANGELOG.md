@@ -37,3 +37,4 @@
 - On the replay page each worker is a numbered chip with a shell icon, and every quilt or git call is a chip followed by what it acted on and how it ended.
 - The quilt mark is three branches drawn as threads that twist together and part again, in its own pink, purple and cyan. Chips on the replay page have no fill.
 - The palette takes its hues from an early adventure game: cyan, yellow, blue, magenta, green and red over a deep violet night. Checked for colour-vision separation in both modes in the order the charts place them. Every picture and the page are redrawn from it.
+- The replay page calls the workers Agent 1 to Agent 4 and the plan branch "the plan", and says in a few words what each agent was asked. Branch names stay in tooltips.
