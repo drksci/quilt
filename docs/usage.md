@@ -427,6 +427,7 @@ quilt in /path/to/repo
 
   tracked files        3
   view                 overlay  (overlay mount: instant, dependencies shared)
+  ports                private  (pasta, inside the view's namespaces, gives each command its own localhost and keeps the outside network)
   shared with views    nothing untracked
   rule files found     none
   tool directories     none
