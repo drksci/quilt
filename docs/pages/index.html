@@ -185,11 +185,13 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .flame { width: 100%; height: auto; display: block; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
 .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
-table { width: 100%; max-width: 760px; border-collapse: collapse; font-size: 13px; border-top: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); }
+table { width: 100%; max-width: 900px; border-collapse: collapse; font-size: 13px; border-top: 1.5px solid var(--text); border-bottom: 1.5px solid var(--text); }
 th { text-align: left; font-size: 12.5px; font-weight: 600; padding: 7px 14px 7px 0; border-bottom: 1px solid var(--text); white-space: nowrap; }
 td { padding: 7px 14px 7px 0; white-space: nowrap; }
 td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 td.best { font-weight: 700; }
+tr.on td { background: var(--panel); }
+#tasks { max-width: 640px; }
 .legend { font-size: 12px; color: var(--soft); margin: 8px 0 10px; max-width: 760px; }
 .pair { display: grid; gap: 3px; min-width: 110px; }
 .pair div { display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -230,8 +232,10 @@ td.best { font-weight: 700; }
   <p class="soft" style="font-size:12px;margin-top:6px">Each chart reads from the bottom: all agent time, then the phase, the agent, what it was doing, and the tool. Both are on one scale.</p>
 
   <h2 id="sum-title">Benchmarks</h2>
-  <div style="overflow-x:auto"><table id="sum" aria-label="Benchmark results for each system and model"></table></div>
+  <div style="overflow-x:auto"><table id="sum" aria-label="Benchmark results for each combination that was run"></table></div>
   <p class="legend" id="sum-note"></p>
+  <div style="overflow-x:auto"><table id="tasks" aria-label="The tasks, by how much the agents overlap"></table></div>
+  <p class="legend">A pair shares a file or a function when both agents change it, and depends when one calls a function whose signature the other changes. With a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost.</p>
 
   <p class="soft" id="note" style="font-size:12.5px;margin-top:18px"></p>
 </main>
@@ -244,6 +248,8 @@ const CARD = {
   collision: "clamp should cope when low is above high. and tidy up slugify and chunks while you\u2019re there",
   signature: "make clamp\u2019s low and high keyword-only, and add tests for clamp",
 };
+// What each task tests, as how much the agents' work overlaps.
+const KIND = { disjoint: "independent", fills: "same file", collision: "same function", signature: "dependent" };
 const TASK = {
   "add-1": "Add _demo_1() to helpers.py", "add-2": "Add _demo_2() to config.py", "add-3": "Add _demo_3() to signals.py", "add-4": "Add _demo_4() to logging.py",
   "fill-slugify": "Write slugify(text)", "fill-initials": "Write initials(name)", "fill-clamp": "Write clamp(value, low, high)", "fill-chunks": "Write chunks(items, size)",
@@ -676,15 +682,16 @@ function summary() {
   if (!board) return;
   const cols = [
     ["Resolved", "up", (r) => r.resolved / r.tasks, (r) => `${r.resolved}/${r.tasks}`],
-    ["Clean merges", "up", (r) => r.clean / r.merges, (r) => `${r.clean}/${r.merges}`],
-    ["Time", "down", (r) => r.seconds, (r) => `${r.seconds.toFixed(1)} s`],
+    ["Interference", "down", (r) => r.interference, (r) => r.interference.toFixed(2)],
+    ["Slowdown", "down", (r) => r.slowdown, (r) => `${r.slowdown.toFixed(2)}×`],
     ["Cost", "down", (r) => r.dollars, (r) => (r.dollars === null ? "n/a" : `$${r.dollars.toFixed(2)}`)],
+    ["Score", "up", (r) => r.score, (r) => r.score.toFixed(0)],
   ];
-  const head = $("tr", {}, $("th", {}, "System"), $("th", {}, "Model"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
+  const head = $("tr", {}, $("th", {}, "Tool"), $("th", {}, "Agent"), $("th", {}, "Method"), $("th", {}, "Model"), ...cols.map(([name, way]) => $("th", { class: "num" }, `${name} ${way === "up" ? "↑" : "↓"}`)));
   const rows = board.rows.map((r) => {
-    const peers = board.rows.filter((x) => x.model === r.model);
+    const peers = board.rows.filter((x) => x.model === r.model && x.agent === r.agent && x.method === r.method);
     const row = $("tr", {}, $("td", {}, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), `${r.system} ${r.version}`)),
-      $("td", {}, r.model || "none", r.model ? null : $("span", { class: "soft" }, " (scripted edits)")));
+      $("td", {}, r.agent || "script"), $("td", {}, r.method || "none"), $("td", {}, r.model || "none"));
     for (const [, way, value, show] of cols) {
       const mine = value(r), all = peers.map(value).filter((v) => v !== null);
       const best = mine !== null && all.length > 1 && mine === (way === "up" ? Math.max(...all) : Math.min(...all)) && new Set(all).size > 1;
@@ -694,7 +701,11 @@ function summary() {
   });
   document.getElementById("sum").replaceChildren(head, ...rows);
   const a = board.about;
-  document.getElementById("sum-note").textContent = `${board.rows[0].tasks} tasks on ${a.repository} at ${a.commit}, ${a.agents} agents working at once on each, one run per task (${a.date}). Resolved: tasks whose tests pass on the main line at the end. Clean merges: merges that went in without a conflict or a refusal, of all attempted. Time: from the request to the last merge, mean per task. Cost: what the agents cost, mean per task. ↑ higher is better, ↓ lower is better; the better of two systems on the same model is in bold.`;
+  const pairs = a.pairs;
+  document.getElementById("tasks").replaceChildren(
+    $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
+    ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
+  document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
 }
 
 function choose(name, key, at) {
@@ -705,7 +716,7 @@ function choose(name, key, at) {
     const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what));
     b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
     const file = (sc.focus || [])[0] || "";
-    const at = $("div", { class: "at" }, octocat(), $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, `${sc.agents.length} agents`));
+    const at = $("div", { class: "at" }, octocat(), $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, KIND[sc.key] || ""));
     return $("div", { class: "sc" }, at, b);
   }));
   const v = data.versions || {};

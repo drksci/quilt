@@ -301,8 +301,9 @@ AGENTS = {
         "reader": "read_claude",
     },
 }
-# A method layered on the agent: a command run once in the repository before any agent starts,
-# and text put in front of every prompt. Only the plain case is defined; others are added here.
+# A method layered on the agent (BMAD, Beads, Spec Kit and the like): a command run once in the
+# repository before any agent starts, and text put in front of every prompt. Only the plain case
+# is defined; others are added here.
 HARNESSES = {"none": {"name": "none", "setup": "", "preface": ""}}
 AGENT, HARNESS = "claude", "none"
 
@@ -752,7 +753,13 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
     return out
 
 
-def main(repo: str, out: str, model: str | None, only: str) -> None:
+# A tool keeps the agents apart and brings their work together. Each is a function that runs one
+# scenario and returns what happened, and the key its result is stored under. To add one (another
+# worktree manager, Jujutsu workspaces, virtual branches), write its function and name it here.
+TOOLS = {"git-worktree": ("worktree", worktree_arm), "quilt": ("quilt", quilt_arm)}
+
+
+def main(repo: str, out: str, model: str | None, only: str, tools: list[str]) -> None:
     global LIVE
     LIVE = model
     repo = str(Path(repo).resolve())
@@ -792,7 +799,7 @@ def main(repo: str, out: str, model: str | None, only: str) -> None:
             {"branch": a["branch"], "told": asked.get(a["branch"], a["told"])}
             for a in scenario["agents"]
         ]
-        for name, arm in (("worktree", worktree_arm), ("quilt", quilt_arm)):
+        for name, arm in (TOOLS[tool] for tool in tools):
             start(scenario, repo, base, scratch)
             entry["start_files"] = files(repo, "HEAD", scenario.get("focus", []))
             entry[name] = arm(scenario, repo, scratch)
@@ -826,9 +833,26 @@ if __name__ == "__main__":
         "--model", default="sonnet", help="the model the agents use (default: sonnet)"
     )
     parser.add_argument(
-        "--harness", choices=sorted(HARNESSES), default="none", help="a method layered on the agent"
+        "--method",
+        "--harness",
+        dest="harness",
+        choices=sorted(HARNESSES),
+        default="none",
+        help="a method layered on the agent (default: none)",
+    )
+    parser.add_argument(
+        "--tool",
+        action="append",
+        choices=sorted(TOOLS),
+        help="a tool to run; give it more than once (default: all)",
     )
     parser.add_argument("--scenario", default="all", help="one scenario by its key, or all")
     given = parser.parse_args()
     AGENT, HARNESS = given.agent or AGENT, given.harness
-    main(given.repo, given.out, given.model if given.agent else None, given.scenario)
+    main(
+        given.repo,
+        given.out,
+        given.model if given.agent else None,
+        given.scenario,
+        given.tool or sorted(TOOLS),
+    )

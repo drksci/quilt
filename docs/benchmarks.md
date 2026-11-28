@@ -61,15 +61,41 @@ Four agents, each given a workspace and running one command, started together. M
 
 These are overlay views. A copied view, which a filesystem without copy-on-write gets, took 3.0 s and 223 MB to make for flask, and its commands then ran as fast as in the main checkout. A cloned view, on APFS, Btrfs or XFS, has not been measured.
 
-## Results table
+## What is varied, and what is measured
 
-`scripts/bench` ends by running `scripts/bench_table.py`, which reduces the logged runs to one row for each system and model and writes `docs/pages/leaderboard.json` for the replay page.
+A run is one combination of three things, and each is a table of adapters in `scripts/bench_scenarios.py`:
 
-| System | Model | Resolved ↑ | Clean merges ↑ | Time ↓ | Cost ↓ |
-|---|---|---|---|---|---|
-| quilt 0.1.0 | claude-sonnet-5-5 | 4/4 | 17/18 | 26.9 s | $0.35 |
-| git worktree 2.43.0 | claude-sonnet-5-5 | 3/4 | 11/17 | 37.7 s | $0.41 |
-| quilt 0.1.0 | none (scripted edits) | 4/4 | 17/19 | 7.0 s | n/a |
-| git worktree 2.43.0 | none (scripted edits) | 3/4 | 11/17 | 4.4 s | n/a |
+| Variable | Flag | What it is | Covered so far |
+|---|---|---|---|
+| Tool | `--tool` | what keeps the agents apart and brings their work together | quilt, git worktree |
+| Agent | `--agent` | the command-line agent that does the work | Claude Code |
+| Method | `--method` | a workflow layered on the agent, such as a multi-agent method | none |
 
-Four tasks on flask, four agents working at once on each, one run per task. Resolved counts tasks whose tests pass on the main line at the end. Clean merges counts merges that went in without a conflict or a refusal, of all attempted. Time is from the request to the last merge and cost is what the agents cost, each as a mean per task. One run per task is too few to put an interval on any figure.
+A task is one request given to four agents at once. It is described by how much the agents' work overlaps, counted over the six pairs of agents: how many pairs change the same file, how many change the same function, and in how many one agent calls a function whose signature the other changes.
+
+| Task | Agents | Pairs sharing a file | Pairs sharing a function | Pairs that depend |
+|---|---|---|---|---|
+| independent | 4 | 0/6 | 0/6 | 0/6 |
+| same file | 4 | 6/6 | 0/6 | 0/6 |
+| same function | 4 | 6/6 | 1/6 | 0/6 |
+| dependent | 4 | 3/6 | 0/6 | 1/6 |
+
+For each task four things are measured:
+
+- **Resolved**: 1 if the tests pass on the main line at the end, otherwise 0.
+- **Interference**: how often agents got in each other's way. Merges that conflicted or were refused, plus pieces of work an agent had to redo, per agent.
+- **Slowdown**: wall-clock time over the ideal, where the ideal is the time the slowest agent took for its own task. It is what the run would take if working side by side cost nothing.
+- **Cost**: what the agents cost in US dollars.
+
+The score is success weighted by time, modelled on "success weighted by path length" (SPL; Anderson et al., 2018, *On Evaluation of Embodied Navigation Agents*). For each task it is resolved × ideal time ÷ actual time; the score is the mean over the tasks, out of 100. A tool scores 100 only if every task ends with passing tests in the time the agents' own work takes. A task that ends with failing tests scores nothing, however fast it was.
+
+`scripts/bench` ends by running `scripts/bench_table.py`, which computes all of this from the logged runs and writes `docs/pages/leaderboard.json` for the replay page.
+
+| Tool | Agent | Method | Model | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |
+|---|---|---|---|---|---|---|---|---|
+| quilt 0.1.0 | Claude Code 2.1.332 | none | claude-sonnet-5-5 | 4/4 | 0.19 | 1.75× | $0.35 | 65 |
+| git worktree 2.43.0 | Claude Code 2.1.332 | none | claude-sonnet-5-5 | 3/4 | 0.75 | 2.73× | $0.41 | 33 |
+| quilt 0.1.0 | script | none | none | 4/4 | 0.31 | 3.52× | n/a | 38 |
+| git worktree 2.43.0 | script | none | none | 3/4 | 0.75 | 1.53× | n/a | 49 |
+
+Each task was run once, which is too few to put an interval on any figure. In the rows with a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost: quilt runs the repository's tests before a merge that changes a signature, and that dominates.

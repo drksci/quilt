@@ -2,17 +2,32 @@
 
     uv run python scripts/bench_table.py docs/pages
 
-One row for each system and model. The metrics follow the usual conventions for a
-benchmark of coding agents: a primary success rate, then secondary rates and costs,
-each as a mean over the tasks, with the direction that is better marked.
+One row for each combination that was run: the tool that keeps the agents apart, the
+agent, the method layered on it, and the model.
 
-  resolved      tasks whose tests pass on the main line at the end, of all tasks
-  clean merges  merges that went in without a conflict or a refusal, of all attempted
-  time          wall-clock seconds from the request to the last merge, mean per task
-  cost          what the agents cost in US dollars, mean per task (runs with a model)
+A task is one request given to several agents at once. It is described by how much the
+agents' work overlaps, counted over every pair of agents: the share of pairs that change
+the same file, that change the same function, and where one depends on a signature the
+other changes.
 
-It writes `leaderboard.json` beside the results for the page, and prints the same
-table as Markdown.
+What is measured for each task:
+
+  resolved      1 if the tests pass on the main line at the end, otherwise 0
+  interference  how often agents got in each other's way: merges that conflicted or were
+                refused, plus pieces of work an agent had to redo, per agent
+  slowdown      wall-clock time over the ideal, where the ideal is the time the slowest
+                agent took for its own task: what the run would take if working side by
+                side cost nothing
+  cost          what the agents cost in US dollars (runs with a model)
+
+The score is success weighted by time, after "success weighted by path length" (SPL;
+Anderson et al., 2018, "On Evaluation of Embodied Navigation Agents"): for each task,
+resolved times ideal over actual time, averaged over the tasks and given out of 100. A
+tool scores 100 only if every task ends with passing tests in the time the agents' own
+work takes. A task that ends with failing tests scores nothing, however fast it was.
+
+It writes `leaderboard.json` beside the results for the page, and prints the tables as
+Markdown.
 """
 
 from __future__ import annotations
@@ -23,56 +38,115 @@ from pathlib import Path
 
 SYSTEMS = {"quilt": "quilt", "worktree": "git worktree"}
 RUNS = {"results-live.json": True, "results.json": False}
+# Each task by construction: its name, and of the six pairs among four agents, how many
+# change the same file, change the same function, and depend on a changed signature.
+TASKS = {
+    "disjoint": ("independent", 0, 0, 0),
+    "fills": ("same file", 6, 0, 0),
+    "collision": ("same function", 6, 1, 0),
+    "signature": ("dependent", 3, 0, 1),
+}
+
+
+def ideal(result: dict) -> float:
+    """The time the slowest agent took for its own task, with nothing else in its way."""
+    return max((s["seconds"] for s in result["steps"] if s["phase"] == "fill"), default=0.0)
+
+
+def measure(result: dict, agents: int) -> dict:
+    steps = result["steps"]
+    clashes = sum(1 for s in steps if s["phase"] == "merge" and not s["ok"])
+    redone = sum(1 for s in steps if s["phase"] in ("settle", "replan"))
+    best, took = ideal(result), result["wall_seconds"]
+    return {
+        "resolved": 1 if result["main_passes"] else 0,
+        "interference": (clashes + redone) / agents,
+        "slowdown": took / best if best else 1.0,
+        "dollars": result.get("cost_usd") or 0.0,
+        "score": (100 * best / max(took, best) if best else 100.0) if result["main_passes"] else 0,
+    }
 
 
 def row(run: dict, arm: str, live: bool) -> dict:
-    results = [scenario[arm] for scenario in run["scenarios"]]
-    merges = [s for r in results for s in r["steps"] if s["phase"] == "merge"]
-    model = next((s["model"] for r in results for s in r["steps"] if s.get("model")), None)
+    scenarios = run["scenarios"]
+    each = {sc["key"]: measure(sc[arm], len(sc["agents"])) for sc in scenarios}
+    model = next((s["model"] for sc in scenarios for s in sc[arm]["steps"] if s.get("model")), None)
     versions = run.get("versions", {})
+
+    def mean(name: str) -> float:
+        return sum(m[name] for m in each.values()) / len(each)
+
     return {
         "system": SYSTEMS[arm],
         "arm": arm,
         "version": (versions.get(arm if arm == "quilt" else "git") or "").split(" ")[0],
         "model": model if live else None,
-        "agent": versions.get("agent") if live else None,
-        "tasks": len(results),
-        "resolved": sum(1 for r in results if r["main_passes"]),
-        "merges": len(merges),
-        "clean": sum(1 for s in merges if s["ok"]),
-        "seconds": sum(r["wall_seconds"] for r in results) / len(results),
-        "dollars": sum(r.get("cost_usd") or 0 for r in results) / len(results) if live else None,
+        "agent": (versions.get("agent") or "").split(" (")[0] if live else None,
+        "method": versions.get("harness") or "none",
+        "tasks": len(each),
+        "resolved": sum(m["resolved"] for m in each.values()),
+        "interference": mean("interference"),
+        "slowdown": mean("slowdown"),
+        "dollars": mean("dollars") if live else None,
+        "score": mean("score"),
+        "each": {key: round(m["score"]) for key, m in each.items()},
     }
 
 
 def table(folder: Path) -> dict:
-    rows, about = [], {}
+    rows, about, tasks = [], {}, []
     for name, live in RUNS.items():
         path = folder / name
         if not path.exists():
             continue
         run = json.loads(path.read_text())
         rows += [row(run, arm, live) for arm in SYSTEMS]
-        about = about or {
-            "repository": run.get("repository"),
-            "commit": run.get("commit"),
-            "date": run.get("versions", {}).get("date"),
-            "agents": len(run["scenarios"][0]["agents"]),
-        }
-    return {"about": about, "rows": rows}
+        if not about:
+            agents = len(run["scenarios"][0]["agents"])
+            pairs = agents * (agents - 1) // 2
+            about = {
+                "repository": run.get("repository"),
+                "commit": run.get("commit"),
+                "date": run.get("versions", {}).get("date"),
+                "agents": agents,
+                "pairs": pairs,
+            }
+            tasks = [
+                dict(
+                    zip(
+                        ("key", "name", "file", "function", "depend"),
+                        (sc["key"], *TASKS[sc["key"]]),
+                        strict=True,
+                    )
+                )
+                for sc in run["scenarios"]
+                if sc["key"] in TASKS
+            ]
+    return {"about": about, "tasks": tasks, "rows": rows}
 
 
 def markdown(board: dict) -> str:
+    pairs = board["about"]["pairs"]
     lines = [
-        "| System | Model | Resolved ↑ | Clean merges ↑ | Time ↓ | Cost ↓ |",
-        "|---|---|---|---|---|---|",
+        "| Task | Agents | Pairs sharing a file | Pairs sharing a function | Pairs that depend |",
+        "|---|---|---|---|---|",
+    ]
+    lines += [
+        f"| {t['name']} | {board['about']['agents']} | {t['file']}/{pairs} | {t['function']}/{pairs} "
+        f"| {t['depend']}/{pairs} |"
+        for t in board["tasks"]
+    ]
+    lines += [
+        "",
+        "| Tool | Agent | Method | Model | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in board["rows"]:
         cost = f"${r['dollars']:.2f}" if r["dollars"] is not None else "n/a"
         lines.append(
-            f"| {r['system']} {r['version']} | {r['model'] or 'none (scripted edits)'} "
-            f"| {r['resolved']}/{r['tasks']} | {r['clean']}/{r['merges']} "
-            f"| {r['seconds']:.1f} s | {cost} |"
+            f"| {r['system']} {r['version']} | {r['agent'] or 'script'} | {r['method']} "
+            f"| {r['model'] or 'none'} | {r['resolved']}/{r['tasks']} | {r['interference']:.2f} "
+            f"| {r['slowdown']:.2f}× | {cost} | {r['score']:.0f} |"
         )
     return "\n".join(lines)
 
