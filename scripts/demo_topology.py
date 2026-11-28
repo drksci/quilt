@@ -16,6 +16,7 @@ from html import escape
 from pathlib import Path
 
 from bench_charts import FONT, INK, patches, text
+from tokens import ICONS
 
 MONO = 'font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"'
 W = 900
@@ -64,8 +65,11 @@ class Page:
         )
 
     def svg(self, h: int, label: str) -> str:
+        return self.svg_sized(W, h, label)
+
+    def svg_sized(self, w: int, h: int, label: str) -> str:
         return (
-            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {h}" width="{W}" {FONT} '
+            f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" {FONT} '
             f'role="img" aria-label="{escape(label)}">{"".join(self.out)}</svg>\n'
         )
 
@@ -460,6 +464,263 @@ def breaks(data: dict, mode: str) -> str:
     )
 
 
+def icon(p: Page, name: str, x, y, size=22, tone="edit") -> None:
+    """One of the project's icons (scripts/tokens.py), inline, in a role's colour."""
+    p.out.append(
+        f'<g transform="translate({x} {y}) scale({size / 16:.4f})" color="{p.ink[tone]}">'
+        f"{ICONS[name]}</g>"
+    )
+
+
+def flow_steps(data: dict) -> list[dict]:
+    """The seven steps, in the words the README and the pages use."""
+    s = pick(data, "fills")
+    again = next(t for t in pick(data, "signature")["quilt"]["steps"] if t["phase"] == "replan")
+    changed = re.findall(r"`(clamp\([^`]*)`", again["said"])[1]
+    return [
+        dict(
+            n=1,
+            icon="info",
+            tone="soft",
+            lines=["A request", "arrives"],
+            note="add proxy=",
+            mono=True,
+        ),
+        dict(
+            n=2,
+            icon="plan",
+            tone="edit",
+            lines=["Outline the", "shared patches"],
+            note="# quilt:patch",
+            tone2="stitch",
+            mono=True,
+        ),
+        dict(
+            n=3,
+            icon="branch",
+            tone="edit",
+            lines=["Branch out,", "a view each"],
+            note="Agent 1 to 4",
+        ),
+        dict(
+            n=4,
+            icon="patch",
+            tone="merge",
+            lines=["Each agent", "fills its patch"],
+            note=f"def {patches(s)[0]['name']}()",
+            mono=True,
+        ),
+        dict(
+            n=5,
+            icon="join",
+            tone="merge",
+            lines=["Merge each fill,", "no checks"],
+            note="CHANGES.rst kept",
+            mono=True,
+        ),
+        dict(
+            n=6,
+            icon="update",
+            tone="edit",
+            lines=["Checks run,", "callers update"],
+            note="clamp(" + changed.split("*, ")[-1].split(")")[0] + ")",
+            mono=True,
+        ),
+        dict(
+            n=7,
+            icon="merge",
+            tone="merge",
+            lines=["Plan merges as", "one change"],
+            note="no stand-in left",
+        ),
+    ]
+
+
+def fork_arrow(p: Page, x, y1, y2, tone="edit") -> None:
+    """A vertical arrow, with its head at y2 (down if y2 is below y1)."""
+    d = 1 if y2 > y1 else -1
+    p.out.append(
+        f'<path d="M{x} {y1} L{x} {y2 - d} m-4 {-6 * d} l4 {6 * d} l4 {-6 * d}" fill="none" '
+        f'stroke="{p.ink[tone]}" stroke-width="1.5"/>'
+    )
+
+
+WORKTREE = (
+    (1, ["no outline:", "each agent", "guesses the shape"]),
+    (2, ["a full copy each,", "dependencies", "installed again"]),
+)
+
+
+def flow(data: dict, mode: str) -> str:
+    """The seven steps from a request to the main line, left to right, with the update loop below step 5."""
+    steps = flow_steps(data)
+    p = Page(mode)
+    w, h, gap = 130, 100, 24
+    main = [0, 1, 2, 3, 4, 6]  # step 6 hangs below step 5, not in the row
+
+    def card(x, y, st, dashed=False) -> None:
+        p.box(
+            x,
+            y,
+            w,
+            h,
+            "soft" if dashed else "grid",
+            "panel",
+            "4 3" if dashed else "",
+            r=8,
+            opacity=1,
+        )
+        icon(p, st["icon"], x + 10, y + 10, 22, st["tone"])
+        p.say(x + w - 10, y + 26, str(st["n"]), "soft", 12, "end", "600")
+        for j, line in enumerate(st["lines"]):
+            p.say(x + 10, y + 52 + j * 15, line, "text", 12.5, weight="600")
+        if st.get("mono"):
+            p.code(x + 10, y + h - 10, st["note"], st.get("tone2", "soft"), 9)
+        else:
+            p.say(x + 10, y + h - 10, st["note"], "soft", 9.5)
+
+    for k, i in enumerate(main):
+        x = k * (w + gap)
+        card(x, 0, steps[i])
+        if k:
+            p.arrow(x - gap + 3, x - 2, h / 2)
+    # step 6 below step 5: out and back, drawn as a loop
+    x5 = 4 * (w + gap)
+    y6 = 158
+    card(x5, y6, steps[5], dashed=True)
+    fork_arrow(p, x5 + 36, h, y6 - 1)
+    fork_arrow(p, x5 + w - 36, y6, h + 1)
+    p.say(x5 - 10, y6 + 44, "only if a signature", "soft", 10.5, "end")
+    p.say(x5 - 10, y6 + 58, "changes: checks run first", "soft", 10.5, "end")
+    # what a worktree per agent does at steps 2 and 3
+    p.say(0, 136, "with a worktree each:", "run", 11, weight="600")
+    for i, lines in WORKTREE:
+        x = i * (w + gap)
+        p.line(x + w / 2, h + 2, x + w / 2, 142, "run", "3 3")
+        p.box(x, 142, w, 54, "run", "run", r=6, opacity=0.1)
+        for j, line in enumerate(lines):
+            p.say(x + 10, 158 + j * 13, line, "text", 10.5)
+    return p.svg(
+        y6 + h + 8,
+        "How a request flows, in seven steps. 1: a request arrives. 2: outline the shared patches. 3: branch out, a view each. 4: each agent fills its patch. 5: merge each fill, with no checks. 6, only if a signature changes: checks run and callers update, then back to merging. 7: the plan merges as one change. With a worktree each, there is no outline, so each agent guesses the shape, and each gets a full copy with its dependencies installed again.",
+    )
+
+
+def flow_tall(data: dict, mode: str) -> str:
+    """The same seven steps, top to bottom, for a phone: 360 units wide, so text stays readable."""
+    steps = flow_steps(data)
+    p = Page(mode)
+    w, h = 316, 60
+    one = {
+        1: "A request arrives",
+        2: "Outline the shared patches",
+        3: "Branch out, a view each",
+        4: "Each agent fills its patch",
+        5: "Merge each fill, no checks",
+        6: "Checks run, callers update",
+        7: "Plan merges as one change",
+    }
+    y = 0
+    ys: dict[int, float] = {}
+    notes = {2: WORKTREE[0][1], 3: WORKTREE[1][1]}
+    for st in steps:
+        n = st["n"]
+        x = 48 if n == 6 else 0
+        cw = w - 48 if n == 6 else w
+        ys[n] = y
+        p.box(
+            x,
+            y,
+            cw,
+            h,
+            "soft" if n == 6 else "grid",
+            "panel",
+            "4 3" if n == 6 else "",
+            r=8,
+            opacity=1,
+        )
+        icon(p, st["icon"], x + 12, y + 19, 22, st["tone"])
+        p.say(x + 48, y + 25, f"{n}  {one[n]}", "text", 13, weight="600")
+        if n == 6:
+            p.say(x + 48, y + 44, "only if a signature changes", "soft", 10.5)
+        elif st.get("mono"):
+            p.code(x + 48, y + 44, st["note"], st.get("tone2", "soft"), 10)
+        else:
+            p.say(x + 48, y + 44, st["note"], "soft", 10.5)
+        y += h
+        if n in notes:
+            p.box(48, y + 4, w - 48, 36, "run", "run", r=6, opacity=0.1)
+            p.say(58, y + 19, "with a worktree each:", "run", 10.5, weight="600")
+            p.say(58, y + 33, " ".join(notes[n]), "text", 10.5)
+            y += 44
+        y += 22
+    for a, b in ((1, 2), (2, 3), (3, 4), (4, 5)):
+        fork_arrow(p, 24, ys[a] + h, ys[b] - 1, "soft")
+    fork_arrow(p, 24, ys[5] + h, ys[7] - 1, "soft")
+    mid6 = ys[6] + h / 2
+    mid5 = ys[5] + h / 2
+    edit = p.ink["edit"]
+    p.out.append(
+        f'<path d="M24 {mid6} L47 {mid6} m-6 -4 l6 4 l-6 4" fill="none" stroke="{edit}" stroke-width="1.5"/>'
+    )
+    p.out.append(
+        f'<path d="M{w} {mid6} L{w + 22} {mid6} L{w + 22} {mid5} L{w + 2} {mid5} m6 -4 l-6 4 l6 4" '
+        f'fill="none" stroke="{edit}" stroke-width="1.5"/>'
+    )
+    return p.svg_sized(
+        360,
+        ys[7] + h + 2,
+        "How a request flows, in seven steps, top to bottom: a request arrives; outline the shared patches; branch out, a view each; each agent fills its patch; merge each fill with no checks; only if a signature changes, checks run and callers update, then back to merging; the plan merges as one change. With a worktree each there is no outline and each agent gets a full copy.",
+    )
+
+
+def request(data: dict, mode: str) -> str:
+    """Step 1: a request arrives, as the README quotes it."""
+    p = Page(mode)
+    p.box(0, 0, 440, 56, "grid", "surface", r=12, opacity=1)
+    p.code(16, 24, "add a `proxy=` argument everywhere", "text", 12)
+    p.code(16, 42, "`proxies=` is accepted, and deprecate `proxies`", "text", 12)
+    p.arrow(452, 500, 28)
+    p.say(512, 24, "four parts", "text", 12, weight="600")
+    p.say(512, 42, "the client, the top-level functions, the command line, the docs", "soft", 11)
+    return p.svg(
+        62,
+        "A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs.",
+    )
+
+
+def done(data: dict, mode: str) -> str:
+    """Step 7: with no patch open, the plan branch merges into the main line once."""
+    s = pick(data, "fills")
+    p = Page(mode)
+    names = [f["name"] for f in patches(s)]
+    box_h = 20 + 22 * len(names)
+    for x, title, tone in ((0, "plan branch", "quilt"), (570, "main line", "merge")):
+        p.say(x, 14, title, "soft", 11)
+        p.box(x, 24, 330, box_h, tone, tone, r=6)
+        for j, n in enumerate(names):
+            p.code(x + 12, 46 + j * 22, f"def {n}()", "text", 10.5)
+            p.say(x + 318, 46 + j * 22, "filled", "merge", 10.5, "end", "600")
+    mid = 24 + box_h / 2
+    p.arrow(338, 562, mid, "merge")
+    p.say(450, mid - 8, "merges as one change", "merge", 12, "middle", "600")
+    p.say(450, mid + 14, "no patch open", "soft", 10.5, "middle")
+    y = 24 + box_h + 24
+    p.say(0, y, "✓", "good", 13, weight="700")
+    p.say(
+        18,
+        y,
+        "no quilt:patch comment and no stand-in reaches the main line",
+        "text",
+        11.5,
+        weight="600",
+    )
+    return p.svg(
+        y + 10,
+        "With no patch open, the plan branch merges into the main line as one change. The four functions are filled, and no quilt:patch comment or stand-in reaches the main line.",
+    )
+
+
 def tracked(data: dict, mode: str) -> str:
     """One patch before and after its function is renamed and moved: the marker goes with it."""
     s = pick(data, "fills")
@@ -498,6 +759,9 @@ def tracked(data: dict, mode: str) -> str:
 
 
 PICTURES = {
+    "request": request,
+    "flow": flow,
+    "flow-tall": flow_tall,
     "topology": topology,
     "patches": patches_picture,
     "views": views,
@@ -505,6 +769,7 @@ PICTURES = {
     "conflict": conflict,
     "breaks": breaks,
     "tracked": tracked,
+    "done": done,
 }
 
 if __name__ == "__main__":

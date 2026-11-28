@@ -37,9 +37,18 @@ Take a real request from [httpx](https://github.com/encode/httpx/commit/f8981f3d
 
 > add a `proxy=` argument everywhere `proxies=` is accepted, and deprecate `proxies`
 
+quilt takes it in seven steps. Step 1 is the request, above; steps 2 to 7 follow.
+
+<picture>
+<source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="docs/img/flow-tall-dark.svg">
+<source media="(max-width: 640px)" srcset="docs/img/flow-tall-light.svg">
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/flow-dark.svg">
+<img alt="The request flows in seven steps: 1, a request arrives. 2, outline the shared patches. 3, branch out, a view each. 4, each agent fills its patch. 5, merge each fill, no checks. 6, only if a signature changes, checks run and callers update, then back to merging. 7, the plan merges as one change. With a worktree each there is no outline, and each agent gets a full copy with its dependencies installed again." src="docs/img/flow-light.svg" width="100%">
+</picture>
+
 Four agents: the client, the top-level functions, the command line, the docs. The top-level functions call `Client(proxy=...)`. The client's agent has not written that yet.
 
-**1. Stub the seams.** Before anyone starts, the shared pieces go in with their final shape and a stand-in body. quilt calls each one a patch and tracks it by its comment.
+**2. Outline the shared patches (stub the seams).** Before anyone starts, the shared pieces go in with their final shape and a stand-in body. quilt calls each one a patch and tracks it by its comment.
 
 ```python
 # httpx/_types.py
@@ -67,11 +76,11 @@ cache:
   max_items: 0
 ```
 
-**2. Give each agent a view.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
+**3. Branch out, a view each.** A view is a thin layer over the one repository. The installed dependencies are already there, so nobody waits for an install.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="quilt keeps one repository and gives each of four agents a thin layer that holds only what that agent changed. git worktree gives each agent a full copy of the repository, including its installed dependencies." src="docs/img/topology-light.svg" width="100%"></picture>
 
-**3. Merge as each finishes.** Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first and the agents that call it are told.
+**4 to 7. Each agent fills its patch; merge each fill, no checks.** Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first, the agents that call it are out of date and update, and when no patch is open the plan merges as one change.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 

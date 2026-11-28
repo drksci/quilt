@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added a `flow` picture of the seven steps from a request to the main line (with a tall version for phones), placed in the README, on the landing page and at the top of "The parts together", plus `request` and `done` pictures, so each step on the design page has a heading and a picture.
 - Added two README pictures, `conflict` and `breaks`, drawn from the recorded runs: four agents on one changelog, and a signature change, each with a worktree each beside quilt. `breaks` replaces `signature`.
 - Added `git quilt survey`, which measures collisions in a repository's history by file, by unit and under a rule per kind of shared surface (code, list, derived, opaque), the shape of each commit, and how often a later commit uses a unit an earlier one added.
 - Fixed the coverage figure in `survey`: a file with a grammar but no named unit (Markdown, TOML) no longer counts as split into units. On flask the figure moves from 93.6% to 49.5%.

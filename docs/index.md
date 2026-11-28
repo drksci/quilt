@@ -14,6 +14,15 @@ title: Many agents, one repository
 </div>
 </div>
 
+<section class="idea wide" id="flow">
+<div>
+<h2>How it flows</h2>
+<p>A request is outlined as patches, each agent gets a view and fills one, and each fill merges when it is done. A change to a signature has its checks run first.</p>
+<a href="design#the-parts-together">Each step, with its picture</a>
+</div>
+<picture class="flow"><source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/flow-tall-dark.svg"><source media="(max-width: 640px)" srcset="img/flow-tall-light.svg"><source media="(prefers-color-scheme: dark)" srcset="img/flow-dark.svg"><img alt="The request flows in seven steps: a request arrives; outline the shared patches; branch out, a view each; each agent fills its patch; merge each fill, no checks; only if a signature changes, checks run and callers update; the plan merges as one change." src="img/flow-light.svg"></picture>
+</section>
+
 <section class="idea">
 <div>
 <small>1 · A view</small>
