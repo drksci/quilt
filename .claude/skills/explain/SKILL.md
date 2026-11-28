@@ -53,12 +53,12 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 | Token | Means | Light | Dark |
 |---|---|---|---|
 | `model` | a turn of the model | `#0097a7` | `#19a9b8` |
-| `read` | reading and searching | `#e0a800` | `#bf8f14` |
+| `read` | reading and searching | `#f0a400` | `#dda01f` |
 | `edit` | editing; and quilt itself in a comparison | `#2f62e6` | `#4f80f5` |
 | `run` | running a command; setting up; a worktree per agent in a comparison | `#c019b2` | `#d348c8` |
-| `merge` | merged, filled, done | `#00b383` | `#19b98a` |
-| `bad` | a conflict, a refusal, a failing test | `#c81e3a` | `#e2485c` |
-| `good` | a passing test | `#0a8a3c` | `#3ecf6a` |
+| `merge` | merged, filled, done | `#10b981` | `#34d399` |
+| `bad` | a conflict, a refusal, a failing test | `#f04a5f` | `#fb7185` |
+| `good` | a passing test | `#16a34a` | `#4ade80` |
 | `text`, `soft`, `grid`, `panel`, `surface` | the page | | |
 
 - **The hues are an early adventure game's.** Cyan, yellow, blue, magenta, green and red over a deep violet night, each bright enough to read and far enough apart to tell from its neighbours.
@@ -66,7 +66,7 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 - **Colour is for data.** Text is `text` or `soft`. The exceptions are a status word (`merged`, `CONFLICT`) and white text on a filled mark.
 - **Bright, not grey.** Grey is for structure: gridlines, panels, secondary text. Nothing that carries meaning is grey, because grey reads as "unimportant" and the eye skips it.
 - **A flame graph is coloured by depth.** Embers at the base, flame at the tips, from the `FLAME` ramp in `scripts/tokens.py`. Its colours say how deep a frame is and nothing else; the name is on the frame.
-- **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. This palette passes the colour-vision checks in both modes in the order the charts place colours side by side; a new adjacency has to be checked again.
+- **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. The four colours that sit side by side in charts (`model`, `read`, `edit`, `run`) pass the colour-vision checks in both modes in that order. `merge`, `bad` and `good` are status colours: a red and a green that some readers cannot tell apart, so each always comes with its word and its icon.
 - **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
 
 ## Names
@@ -74,6 +74,9 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 A name on screen is one short everyday word: plan, assign, merge, retry, tested. No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
 
 ## Controls
+
+How something ended is a badge: a word on a light tint of its colour (`merged`, `conflict`), in the manner of shadcn's Badge. Status colours are light and clear, never heavy or dark.
+
 
 A button, a slider, a toggle, a card: take the look and the behaviour from an established kit, shadcn/ui first, then Tailwind's defaults, and write it in the page's plain CSS with the tokens. The playback row is shadcn's ghost icon button and Slider. Do not invent a control or an interaction when a known one fits. Where nothing fits and something new seems needed, ask the owner before building it.
 
