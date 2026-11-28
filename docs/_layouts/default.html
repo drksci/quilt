@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% if page.title %}{{ page.title }} · {% endif %}quilt</title>
+<meta name="description" content="{{ site.description }}">
+<link rel="icon" href="{{ '/pages/logo.svg' | relative_url }}">
+<link rel="stylesheet" href="{{ '/pages/tokens.css' | relative_url }}">
+<style>
+/* The documentation, set as GitHub sets a rendered Markdown file. Colours come from tokens.css. */
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--text);
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+a { color: var(--edit); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.top { border-bottom: 1px solid var(--grid); background: var(--panel); }
+.top div { max-width: 912px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 14px; }
+.top .home { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); margin-right: auto; }
+.top img { width: 20px; height: 20px; }
+.top a[aria-current] { color: var(--text); font-weight: 600; }
+main { max-width: 912px; margin: 0 auto; padding: 24px 16px 64px; }
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 24px 0 16px; }
+h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 0; }
+h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); }
+h3 { font-size: 1.25em; }
+p, ul, ol, table, pre, blockquote { margin: 0 0 16px; }
+ul, ol { padding-left: 2em; }
+li + li { margin-top: .25em; }
+code { font: 85%/1.45 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; background: var(--panel); border-radius: 6px; padding: .2em .4em; }
+pre { background: var(--panel); border-radius: 6px; padding: 16px; overflow: auto; }
+pre code { background: none; padding: 0; font-size: 85%; }
+table { border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; }
+th, td { border: 1px solid var(--grid); padding: 6px 13px; text-align: left; }
+th { font-weight: 600; background: var(--panel); }
+blockquote { padding: 0 1em; color: var(--soft); border-left: .25em solid var(--grid); }
+img { max-width: 100%; }
+hr { height: 1px; border: 0; background: var(--grid); margin: 24px 0; }
+footer { max-width: 912px; margin: 0 auto; padding: 0 16px 40px; font-size: 12px; color: var(--soft); }
+</style>
+</head>
+<body>
+<nav class="top" aria-label="quilt"><div>
+  <a class="home" href="{{ '/' | relative_url }}"><img src="{{ '/pages/logo.svg' | relative_url }}" alt="">quilt</a>
+  <a href="{{ '/pages/' | relative_url }}">Replays</a>
+  <a href="{{ '/usage' | relative_url }}"{% if page.name == 'usage.md' %} aria-current="page"{% endif %}>Usage</a>
+  <a href="{{ '/design' | relative_url }}"{% if page.name == 'design.md' %} aria-current="page"{% endif %}>Design</a>
+  <a href="{{ '/benchmarks' | relative_url }}"{% if page.name == 'benchmarks.md' %} aria-current="page"{% endif %}>Benchmarks</a>
+  <a href="{{ '/status' | relative_url }}"{% if page.name == 'status.md' %} aria-current="page"{% endif %}>Status</a>
+  <a href="https://github.com/drksci/quilt">GitHub</a>
+</div></nav>
+<main>
+{{ content }}
+</main>
+<footer>This page is <a href="https://github.com/drksci/quilt/blob/main/docs/{{ page.path }}">docs/{{ page.path }}</a> in the repository.</footer>
+</body>
+</html>
