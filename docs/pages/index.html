@@ -190,6 +190,12 @@ th { text-align: left; font-size: 12.5px; font-weight: 600; padding: 7px 14px 7p
 td { padding: 7px 14px 7px 0; white-space: nowrap; }
 td.num, th.num { font-variant-numeric: tabular-nums; text-align: right; }
 td.best { font-weight: 700; }
+.charted { font-size: 13px; font-weight: 600; margin: 22px 0 6px; }
+.scores { width: 100%; max-width: 640px; height: auto; display: block; }
+.scores .tick { font-size: 11px; fill: var(--soft); font-variant-numeric: tabular-nums; }
+.scores .name { font-size: 12px; font-weight: 600; fill: var(--text); }
+.keys { display: flex; gap: 16px; font-size: 12px; color: var(--soft); margin: 4px 0 14px 34px; }
+.keys .key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
 tr.on td { background: var(--panel); }
 #tasks { max-width: 640px; }
 .legend { font-size: 12px; color: var(--soft); margin: 8px 0 10px; max-width: 760px; }
@@ -234,6 +240,8 @@ tr.on td { background: var(--panel); }
   <h2 id="sum-title">Benchmarks</h2>
   <div style="overflow-x:auto"><table id="sum" aria-label="Benchmark results for each combination that was run"></table></div>
   <p class="legend" id="sum-note"></p>
+  <h3 class="charted" id="chart-title"></h3>
+  <div id="chart"></div>
   <div style="overflow-x:auto"><table id="tasks" aria-label="The tasks, by how much the agents overlap"></table></div>
   <p class="legend">A pair shares a file or a function when both agents change it, and depends when one calls a function whose signature the other changes. With a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost.</p>
 
@@ -693,7 +701,7 @@ function summary() {
     // short values; the version of each is on hover
     const agent = r.agent ? r.agent.replace(/ [\d.]+$/, "") : "script";
     const row = $("tr", {}, $("td", { title: `${r.system} ${r.version}` }, $("span", { class: `chip ${r.arm === "quilt" ? "q" : ""}` }, icon(r.arm === "quilt" ? "quilt" : "branch"), r.system)),
-      $("td", { title: r.agent || "a script that makes fixed edits, with no model" }, agent), $("td", { title: r.model || "no model" }, r.short || "none"), $("td", {}, r.method || "none"));
+      $("td", { title: r.agent || "a script that makes fixed edits, with no model" }, agent), $("td", { title: r.model || "no model" }, r.short || "none"), $("td", {}, r.method || "default"));
     for (const [, way, value, show] of cols) {
       const mine = value(r), all = peers.map(value).filter((v) => v !== null);
       const best = mine !== null && all.length > 1 && mine === (way === "up" ? Math.max(...all) : Math.min(...all)) && new Set(all).size > 1;
@@ -704,10 +712,49 @@ function summary() {
   document.getElementById("sum").replaceChildren(head, ...rows);
   const a = board.about;
   const pairs = a.pairs;
+  drawScores();
   document.getElementById("tasks").replaceChildren(
     $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
     ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
   document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
+}
+
+// Score by task for each tool, on the run with a model where there is one. Two lines over the
+// tasks in order of overlap: thin lines, ringed markers, the ends labelled, a tooltip on each point.
+function drawScores() {
+  const live = board.rows.some((r) => r.model);
+  const lines = board.rows.filter((r) => (live ? r.model : true)).slice(0, 2);
+  const tasks = board.tasks, W = 640, H = 230, left = 34, right = 128, top = 14, bottom = 34;
+  const x = (i) => left + (i * (W - left - right)) / (tasks.length - 1), y = (v) => top + (1 - v / 100) * (H - top - bottom);
+  const el = (tag, attrs, text) => { const node = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v); if (text !== undefined) node.textContent = text; return node; };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", class: "scores", "aria-label": `Score on each task: ${lines.map((r) => `${r.system} ${tasks.map((t) => r.each[t.key]).join(", ")}`).join("; ")}` });
+  for (const v of [0, 50, 100]) {
+    svg.append(el("line", { x1: left, x2: W - right, y1: y(v), y2: y(v), stroke: "var(--grid)", "stroke-width": 1 }), el("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end", class: "tick" }, String(v)));
+  }
+  tasks.forEach((t, i) => svg.append(el("text", { x: x(i), y: H - 10, "text-anchor": i === 0 ? "start" : i === tasks.length - 1 ? "end" : "middle", class: "tick" }, t.name)));
+  const ends = lines.map((r) => y(r.each[tasks[tasks.length - 1].key]));
+  lines.forEach((r, n) => {
+    const tone = r.arm === "quilt" ? "var(--edit)" : "var(--run)";
+    const points = tasks.map((t, i) => [x(i), y(r.each[t.key]), r.each[t.key], t.name]);
+    svg.append(el("polyline", { points: points.map(([px, py]) => `${px},${py}`).join(" "), fill: "none", stroke: tone, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+    for (const [px, py, value, name] of points) {
+      const dot = el("circle", { cx: px, cy: py, r: 4.5, fill: tone, stroke: "var(--surface)", "stroke-width": 2 });
+      dot.append(el("title", {}, `${r.system}, ${name}: ${value}`));
+      const hit = el("circle", { cx: px, cy: py, r: 12, fill: "transparent" });
+      hit.append(el("title", {}, `${r.system}, ${name}: ${value}`));
+      svg.append(dot, hit);
+    }
+    // the end of each line carries its name and value; nudged apart if the two ends are close
+    let ly = ends[n] + 4;
+    if (Math.abs(ends[0] - ends[1]) < 14) ly += (ends[n] <= ends[1 - n] && n === (ends[0] <= ends[1] ? 0 : 1) ? -7 : 7);
+    const last = points[points.length - 1];
+    svg.append(el("text", { x: last[0] + 12, y: ly, class: "name" }, `${r.system}  ${last[2]}`));
+    const first = points[0];
+    svg.append(el("text", { x: first[0], y: first[1] + (n === (lines[0].each[tasks[0].key] >= lines[1].each[tasks[0].key] ? 0 : 1) ? -10 : 18), "text-anchor": "start", class: "tick" }, String(first[2])));
+  });
+  document.getElementById("chart").replaceChildren(svg,
+    $("p", { class: "keys" }, ...lines.flatMap((r) => [$("span", { class: "key" }, $("i", { style: `background:var(--${r.arm === "quilt" ? "edit" : "run"})` }), r.system)])));
+  document.getElementById("chart-title").textContent = `Score on each task, as the agents' work overlaps more${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
 }
 
 function choose(name, key, at) {
