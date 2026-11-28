@@ -117,7 +117,7 @@ quilt is meant to stay out of the way, for the agent and for you.
 - **quilt adds nothing to the repository.** No config file, no hooks, no service in the background. Its state lives inside `.git`. A plan file is yours to keep or throw away, and a patch comment is gone by the time its work merges ([design](https://drksci.github.io/quilt/design)).
 - **Agents use Git as they always do.** Inside a view an agent edits, commits and pushes as usual. Each branch is an ordinary branch and each merge an ordinary merge commit ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 - **Your checkout is left alone.** While agents work, the main checkout is not switched and not written to ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
-- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent is killed half-way, the next command saves it ([scenario 11](https://drksci.github.io/quilt/scenarios)).
+- **Work is not lost.** When a command in a view ends, what it wrote is committed to its branch. If the agent, or quilt itself, is killed half-way, the next command on that branch saves it ([scenario 11](https://drksci.github.io/quilt/scenarios), [test](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_views.py)).
 - **It cleans up after itself.** A merged branch's view is removed ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py)).
 - **It says what to do next.** Every refusal names the command that fixes it, so the agent carries on without you.
 
@@ -166,7 +166,7 @@ One task has been run by real agents with both tools starting from the same outl
 | Agent cost | $0.64 | $0.83 | $0.73 |
 | Wall time | 72 s | 229 s | 791 s |
 
-quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs one agent's test command stalled, as far as the log shows on a port another agent's tests were holding. `git quilt alone` is meant for that, and in the second run the agents did not use it, so it is not yet shown to help in a real run. Giving every view private ports with nothing to ask for is the work in hand ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
+quilt matched the result with no install and less disk. It cost more and it was slower, by 3 times and then by 11. In each of its runs one agent's test command stalled, as far as the log shows on a port another agent's tests were holding. Since those runs every command in a view gets a localhost of its own with nothing to ask for ([measured](https://drksci.github.io/quilt/status#private-ports-in-a-view-measured)). No real-agent run has been repeated since, so it is not yet shown to remove the stall ([all figures and the step-by-step log](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)).
 
 Earlier, on four small flask tasks with one run each, quilt left the main line passing in all four and the worktrees in three. quilt was faster on two (24 s against 55 s, 39 s against 72 s) and slower on two (11 s against 9 s, 34 s against 14 s) ([figures](https://drksci.github.io/quilt/benchmarks), [replays](https://drksci.github.io/quilt/pages/)).
 
