@@ -13,7 +13,10 @@ same function, and where one depends on a signature the other changed.
 What is measured for each task:
 
   resolved      1 if the tests the real commit added, which the agents never saw, pass on
-                the main line at the end (as `bench_tasks.py judge` runs them), otherwise 0
+                the main line at the end (as `bench_tasks.py judge` runs them) and every part
+                merged, otherwise 0. A part whose work never reached the main line counts
+                against the run even when the tests pass
+  unmerged      how many parts never merged, per task
   interference  how often agents got in each other's way: merges that conflicted or were
                 refused, plus pieces of work an agent had to redo, per agent
   slowdown      wall-clock time over the ideal, where the ideal is the orchestrator's time
@@ -67,15 +70,17 @@ def measure(result: dict, agents: int) -> dict:
     clashes = sum(1 for s in steps if s["phase"] == "merge" and not s["ok"])
     redone = sum(1 for s in steps if s["phase"] in ("settle", "replan"))
     best, took = ideal(result), result["wall_seconds"]
+    resolved = bool(result.get("resolved", result["main_passes"]))
     return {
-        "resolved": 1 if result["main_passes"] else 0,
+        "resolved": 1 if resolved else 0,
+        "unmerged": result.get("parts_unmerged", 0),
         "passed": result.get("judged", {}).get("passed", 0),
         "total": result.get("judged", {}).get("total", 0),
         "interference": (clashes + redone) / agents,
         "slowdown": took / best if best else 1.0,
         "disk": float(result.get("disk_mb") or 0),
         "dollars": result.get("cost_usd") or 0.0,
-        "score": (100 * best / max(took, best) if best else 100.0) if result["main_passes"] else 0,
+        "score": (100 * best / max(took, best) if best else 100.0) if resolved else 0,
     }
 
 
@@ -98,6 +103,7 @@ def row(run: dict, arm: str, live: bool) -> dict:
         "method": METHOD.get(versions.get("harness") or "none", versions.get("harness")),
         "tasks": len(each),
         "resolved": sum(m["resolved"] for m in each.values()),
+        "unmerged": sum(m["unmerged"] for m in each.values()),
         "interference": mean("interference"),
         "slowdown": mean("slowdown"),
         "disk": mean("disk"),
@@ -159,14 +165,14 @@ def markdown(board: dict) -> str:
     ]
     lines += [
         "",
-        "| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Tool | Agent | Model | Method | Resolved ↑ | Unmerged parts ↓ | Interference ↓ | Slowdown ↓ | Disk ↓ | Cost ↓ | Score ↑ |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in board["rows"]:
         cost = f"${r['dollars']:.2f}" if r["dollars"] is not None else "n/a"
         lines.append(
             f"| {r['system']} | {(r['agent'] or 'script').rsplit(' ', 1)[0] if r['agent'] else 'script'} "
-            f"| {r['short'] or 'none'} | {r['method']} | {r['resolved']}/{r['tasks']} | {r['interference']:.2f} "
+            f"| {r['short'] or 'none'} | {r['method']} | {r['resolved']}/{r['tasks']} | {r['unmerged']} | {r['interference']:.2f} "
             f"| {r['slowdown']:.2f}× | {r['disk']:.0f} MB | {cost} | {r['score']:.0f} |"
         )
     return "\n".join(lines)

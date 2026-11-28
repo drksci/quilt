@@ -220,7 +220,27 @@ def test_a_scripted_agent_parses_only_the_files_its_task_names(source, tmp_path)
     assert (tmp_path / "two.sh").read_text().splitlines()[-1] == "check a.txt b.txt"
     task = task_of(parent, commit, parts, syntax="check {files}", suffixes=(".py",))
     bench_real.scripts(task, here, tmp_path)
-    assert "check" not in (tmp_path / "one.sh").read_text()
+    assert "check a.txt" not in (tmp_path / "one.sh").read_text()
+
+
+def test_a_scripted_agent_run_a_second_time_leaves_its_work_as_it_is(source, tmp_path):
+    """A part sent back runs again on a branch that holds its work already."""
+    here, parent, commit = source
+    parts = (
+        real.Part("one", "first", {"a.txt": [0, 1]}),
+        real.Part("two", "rest", {"b.txt": None}),
+    )
+    task = task_of(parent, commit, parts)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    run = bench_real.scripts(task, here, scratch)["one"]
+    work = tmp_path / "work"
+    git(here, "clone", "-q", str(here), str(work))
+    git(work, "checkout", "-q", parent)
+    for _ in range(2):
+        done = subprocess.run(run, shell=True, cwd=work, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+    assert "two\n" in (work / "a.txt").read_text() and "thirty-five" in (work / "a.txt").read_text()
 
 
 def test_the_workers_prompt_asks_for_the_tasks_own_test_command():
@@ -279,7 +299,11 @@ def test_a_php_tasks_runner_turns_phpunits_closing_lines_into_one_line_of_counts
         assert "wp-tests-config.php" in task.excluded, key
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    (bin_dir / "mysql").write_text('#!/bin/sh\necho "$@" >> mysql.log\n')
+    # the database is there already when `existing` holds 1; asked whether it is, it says 0 or 1
+    (bin_dir / "mysql").write_text(
+        '#!/bin/sh\necho "$@" >> mysql.log\n'
+        'case "$*" in *information_schema*) cat existing 2>/dev/null || echo 0;; esac\n'
+    )
     (bin_dir / "php").write_text(
         '#!/bin/sh\ncase "$2" in\n'
         "  ok) echo 'OK (4 tests, 9 assertions)';;\n"
@@ -304,4 +328,21 @@ def test_a_php_tasks_runner_turns_phpunits_closing_lines_into_one_line_of_counts
     )
     assert done.returncode == 1
     assert done.stdout.strip() == "7 passed, 2 failed, 1 errors, 1 skipped"
-    assert "wp_feature_x" in (repo / "mysql.log").read_text()
+    log = (repo / "mysql.log").read_text()
+    assert "CREATE DATABASE IF NOT EXISTS wp_feature_x" in log
+    assert log.rstrip().endswith("DROP DATABASE IF EXISTS wp_feature_x")  # the last thing it did
+    # a database that was there before the run is left alone
+    (repo / "existing").write_text("1\n")
+    (repo / "mysql.log").unlink()
+    subprocess.run(["bash", "run-tests", "ok"], cwd=repo, env=env, capture_output=True, text=True)
+    assert "DROP" not in (repo / "mysql.log").read_text()
+    # and one it made is dropped when the run is cut short
+    (repo / "existing").unlink()
+    (bin_dir / "php").write_text("#!/bin/sh\nkill -TERM $(ps -o ppid= -p $PPID)\nsleep 5\n")
+    cut = subprocess.run(
+        ["bash", "run-tests", "ok"], cwd=repo, env=env, capture_output=True, text=True, timeout=60
+    )
+    assert (
+        cut.returncode != 0
+        and "DROP DATABASE IF EXISTS wp_feature_x" in (repo / "mysql.log").read_text()
+    )

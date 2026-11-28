@@ -211,6 +211,7 @@ fn main() {
 
 fn dispatch(cli: Cli) -> Result<i32> {
     let repo = cli.repo.as_str();
+    alone::in_repository(repo);
     match cli.command {
         Command::Status { json } => {
             let mut found = status::status(repo, None)?;
@@ -277,6 +278,19 @@ fn dispatch(cli: Cli) -> Result<i32> {
                 ));
             }
             let (kind, start) = (tier.tier.as_deref(), tier.start.as_deref());
+            // Where a branch that does not exist yet will begin, to tell afterwards whether the
+            // command added anything to it.
+            let began = if task::tip(repo, &task)?.is_none() {
+                Some(match start {
+                    Some(from) => task::tip(repo, from)?.unwrap_or_default(),
+                    None => {
+                        let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+                        git::git(&main, &["rev-parse", "HEAD"])?.trim().to_string()
+                    }
+                })
+            } else {
+                None
+            };
             if timing {
                 let made = view::materialise(repo, &task, kind, start)?;
                 let took = match made.made_in {
@@ -293,6 +307,17 @@ fn dispatch(cli: Cli) -> Result<i32> {
             };
             let before = task::tip(repo, &task)?;
             let code = view::run(repo, &task, &argv, kind, fresh, net)?;
+            if !merge && let Some(began) = &began {
+                // A run that changed nothing on a branch it made leaves nothing behind.
+                if discard_untouched(repo, &task, began)? {
+                    if std::io::stdout().is_terminal() {
+                        out::line(&format!(
+                            "git quilt: nothing was saved to '{task}', so its branch and view were not kept."
+                        ));
+                    }
+                    return Ok(code);
+                }
+            }
             if !merge && std::io::stdout().is_terminal() {
                 // A person at a terminal gets one line saying what was saved. A pipe or an agent
                 // gets nothing added, since a command's output may be read as data.
@@ -432,6 +457,21 @@ fn dispatch(cli: Cli) -> Result<i32> {
         }
     }
     Ok(0)
+}
+
+/// Delete a branch made for one command, and its view, when the command added nothing to it.
+/// Returns whether it did.
+fn discard_untouched(repo: &str, task: &str, began: &str) -> Result<bool> {
+    let Some(tip) = task::tip(repo, task)? else {
+        return Ok(false);
+    };
+    if tip != began {
+        return Ok(false);
+    }
+    view::remove(repo, task)?;
+    // Deleting it with the branch command also drops the upstream the view recorded for it.
+    git::git(repo, &["branch", "-D", "--quiet", task])?;
+    Ok(true)
 }
 
 /// One line on what a command left on the branch: the files it changed, or that it changed none.

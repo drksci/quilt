@@ -117,7 +117,14 @@ def scripts(task: real.Task, source: Path, scratch: Path) -> dict[str, str]:
         branch = part.branch
         (scratch / f"{branch}.patch").write_text(patch)
         parsed = [path for path in part.paths if path.endswith(task.suffixes)]
-        lines = [f"sleep {STAGGER * i}", f"git apply --whitespace=nowarn {scratch}/{branch}.patch"]
+        # A part sent back runs again on a branch that already holds its work, as the note tells a
+        # real agent, so the script applies its share only if it is not there yet.
+        file = f"{scratch}/{branch}.patch"
+        lines = [
+            f"sleep {STAGGER * i}",
+            f"git apply --check --reverse --whitespace=nowarn {file} 2>/dev/null"
+            f" || git apply --whitespace=nowarn {file}",
+        ]
         if task.syntax and parsed:
             lines.append(task.syntax.format(files=" ".join(parsed)))
         (scratch / f"{branch}.sh").write_text("set -e\n" + "\n".join(lines) + "\n")
@@ -311,11 +318,45 @@ def together(arm: base.Arm, parts: list[tuple[dict, str]], work, merge) -> None:
         list(pool.map(one, parts))
 
 
-def finish(arm: base.Arm, task: real.Task, repo: str, clones: Path, disk: int) -> dict:
-    """The judge's step on the main line, and the arm's totals."""
+def left_out(arm: base.Arm, repo: str, branches: list[str]) -> list[str]:
+    """The parts whose work never reached the main line, by name.
+
+    A part is left out when the plan said so (an `unmerged` step in its log) or when its branch is
+    still there and the main line does not hold it. A merged branch is deleted by quilt and a
+    worktree arm's merge leaves it in the main line's history, so what is left is what did not
+    merge, whatever the tool said about it.
+    """
+    out = {s["who"] for s in arm.steps if s["phase"] == "unmerged" and not s["ok"]}
+    for branch in branches:
+        exists = subprocess.run(
+            ["git", "-C", repo, "rev-parse", "--verify", "-q", f"refs/heads/{branch}"],
+            capture_output=True,
+            check=False,
+        )
+        if exists.returncode:
+            continue
+        inside = subprocess.run(
+            ["git", "-C", repo, "merge-base", "--is-ancestor", f"refs/heads/{branch}", "main"],
+            capture_output=True,
+            check=False,
+        )
+        if inside.returncode:
+            out.add(branch)
+    return sorted(out)
+
+
+def finish(
+    arm: base.Arm, task: real.Task, repo: str, clones: Path, disk: int, branches: list[str]
+) -> dict:
+    """The judge's step on the main line, and the arm's totals.
+
+    A run is resolved only if the withheld tests pass on the main line and every part merged: a
+    part that never merged is work the run lost, however the tests came out.
+    """
     judge = f"{sys.executable} {HERE}/bench_tasks.py judge {task.key} {repo} --clones {clones}"
     arm.step("final check", "main", judge)
     merges = [s for s in arm.steps if s["phase"] == "merge"]
+    left = left_out(arm, repo, branches)
     return {
         "steps": arm.steps,
         "wall_seconds": round(
@@ -324,7 +365,10 @@ def finish(arm: base.Arm, task: real.Task, repo: str, clones: Path, disk: int) -
         "disk_mb": disk,
         "merges_refused": sum(not s["ok"] for s in merges),
         "settled_by_hand": sum(s["phase"] == "settle" for s in arm.steps),
+        "parts_unmerged": len(left),
+        "unmerged": left,
         "main_passes": arm.steps[-1]["ok"],
+        "resolved": bool(arm.steps[-1]["ok"]) and not left,
         "final": arm.steps[-1]["said"],
     }
 
@@ -411,7 +455,7 @@ def worktree_arm(
         merge(plan, final=True)
     BASE = "main"
     disk = base.megabytes(str(trees))
-    out = finish(arm, task, repo, clones, disk)
+    out = finish(arm, task, repo, clones, disk, [p["branch"] for p, _ in parts] + [plan or ""])
     if base.LIVE:
         counted(out, arm, scratch, f"{task.key}-worktree")
     subprocess.run(
@@ -508,7 +552,7 @@ def quilt_arm(
         and not arm.step("merge", plan, f"{quilt} merge {plan} --check {check}")
     ):
         settle(plan, arm.steps[-1]["output"])
-    out = finish(arm, task, repo, clones, peak[0])
+    out = finish(arm, task, repo, clones, peak[0], [p["branch"] for p, _ in parts] + [plan or ""])
     if base.LIVE:
         counted(out, arm, scratch, f"{task.key}-quilt")
     base.GUIDE = None
@@ -533,6 +577,35 @@ def tidy(repo: str, start: str) -> None:
         capture_output=True,
         check=False,
     )
+
+
+def drop_test_databases(task: real.Task) -> list[str]:
+    """Drop the databases the WordPress tasks' test runner made, so that no arm starts with another's.
+
+    The runner makes one `wp_<branch>` database for each branch and drops it when its run ends,
+    but a run that was killed leaves its database behind. Returns the names dropped. Tasks that do
+    not use the runner, and a machine with no `mysql`, are left alone.
+    """
+    if real.RUN_TESTS not in task.test:
+        return []
+    login = ["mysql", "-u", "wp", "-pwp"]
+    try:
+        listed = subprocess.run(
+            [*login, "-N", "-e", "SHOW DATABASES LIKE 'wp\\_%'"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        names = [n for n in listed.stdout.split() if n.startswith("wp_")]
+        for name in names:
+            subprocess.run(
+                [*login, "-e", f"DROP DATABASE IF EXISTS `{name}`"],
+                capture_output=True,
+                check=False,
+            )
+    except FileNotFoundError:
+        return []
+    return names
 
 
 def system() -> str:
@@ -601,6 +674,7 @@ def main(
     kinds: dict[str, str] = {}
     for name, arm in (TOOLS[tool] for tool in tools):
         tidy(repo, start)
+        drop_test_databases(task)
         entry["start_files"] = base.files(repo, "HEAD", list(task.focus))
         seen: dict[str, list[str]] = {}
         entry[name] = arm(task, repo, scratch, source, clones_at, n, seen)
@@ -609,12 +683,13 @@ def main(
         SHAPE.clear()
         entry.setdefault("agents", entry[name]["parts"])
         print(
-            f"{task.key:<18} {name:<9} {entry[name]['wall_seconds']:6.1f} s  refused {entry[name]['merges_refused']}  settled {entry[name]['settled_by_hand']}  main passes: {entry[name]['main_passes']}  ({entry[name]['final']})",
+            f"{task.key:<18} {name:<9} {entry[name]['wall_seconds']:6.1f} s  refused {entry[name]['merges_refused']}  settled {entry[name]['settled_by_hand']}  unmerged {entry[name]['parts_unmerged']}  main passes: {entry[name]['main_passes']}  resolved: {entry[name]['resolved']}  ({entry[name]['final']})",
             file=sys.stderr,
         )
         entry[name].pop("parts")
         kinds |= {p: KINDS[p] for files in touched.values() for p in files if p in KINDS}
         tidy(repo, start)
+        drop_test_databases(task)
         Path(out).write_text(json.dumps(result, indent=1) + "\n")
     entry["units"] = [{"name": path, "kind": kinds.get(path, "code")} for path in sorted(kinds)]
     entry["touches"] = touched

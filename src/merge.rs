@@ -112,7 +112,8 @@ pub fn merge(
             open.join(", ")
         );
     }
-    let mine: Status = status::status(repo, Some(name))?;
+    // Nothing above changed the branch or what is assigned, so the first reading still holds.
+    let mine: Status = only;
     let said = status::concerns(repo, name, Some(&mine))?;
     let blocked: Vec<String> = said
         .into_iter()

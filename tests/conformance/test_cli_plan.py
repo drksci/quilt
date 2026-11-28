@@ -95,10 +95,15 @@ def search_plan(tmp_path, instead=None, **kwargs):
     return write_plan(tmp_path, fills, declare=writes(STUBS), **kwargs)
 
 
-def rows(done):
-    """The table `plan` prints: (marked failed, phase, branch) for each step."""
+def rows(done, unmerged=False):
+    """The table `plan` prints: (marked failed, phase, branch) for each step.
+
+    The closing rows that name each fill left unmerged are left out unless asked for.
+    """
     found = re.findall(r"^(x| ) +[\d.]+s +[\d.]+s  (\w+) +(\S+)$", done.out, re.M)
-    return [(mark == "x", phase, who) for mark, phase, who in found]
+    return [
+        (mark == "x", phase, who) for mark, phase, who in found if unmerged or phase != "unmerged"
+    ]
 
 
 def phases(rows_):
@@ -295,6 +300,7 @@ def test_a_fill_that_uses_a_signature_another_fill_changes_is_run_again_whicheve
     assert repo.blob("main", "scale.py") == "def scale(n, k):\n    return n * k\n"
     note = (tmp_path / "note-in-env.txt").read_text().strip()
     assert "scale" in note and "signature" in note
+    assert "earlier work" in note and "do not do it again" in note  # safe for a command that adds
     assert (tmp_path / "note-in-text.txt").read_text().strip() == note  # {note} is QUILT_NOTE
     assert repo.branches() == ["main"]
 
@@ -808,3 +814,112 @@ def test_a_rerun_with_every_fill_already_merged_only_merges_the_plans_branch(rep
     assert again.code == 0, again.both
     assert ("fill", "one") not in phases(rows(again)) and ("merge", "plan") in phases(rows(again))
     assert repo.blob("main", "one.txt") == "one\n"
+
+
+def logged(path):
+    return [json.loads(line) for line in path.read_text().splitlines()]
+
+
+def test_a_fill_that_never_merged_is_named_with_why_in_the_table_the_log_and_the_exit(
+    repo, tmp_path
+):
+    log = tmp_path / "steps.jsonl"
+    done = repo.quilt("plan", search_plan(tmp_path, {"rank": "exit 3\n"}), "--log", str(log))
+    assert done.code == 1
+    left = [s for s in logged(log) if s["phase"] == "unmerged"]
+    assert left and all(s["ok"] is False for s in left)
+    # What the plan calls unmerged is exactly the fills whose branches are still there.
+    assert sorted(s["who"] for s in left) == sorted(
+        b for b in repo.branches() if b.startswith("search-")
+    )
+    assert "search-rank" in {s["who"] for s in left}
+    rank = next(s for s in left if s["who"] == "search-rank")
+    assert "its command failed" in rank["said"] and "branch 'search-rank'" in rank["said"]
+    assert (True, "unmerged", "search-rank") in rows(done, unmerged=True)
+    assert "NOT MERGED, so the plan is not done:" in done.out and "search-rank" in done.out
+    assert "Every step succeeded." not in done.out
+
+
+def test_a_fill_sent_back_whose_rerun_fails_is_not_hidden_by_the_others_merging(repo, tmp_path):
+    """The plan changes a signature after `double` merged, `double` is sent back, and its command
+    fails the second time: the plan must say `double` is not merged and exit non-zero."""
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "double.py": py_stub("double", "maths.double"),
+    }
+    double = (
+        '[ -z "$QUILT_NOTE" ] || { echo "cannot run twice" >&2; exit 4; }\n'
+        "printf 'def double(n):\\n    return scale(n)\\n' > double.py\n"
+    )
+    scale = waits_for(repo, "maths", "double.py", "scale(n)") + writes(
+        {"scale.py": "def scale(n, k):\n    return n * k\n"}
+    )
+    fills = [
+        fill("fill-double", double, ["maths.double"]),
+        fill("fill-scale", scale, ["maths.scale"]),
+    ]
+    log = tmp_path / "steps.jsonl"
+    path = write_plan(tmp_path, fills, name="maths", declare=writes(stubs))
+    done = repo.quilt("plan", path, "--log", str(log))
+    assert done.code == 1, done.both
+    assert (True, "replan", "fill-double") in rows(done)
+    left = [s for s in logged(log) if s["phase"] == "unmerged"]
+    assert [s["who"] for s in left] == ["fill-double"]  # fill-scale merged, so it is not named
+    assert "sent back to run again" in left[0]["said"] or "cannot run twice" in left[0]["said"]
+    assert "NOT MERGED, so the plan is not done: 1 fill (fill-double)." in done.out
+    assert ("merge", "maths") not in phases(rows(done))
+    assert "double.py" not in repo.git("ls-tree", "-r", "--name-only", "main")
+
+
+def test_a_plan_that_stops_before_any_fill_names_each_fill_as_not_started(repo, tmp_path):
+    log = tmp_path / "steps.jsonl"
+    plan = write_plan(tmp_path, [fill("f", "true\n")], declare="exit 5\n")
+    done = repo.quilt("plan", plan, "--log", str(log))
+    assert done.code == 1
+    (left,) = [s for s in logged(log) if s["phase"] == "unmerged"]
+    assert left["who"] == "f" and "never started" in left["output"]
+    assert "the plan stopped at the declare step" in left["output"]
+
+
+def test_a_fill_that_only_declares_a_name_another_fills_signature_shares_is_not_sent_back(
+    repo, tmp_path
+):
+    """`scale` changes in one file; another fill changes a different `scale` of its own.
+
+    The second mentions the name only where it writes its own declaration, so the signature the
+    first changed is not one it calls, and running it again would be for nothing.
+    """
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "other.py": py_stub("scale", "maths.other"),
+    }
+    scale = waits_for(repo, "maths", "other.py", "unit") + writes(
+        {"scale.py": "def scale(n, k):\n    return n * k\n"}
+    )
+    other = writes({"other.py": "def scale(n, unit):\n    return (n, unit)\n"})
+    fills = [fill("fill-other", other, ["maths.other"]), fill("fill-scale", scale, ["maths.scale"])]
+    done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
+    assert done.code == 0, done.both
+    assert "replan" not in {phase for phase, _ in phases(rows(done))}
+    assert repo.blob("main", "other.py") == "def scale(n, unit):\n    return (n, unit)\n"
+
+
+def test_a_fill_that_calls_the_changed_signature_is_still_sent_back_when_it_declares_another_name(
+    repo, tmp_path
+):
+    stubs = {
+        "scale.py": py_stub("scale", "maths.scale"),
+        "area.py": py_stub("area", "maths.area"),
+    }
+    scale = waits_for(repo, "maths", "area.py", "scale(n)") + writes(
+        {"scale.py": "def scale(n, k):\n    return n * k\n"}
+    )
+    area = (
+        "call='scale(n)'; [ -z \"$QUILT_NOTE\" ] || call='scale(n, 2)'\n"
+        "printf 'def area(n, unit):\\n    return %s\\n' \"$call\" > area.py\n"
+    )
+    fills = [fill("fill-area", area, ["maths.area"]), fill("fill-scale", scale, ["maths.scale"])]
+    done = repo.quilt("plan", write_plan(tmp_path, fills, name="maths", declare=writes(stubs)))
+    assert done.code == 0, done.both
+    assert phases(rows(done)).count(("replan", "fill-area")) == 1
+    assert "scale(n, 2)" in repo.blob("main", "area.py")

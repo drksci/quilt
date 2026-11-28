@@ -59,7 +59,7 @@ What `plan` does, in order:
 5. Runs every fill at once.
 6. Merges each fill into the plan branch as soon as it is done, then merges the plan branch with the plan's check.
 
-A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan, and the table ends by naming the step and the command to resume. Running the plan again skips each fill already merged into the plan's branch. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/` and in `*.plan.toml` files is not a patch.
+A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan, and the table ends by naming the step and the command to resume. Every fill not merged at the end is also named (`unmerged` rows, `NOT MERGED`), and the exit status is 1. Running the plan again skips each fill already merged into the plan's branch. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/` and in `*.plan.toml` files is not a patch.
 
 ### Reports, tool server and benchmarks
 
@@ -86,6 +86,7 @@ Every figure here came from one run on one machine unless it says otherwise.
 | [Shape of commits](#shape-of-commits) | 14.0 to 20.2% of commits change or remove a signature |
 | [Survey speed](#survey-speed) | 500 flask commits take 7.6 s to 11.9 s |
 | [Start-up](#start-up) | `git quilt --version` takes 65 ms |
+| [Speed on a real tree](#speed-on-a-real-tree) | WordPress: `merge` of a one-line edit 0.11 to 0.15 s, `status` 0.19 s |
 | [Task refs and views](#task-refs-and-views) | An overlay view is made in 0.019 to 0.024 s |
 | [Real agents, both ways](#real-agents-both-ways) | All four tasks cost $1.65 with a worktree per agent and $1.39 with quilt |
 | [Scripted agents, both ways](#scripted-agents-both-ways) | quilt added 1 MB, worktrees 267 to 270 MB |
@@ -155,6 +156,19 @@ Linux 6.18 in a container, root, `passt` 0.0~git20240220 (Ubuntu 24.04's), Rust 
 - **Offline.** In a network namespace with no route, `pasta` exits 1 with `External interface not usable`, so views fall back to shared ports with a note. A private `localhost` with no network would be correct there, and is not built.
 - **Start-up.** `git quilt run w -- true` took 63, 79, 83 ms with `--shared`, 233, 407, 186 ms by default, and 80, 79, 82 ms with `--alone`. The difference, about 0.15 s, is the probe (about 70 ms, once per process) and `pasta` itself (about 70 ms, per command). A cache of the probe between processes would take off the first; it is not built, since a stale yes can hang.
 - **The httpx check, with no `alone`.** Two `git quilt run` in two views at once, each running `tests/test_main.py` and `tests/client` of httpx at its HEAD (321 tests; 28 fail on that commit in this sandbox however they are run). With `--shared`: one finished in 4.3 s with 28 failures and the other had printed one dot and was killed at 90 s. By default: 4.9 s and 5.0 s, each with the same 28 failures and 293 passes as a single run outside quilt (3.9 s). The three extra failures that `alone` gave (a proxy fetch) did not appear, since the network is kept. One pair of runs each way.
+
+### Speed on a real tree
+
+WordPress `174722c6` (6,989 tracked files, full history of 65,000 commits), Linux 6.18, 4 cores, release build, a fresh copy of the clone for each build, three runs each, in seconds. Three branches in flight, one edit each.
+
+| Command | Before | After |
+|---|---|---|
+| `git quilt status` | 0.889, 0.985, 0.908 | 0.196, 0.187, 0.192 |
+| first `run X -- true` (a new name) | 1.143, 1.198, 1.430 | 0.261, 0.347, 0.256 |
+| `run X -- true` again | 1.567, 1.262, 1.306 | 0.413, 0.392, 0.366 |
+| `merge` of a one-line edit (no check ran) | 1.705, 1.586, 1.728 | 0.114, 0.137, 0.152 |
+
+Where the time went, from a trace of each Git call: `for-each-ref --no-merged HEAD` 0.36 to 0.44 s, once per `status` and twice per `merge` (with no commit graph Git reads the whole history to prove a branch is not merged; `rev-list --branches --not HEAD` takes 4 ms); `git grep` for patch markers over a whole tree 0.15 to 0.25 s, five or six times per `merge` and once per branch in `status`; about a dozen repeated calls to find the Git directory. Parsing with tree-sitter was not a cost: only changed files are parsed. The check, when it runs, is the project's own. The probe for private ports (about 0.1 s) is paid by `status` when a branch has a view, because `status` says `private ports`; it is not paid by `merge`. The first `status` after a change searches the new tree once (0.23 s), then it is kept. `git merge` of the same edit takes 0.02 to 0.2 s, so quilt is still slower, by the merge-tree, the status read and the checkout update.
 
 ### Task refs and views
 
@@ -282,6 +296,8 @@ Each case below made a fresh view with `.venv` (flask), `node_modules` (a projec
 The tools that install dependencies mostly replace files, and the tools that keep records about them (npm, Cargo) or any script that edits a file in place write through the link. Nothing short of a kernel layer (the overlay, or a clone) stops that, and a list of directories to leave unlinked would be code for each language, which the project avoids. So no hard-link tier is built: it would be fast to make and could corrupt the main checkout and every other view.
 
 `uv` takes the same approach for its cache: its documented `link-mode` default is `clone` on macOS and Linux and `hardlink` on Windows, and its documentation (read at docs.astral.sh) says nothing of in-place edits through a link, so it relies on installed files not being edited.
+
+On `wp-secrets-hardening` (WordPress, PHP) the scripted quilt arm used to end with a part never merged and 5 failing tests while its summary said `refused 0 settled 0`. A `#[\SensitiveParameter]` attribute on a parameter is kept as a signature change (a signature is compared as text, and an attribute or decorator is something callers see in some languages), so the fix is in the re-run: the fill that only declared the same names is no longer sent back, the note says its earlier work is on its branch, and the scripted agent applies its share only if it is not there. After the change the dry run merges all four parts, 63 tests pass, and the quilt arm takes 5.7 s (14.0 s before).
 
 ### Real tasks in four languages
 

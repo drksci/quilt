@@ -199,3 +199,32 @@ pub fn has_identity(repo: &str) -> bool {
 pub fn identity_env(repo: &str) -> &'static [(&'static str, &'static str)] {
     if has_identity(repo) { &[] } else { &IDENTITY }
 }
+
+/// The local branches with commits that `head` does not have, one line each: the full name of the
+/// ref, its commit, and when that was committed, as `git for-each-ref` writes them.
+///
+/// `for-each-ref --no-merged` asks the same, but with no commit graph it reads the whole history
+/// of `head` to prove a commit is not in it (0.4 s on a 70,000-commit history, each time it is
+/// asked). Walking from the branches and stopping at what `head` has is bounded by the work in
+/// flight, so that is what is done here.
+pub fn unmerged(repo: &str, head: &str) -> Result<String> {
+    let all = git(
+        repo,
+        &[
+            "for-each-ref",
+            "--format=%(refname) %(objectname) %(committerdate:unix)",
+            REFS,
+        ],
+    )?;
+    let ahead = git(repo, &["rev-list", "--branches", "--not", head])?;
+    let ahead: std::collections::HashSet<&str> = ahead.split_whitespace().collect();
+    Ok(all
+        .lines()
+        .filter(|line| {
+            line.split_whitespace()
+                .nth(1)
+                .is_some_and(|commit| ahead.contains(commit))
+        })
+        .map(|line| format!("{line}\n"))
+        .collect())
+}

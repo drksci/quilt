@@ -38,9 +38,43 @@ pub fn said() -> bool {
     SAID.load(Ordering::SeqCst)
 }
 
-/// Say that ports are shared. One message for the whole process, whichever asks first.
+static REPO: OnceLock<String> = OnceLock::new();
+
+/// The repository this command works in, so that a note about it is made once for the repository.
+pub fn in_repository(repo: &str) {
+    let _ = REPO.set(repo.to_string());
+}
+
+/// Whether this note was made in this repository before, and if not, remember it. A note is kept
+/// with its reason in `.git/quilt/noted`, so a changed reason is said again.
+fn noted_before(text: &str) -> bool {
+    let Some(repo) = REPO.get() else {
+        return false;
+    };
+    let Ok(views) = crate::view::views_dir(repo) else {
+        return false;
+    };
+    let Some(file) = views.parent().map(|d| d.join("noted")) else {
+        return false;
+    };
+    let known = std::fs::read_to_string(&file).unwrap_or_default();
+    if known.lines().any(|l| l == text) {
+        return true;
+    }
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&file, format!("{known}{text}\n"));
+    false
+}
+
+/// Say that ports are shared. One message for the whole process, whichever asks first, and one
+/// for the repository until the reason changes.
 pub fn say(text: &str) {
     SAID.store(true, Ordering::SeqCst);
+    if !text.contains('\n') && noted_before(text) {
+        return;
+    }
     out::say(text);
 }
 

@@ -48,7 +48,9 @@ def judged(arm: dict) -> dict:
         "passed": done[0],
         "failed": done[1],
         "total": sum(done),
-        "ok": arm["main_passes"],
+        # resolved only if every part merged too; older files have no such field
+        "ok": arm.get("resolved", arm["main_passes"]),
+        "unmerged": arm.get("unmerged", []),
         "last": final["said"],
     }
 

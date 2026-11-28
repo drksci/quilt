@@ -650,7 +650,8 @@ function draw() {
     if (strip) document.getElementById(`${arm}-upto`).setAttribute("width", sofar * +strip.dataset.scale);
     const where = only[arm] ? `${called(only[arm])}: ${arm === "quilt" ? "view of" : "wt/"}${arm === "quilt" ? " " : ""}${only[arm]}` : "main";
     const j = result.judged, counted = j && j.total ? `${j.passed} of ${j.total} ` : "";
-    const tests = over ? (result.main_passes ? ["check", "good", `${counted}tests pass`] : ["conflict", "bad", counted ? `${counted}tests pass` : "tests FAIL"]) : null;
+    const lost = result.parts_unmerged || 0;
+    const tests = over ? (lost ? ["conflict", "bad", `${lost} part${lost > 1 ? "s" : ""} never merged`] : result.main_passes ? ["check", "good", `${counted}tests pass`] : ["conflict", "bad", counted ? `${counted}tests pass` : "tests FAIL"]) : null;
     document.getElementById(`${arm}-out`).replaceChildren(...[
       $("span", {}, icon("branch", "edit"), where),
       $("span", {}, icon("agent", "model"), model || "script"),
@@ -716,6 +717,7 @@ function summary() {
   if (!board) return;
   const cols = [
     ["Resolved", "up", (r) => r.resolved / r.tasks, (r) => `${r.resolved}/${r.tasks}`],
+    ["Unmerged parts", "down", (r) => r.unmerged ?? 0, (r) => String(r.unmerged ?? 0)],
     ["Interference", "down", (r) => r.interference, (r) => r.interference.toFixed(2)],
     ["Slowdown", "down", (r) => r.slowdown, (r) => `${r.slowdown.toFixed(2)}×`],
     ["Disk", "down", (r) => (r.disk ?? null), (r) => (r.disk == null ? "n/a" : `${r.disk.toFixed(0)} MB`)],
@@ -744,7 +746,7 @@ function summary() {
   document.getElementById("tasks").replaceChildren(
     $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
     ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.title || task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
-  document.getElementById("sum-note").textContent = `Each task is a real request from the history of ${where}, given to ${a.agents} agents at once, run once (${a.date}). Resolved: tasks whose withheld tests pass on main at the end; those tests were added by the commit that made the change and the agents never saw them. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
+  document.getElementById("sum-note").textContent = `Each task is a real request from the history of ${where}, given to ${a.agents} agents at once, run once (${a.date}). Resolved: tasks whose withheld tests pass on main at the end and in which every part merged; those tests were added by the commit that made the change and the agents never saw them. Unmerged parts: parts whose work never reached main, summed over the tasks. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
 }
 
 // Each measure by task for each tool, on the run with a model where there is one: one small chart

@@ -236,34 +236,42 @@ def run_on_a_terminal(repo, *args):
     """Run the binary with a pseudo-terminal as standard output, as a person's shell would."""
     import os
     import pty
+    import select
     import subprocess
 
     master, slave = pty.openpty()
+    said = b""
     try:
-        done = subprocess.run(
+        child = subprocess.Popen(
             [repo.binary, *args],
             cwd=repo.path,
             stdout=slave,
             stderr=subprocess.PIPE,
             stdin=subprocess.DEVNULL,
-            text=True,
             env=repo.env(),
-            timeout=120,
-            check=False,
         )
-        os.close(slave)
-        said = b""
+        # Read while the command runs, and keep our end of the terminal open until it has ended
+        # and nothing more is waiting: macOS throws away what is unread when the last one closes.
         while True:
-            try:
-                chunk = os.read(master, 4096)
-            except OSError:
+            ended = child.poll() is not None
+            ready, _, _ = select.select([master], [], [], 0.05)
+            if ready:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                said += chunk
+            elif ended:
                 break
-            if not chunk:
-                break
-            said += chunk
+        err = child.stderr.read().decode(errors="replace")
+        child.stderr.close()
+        child.wait(timeout=120)
     finally:
+        os.close(slave)
         os.close(master)
-    return done.returncode, said.decode(errors="replace"), done.stderr
+    return child.returncode, said.decode(errors="replace"), err
 
 
 def test_run_says_what_it_saved_to_a_person_at_a_terminal_and_nothing_to_a_pipe(repo):
@@ -278,6 +286,45 @@ def test_run_says_what_it_saved_to_a_person_at_a_terminal_and_nothing_to_a_pipe(
     assert "git quilt merge saved" in out
     code, out, _ = run_on_a_terminal(repo, "run", "saved", "--", "true")
     assert "nothing new was saved to 'saved'." in out
+
+
+def test_a_run_that_changed_nothing_on_a_new_branch_leaves_no_branch_and_no_view(repo):
+    piped = repo.quilt("run", "idle", "--", "true")
+    assert piped.code == 0 and piped.out == "" and without_notice(piped.err) == ""
+    assert "idle" not in repo.branches() and repo.views() == []
+    assert repo.git("config", "--get-regexp", "branch.idle", check=False) == ""
+    # a command that fails is not a reason to keep an empty branch either, and its status is kept
+    assert repo.quilt("run", "idle", "--", "sh", "-c", "exit 3").code == 3
+    assert "idle" not in repo.branches() and repo.views() == []
+    # said to a person at a terminal, and only there
+    code, out, err = run_on_a_terminal(repo, "run", "idle", "--", "true")
+    assert code == 0 and without_notice(err) == ""
+    assert "nothing was saved to 'idle', so its branch and view were not kept." in out
+    assert "idle" not in repo.branches() and repo.views() == []
+    # --timing asks for the view first, and the branch still goes
+    repo.quilt("run", "idle", "--timing", "--", "true")
+    assert "idle" not in repo.branches() and repo.views() == []
+
+
+def test_a_run_that_saved_something_or_that_found_the_branch_there_keeps_it(repo):
+    assert repo.quilt("run", "kept", "--", "sh", "-c", "echo a >> notes.txt").code == 0
+    assert "kept" in repo.branches() and repo.views() == ["kept"]
+    # a branch that is there already is not the run's to remove, changed or not
+    assert repo.quilt("run", "kept", "--", "true").code == 0
+    repo.git("branch", "made-by-hand")
+    assert repo.quilt("run", "made-by-hand", "--", "true").code == 0
+    assert "made-by-hand" in repo.branches() and "kept" in repo.branches()
+    # a command that commits for itself leaves work on a new branch, which is kept
+    commit = "git add -A && git -c user.name=t -c user.email=t@t commit -qm own --allow-empty"
+    assert repo.quilt("run", "own", "--", "sh", "-c", commit).code == 0
+    assert "own" in repo.branches()
+
+
+def test_a_run_that_changed_nothing_on_a_branch_started_from_another_leaves_nothing(repo):
+    repo.edit("parent", "echo p >> notes.txt")
+    done = repo.quilt("run", "child", "--from", "parent", "--", "true")
+    assert done.code == 0 and "child" not in repo.branches() and "parent" in repo.branches()
+    assert repo.views() == ["parent"]
 
 
 def test_brief_with_no_rule_files_says_whom_to_ask(repo):

@@ -110,16 +110,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         ports: String::new(),
     };
     // Work in flight is every local branch with commits the main line does not have.
-    let listed = git(
-        repo,
-        &[
-            "for-each-ref",
-            "--no-merged",
-            &head,
-            "--format=%(refname) %(objectname) %(committerdate:unix)",
-            task::REFS,
-        ],
-    )?;
+    let listed = task::unmerged(repo, &head)?;
     let mut touched: Vec<(String, Touched)> = Vec::new();
     // What the branch a task was started from has gained since: those changes are not in the
     // task, so they can collide with it. Task to its parent and what the parent gained.

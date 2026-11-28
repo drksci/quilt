@@ -243,7 +243,7 @@ def test_a_view_left_in_the_middle_of_a_merge_is_kept_exactly_as_it_is(repo):
 
 
 def test_a_branch_that_has_nothing_new_is_reported_as_already_in_and_dropped(repo):
-    repo.edit("noop", "true")
+    repo.git("branch", "noop")
     done = repo.quilt("merge", "noop")
     assert done.code == 0 and done.out == "'noop' was already in main. Nothing to do.\n"
     assert "noop" not in repo.branches() and repo.views() == []

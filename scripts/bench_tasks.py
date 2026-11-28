@@ -124,8 +124,14 @@ echo "define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', __DIR__ . '/.wp-tools/polyfills
 cat > .wp-tools/run-tests <<'RUN'
 #!/bin/bash
 # Runs each PHPUnit file on a database named for the branch, and prints one line of counts.
+# A database this run made is dropped when it ends, however it ends; one that was there is not.
 db=wp_$(git branch --show-current | tr -c 'a-z0-9\n' _)
+had=$(mysql -u wp -pwp -N -e "SELECT COUNT(*) FROM information_schema.schemata WHERE schema_name='$db'") || exit 2
 mysql -u wp -pwp -e "CREATE DATABASE IF NOT EXISTS $db" || exit 2
+if [ "$had" = 0 ]; then
+  trap 'mysql -u wp -pwp -e "DROP DATABASE IF EXISTS $db" >/dev/null 2>&1' EXIT
+  trap 'exit 143' TERM INT HUP
+fi
 p=0; f=0; e=0; s=0; rc=0
 for t in "$@"; do
   out=$(WP_TEST_DB=$db php .wp-tools/phpunit.phar "$t" 2>&1) || rc=1

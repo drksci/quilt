@@ -66,6 +66,8 @@ The agent edits files and uses `git` as it normally would. The main checkout is 
 
 When the command ends and standard output is a terminal, `run` prints one line saying what was saved to which branch: `git quilt: saved to 'fix-login': 2 files changed (src/auth.py, tests/test_auth.py). Merge it with `git quilt merge fix-login`.` Into a pipe, and for an agent's captured output, it prints nothing, so a command's output stays clean to read as data.
 
+A run that changed nothing on a branch it made leaves nothing: no branch and no view. A person at a terminal is told (`git quilt: nothing was saved to 'x', so its branch and view were not kept.`); a pipe gets nothing. A branch that already existed, or that the command committed to, is kept.
+
 With `--merge`, the branch merges as soon as the command succeeds:
 
 ```console
@@ -156,6 +158,8 @@ main  aebde34b
 
 no two branches change the same file or function
 ```
+
+`list ...::<top>` in a code file is the file's loose text: every line outside a function, method or class (imports, or a line added after a class body, as at the end of a PHP file), which is treated as a list of lines and not as code, as the design page describes under [kinds of file](design.md#kinds-of-file).
 
 When two branches change one function, the overlap is marked:
 
@@ -269,6 +273,17 @@ $ git quilt plan search.toml
 Every step succeeded.
 ```
 
+A plan is done only when every fill has merged. If any has not, the table says so and the exit status is 1, whatever else succeeded:
+
+```console
+x   0.1s   0.0s  unmerged  fill-reset
+                           its command failed (agent: tool call failed). What it saved is on the branch 'fill-reset'
+
+NOT MERGED, so the plan is not done: 1 fill (fill-reset). Its work is still on its own branch, and the rows marked x above say why.
+```
+
+Each unmerged fill is a step of its own in the `--log` lines (`phase` `unmerged`, `ok` false, with the reason in `said`).
+
 In order, the plan:
 
 1. Brings the plan's branch up to date if the main line has moved on (`update`), or stops and says how to settle the conflict. A branch with no outline, or none at all, is refused, and the message says how to make one.
@@ -278,7 +293,7 @@ In order, the plan:
 5. Merges each fill into the plan's branch as soon as it is done, without waiting for another. A fill that changes a signature is checked when it merges.
 6. Merges the plan's branch into the main line once no patch is open. The plan's `check` is run on that merge always, not only where a signature changed. The main line never carries an open patch.
 
-A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line. The table ends by naming the step and the command to resume with:
+A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. A fill uses it when its added lines mention the name, apart from the names of signatures it changed itself (where it writes a declaration it does not call). The note says that the fill's earlier work is already on its branch, so a command that adds to files should check before it adds. A signature is compared as text, so an attribute or decorator added to a parameter counts as a signature change: in some languages it is something callers see, and quilt has no per-language rule. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line. The table ends by naming the step and the command to resume with:
 
 ```console
 x   0.1s   0.1s  fill      fill-reset

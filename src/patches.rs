@@ -14,10 +14,14 @@
 //! message. Where the file has no grammar, or the marker is outside any function, the answer is
 //! the file and line.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::LazyLock;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::sync::{LazyLock, Mutex};
 
 use regex::Regex;
+use serde_json::{Value, json};
 
 use crate::error::Result;
 use crate::git::{lossy, marked_generated, raw};
@@ -46,10 +50,178 @@ pub fn valid(name: &str) -> bool {
 }
 
 /// Every marker in the tracked text of a commit or tree, in path and line order.
+///
+/// Searching a whole tree costs a read of every file, 0.15 to 0.25 s on a checkout of 7,000 files,
+/// and a merge asks about five trees. A commit or tree never changes, so what was found for one
+/// is kept: in memory for the rest of the run, and under `.git/quilt/marks/` for the next. A tree
+/// that is not kept is worked out from a kept one that is close to it, searching only the files
+/// that differ, and from nothing only when none is close.
 pub fn find(repo: &str, rev: &str) -> Result<Vec<Mark>> {
-    let out = match raw(
-        repo,
-        &[
+    if !is_object_id(rev) {
+        return scan(repo, rev, None);
+    }
+    let key = (repo.to_string(), rev.to_string());
+    if let Some(found) = held(&MEMO).get(&key) {
+        return Ok(found.clone());
+    }
+    let dir = cache_dir(repo);
+    let found = match dir.as_deref().and_then(|d| recall(d, rev)) {
+        Some(found) => found,
+        None => {
+            let found = nearby(repo, rev, dir.as_deref())?;
+            let found = match found {
+                Some(found) => found,
+                None => scan(repo, rev, None)?,
+            };
+            if let Some(dir) = &dir {
+                remember(dir, rev, &found);
+            }
+            found
+        }
+    };
+    held(&MEMO).insert(key, found.clone());
+    Ok(found)
+}
+
+type Memo = Mutex<HashMap<(String, String), Vec<Mark>>>;
+static MEMO: LazyLock<Memo> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn held(memo: &Memo) -> std::sync::MutexGuard<'_, HashMap<(String, String), Vec<Mark>>> {
+    memo.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// A full object name, which says what it names for good.
+fn is_object_id(rev: &str) -> bool {
+    matches!(rev.len(), 40 | 64) && rev.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Bump when what is kept, or how it is worked out, changes.
+const MARKS: &str = "marks-v1";
+/// How many changed files make a search of the whole tree the better way.
+const NEAR: usize = 400;
+/// The newest kept results that are tried as a starting point.
+const TRIED: usize = 2;
+/// How many results are kept on disk before the oldest are dropped.
+const KEPT: usize = 64;
+
+fn cache_dir(repo: &str) -> Option<PathBuf> {
+    let dir = crate::view::views_dir(repo).ok()?.parent()?.join(MARKS);
+    fs::create_dir_all(&dir).ok()?;
+    Some(dir)
+}
+
+fn recall(dir: &Path, rev: &str) -> Option<Vec<Mark>> {
+    let text = fs::read_to_string(dir.join(rev)).ok()?;
+    let mut found = Vec::new();
+    for row in text.lines() {
+        let Ok(Value::Array(f)) = serde_json::from_str::<Value>(row) else {
+            return None; // damaged: worked out again
+        };
+        found.push(Mark {
+            id: f.first()?.as_str()?.to_string(),
+            path: f.get(1)?.as_str()?.to_string(),
+            line: f.get(2)?.as_u64()? as usize,
+            branch: f.get(3)?.as_str().map(str::to_string),
+            generated: f.get(4)?.as_bool()?,
+        });
+    }
+    Some(found)
+}
+
+fn remember(dir: &Path, rev: &str, found: &[Mark]) {
+    let mut text = String::new();
+    for m in found {
+        text.push_str(&json!([m.id, m.path, m.line, m.branch, m.generated]).to_string());
+        text.push('\n');
+    }
+    // Written aside and renamed, so that a run beside this one never reads half a file.
+    let Ok(mut aside) = tempfile::NamedTempFile::new_in(dir) else {
+        return;
+    };
+    if aside.write_all(text.as_bytes()).is_err() || aside.persist(dir.join(rev)).is_err() {
+        return;
+    }
+    let mut all: Vec<(std::time::SystemTime, PathBuf)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    if all.len() > KEPT {
+        all.sort();
+        for (_, old) in &all[..all.len() - KEPT / 2] {
+            let _ = fs::remove_file(old);
+        }
+    }
+}
+
+/// The markers of `rev`, from a kept result for a tree that differs from it in few files: the kept
+/// markers of the files that did not change, and a search of the files that did. None when no kept
+/// result is close, or when what differs includes an attributes file, which can change what a path
+/// is marked as.
+fn nearby(repo: &str, rev: &str, dir: Option<&Path>) -> Result<Option<Vec<Mark>>> {
+    let Some(dir) = dir else {
+        return Ok(None);
+    };
+    let mut kept: Vec<(std::time::SystemTime, String)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            Some((e.metadata().ok()?.modified().ok()?, name)).filter(|(_, n)| is_object_id(n))
+        })
+        .collect();
+    kept.sort();
+    for (_, base) in kept.iter().rev().take(TRIED) {
+        let Ok(out) = raw(
+            repo,
+            &[
+                "diff-tree",
+                "-r",
+                "-z",
+                "--name-only",
+                "--no-renames",
+                base,
+                rev,
+            ],
+        ) else {
+            continue; // the object is gone
+        };
+        let changed: BTreeSet<String> = lossy(&out)
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect();
+        if changed.len() > NEAR || changed.iter().any(|p| p.ends_with(".gitattributes")) {
+            continue;
+        }
+        let Some(mut found) = recall(dir, base) else {
+            continue;
+        };
+        found.retain(|m| !changed.contains(&m.path));
+        found.extend(scan(repo, rev, Some(&changed))?);
+        found.sort_by(|a, b| (&a.path, a.line).cmp(&(&b.path, b.line)));
+        return Ok(Some(found));
+    }
+    Ok(None)
+}
+
+/// Search the tree of `rev`, or only `paths` in it, with `git grep`.
+fn scan(repo: &str, rev: &str, paths: Option<&BTreeSet<String>>) -> Result<Vec<Mark>> {
+    let mut found = Vec::new();
+    let specs: Vec<Vec<String>> = match paths {
+        None => vec![vec![]],
+        Some(paths) => paths
+            .iter()
+            .map(|p| format!(":(literal){p}"))
+            .collect::<Vec<_>>()
+            .chunks(200)
+            .map(<[String]>::to_vec)
+            .collect(),
+    };
+    for spec in &specs {
+        let mut args = vec![
             "grep",
             "-z",
             "-n",
@@ -60,13 +232,23 @@ pub fn find(repo: &str, rev: &str) -> Result<Vec<Mark>> {
             WORD,
             rev,
             "--",
-        ],
-    ) {
-        Ok(out) => lossy(&out),
-        Err(error) if error.is_silent() => return Ok(vec![]),
-        Err(error) => return Err(error),
-    };
-    let mut found = Vec::new();
+        ];
+        args.extend(spec.iter().map(String::as_str));
+        let out = match raw(repo, &args) {
+            Ok(out) => lossy(&out),
+            Err(error) if error.is_silent() => continue,
+            Err(error) => return Err(error),
+        };
+        marks_in(&out, rev, &mut found);
+    }
+    let paths: BTreeSet<String> = found.iter().map(|m| m.path.clone()).collect();
+    let skip = marked_generated(repo, rev, &paths);
+    found.retain(|m| !skip.contains(&m.path) && !is_plan_file(&m.path));
+    Ok(found)
+}
+
+/// The markers in the output of `git grep -z -n` over `rev`, added to `found`.
+fn marks_in(out: &str, rev: &str, found: &mut Vec<Mark>) {
     for row in out.split('\n') {
         if row.is_empty() {
             continue;
@@ -96,10 +278,6 @@ pub fn find(repo: &str, rev: &str) -> Result<Vec<Mark>> {
             }
         }
     }
-    let paths: BTreeSet<String> = found.iter().map(|m| m.path.clone()).collect();
-    let skip = marked_generated(repo, rev, &paths);
-    found.retain(|m| !skip.contains(&m.path) && !is_plan_file(&m.path));
-    Ok(found)
 }
 
 /// A plan file or a declare script, which write markers as text and hold none.

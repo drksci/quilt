@@ -94,19 +94,22 @@ fn round3(x: f64) -> f64 {
 fn snapshot(repo: &str) -> Result<Value> {
     let main = view::main_checkout(repo)?.to_string_lossy().to_string();
     let head = git(&main, &["rev-parse", "HEAD"])?.trim().to_string();
-    let names = git(
-        repo,
-        &[
-            "for-each-ref",
-            "--no-merged",
-            &head,
-            "--format=%(refname:short)",
-            "refs/heads",
-        ],
-    )?;
+    // Each branch is counted by the commit it had when it was listed: another fill's merge may
+    // delete the branch while this runs, and a name that is gone is not a failure of the plan.
+    let listed = task::unmerged(repo, &head)?;
     let mut ahead = Map::new();
-    for name in names.split_whitespace() {
-        let count = git(repo, &["rev-list", "--count", &format!("{head}..{name}")])?;
+    for line in listed.lines() {
+        let mut fields = line.split_whitespace();
+        let (Some(name), Some(commit)) = (fields.next(), fields.next()) else {
+            continue;
+        };
+        let name = name.strip_prefix(task::REFS).unwrap_or(name);
+        let count = attempt(
+            repo,
+            &["rev-list", "--count", &format!("{head}..{commit}")],
+            &[],
+        )?
+        .1;
         ahead.insert(
             name.to_string(),
             json!(count.trim().parse::<u64>().unwrap_or(0)),
@@ -524,7 +527,7 @@ impl<'e> Context<'e> {
             let mut units: Vec<&str> = uses.iter().map(|u| names[u].as_str()).collect();
             units.sort();
             let note = format!(
-                "The plan changed after your work merged: the signature of {} is different now. Your work is in the plan branch, which has the new signature. Read it and adjust your work to it.",
+                "The plan changed after your work merged: the signature of {} is different now. Your earlier work is already in the plan branch, which has the new signature, so do not do it again or apply it again. Read what is there and change only what the new signature needs.",
                 units.join(", ")
             );
             self.start(scope, gate, fill, note, shared.landed.len(), sent + 1);
@@ -617,11 +620,16 @@ impl<'e> Context<'e> {
                         names.insert(short_name(e).to_string(), e.clone());
                     }
                 }
-                let words = status::words_added(repo, &start, &tip)?;
+                // What the fill mentions, less the names of the signatures it changed itself: where
+                // it writes a declaration it does not call the one another fill changed, and a
+                // unit of the same name elsewhere is not the unit that changed.
+                let edges = status::edges_between(repo, &start, &tip)?;
+                let own: BTreeSet<&str> = edges.iter().map(|e| short_name(e)).collect();
+                let mut words = status::words_added(repo, &start, &tip)?;
+                words.retain(|w| !own.contains(w.as_str()));
                 let uses: BTreeSet<&String> =
                     words.iter().filter(|w| names.contains_key(*w)).collect();
                 if uses.is_empty() {
-                    let edges = status::edges_between(repo, &start, &tip)?;
                     let ready = Ready {
                         fill: fill.clone(),
                         edges,
@@ -644,7 +652,7 @@ impl<'e> Context<'e> {
                     .collect::<Vec<_>>()
                     .join(", ");
                 note = format!(
-                    "The plan changed while you worked: the signature of {listed} is different now. Your branch has been brought up to date. Read the new signature and adjust your work to it."
+                    "The plan changed while you worked: the signature of {listed} is different now. Your branch has been brought up to date and still holds your earlier work, so do not do it again or apply it again. Read the new signature and change only what it needs."
                 );
                 seen = shared.landed.len();
             }
@@ -676,15 +684,93 @@ fn stuck(branch: &str) -> Error {
 pub fn run(repo: &str, path: &str, log_path: Option<&str>, merge_plan: bool) -> Result<Log> {
     let plan = load(path)?;
     let log = Recorder::new(log_path, repo)?;
-    let finished = |log: Recorder| Log {
+    // A fill that already merged into the plan's branch is not run again: its branch is gone and
+    // its merge is in the plan's history. The outline is there already too, and running `declare`
+    // again could write the stand-ins over what the fills put in.
+    let mut done_before: Vec<String> = Vec::new();
+    if let Some(name) = plan.name.as_deref() {
+        for fill in &plan.fills {
+            if was_merged(repo, name, &fill.branch)? {
+                done_before.push(fill.branch.clone());
+            }
+        }
+    }
+    let outcome = execute(repo, &plan, &log, merge_plan, &done_before);
+    // However the plan ended, a fill that is not merged is said so, as a step of its own: the
+    // table, the exit status and the log must not call a plan done while work is left out.
+    let left = unmerged(&plan, &done_before, &held(&log.steps));
+    for (branch, why) in left {
+        log.step("unmerged", &branch, || Err(Error::new(why)), None)?;
+    }
+    outcome?;
+    Ok(Log {
         steps: held(&log.steps).clone(),
         plan: (path.to_string(), plan.name.clone()),
-    };
-    execute(repo, &plan, &log, merge_plan)?;
-    Ok(finished(log))
+    })
 }
 
-fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<()> {
+/// The fills that did not end up merged, each with why, from what the log says happened to it.
+///
+/// A fill is merged when the last thing recorded for it is a merge that succeeded (including
+/// "nothing to merge"), or when an earlier run of the plan merged it.
+fn unmerged(plan: &Plan, resumed: &[String], steps: &[Value]) -> Vec<(String, String)> {
+    let stopped = steps
+        .iter()
+        .find(|s| !s["ok"].as_bool().unwrap_or(false))
+        .map(|s| {
+            format!(
+                "the plan stopped at the {} step for '{}': {}",
+                s["phase"].as_str().unwrap_or(""),
+                s["who"].as_str().unwrap_or(""),
+                s["said"].as_str().unwrap_or("")
+            )
+        });
+    let mut out = Vec::new();
+    for fill in &plan.fills {
+        if resumed.contains(&fill.branch) {
+            continue;
+        }
+        let last = steps
+            .iter()
+            .rev()
+            .find(|s| s["who"].as_str() == Some(fill.branch.as_str()));
+        let ok = last.is_some_and(|s| s["ok"].as_bool().unwrap_or(false));
+        let phase = last.and_then(|s| s["phase"].as_str()).unwrap_or("");
+        let said = last.and_then(|s| s["said"].as_str()).unwrap_or("");
+        let branch = &fill.branch;
+        let why = match (last, ok, phase) {
+            (Some(_), true, "merge") => continue,
+            (None, ..) => format!(
+                "it never started: {}",
+                stopped.as_deref().unwrap_or("the plan ended before it ran")
+            ),
+            (Some(_), false, "merge") => format!("its merge was refused: {said}"),
+            (Some(_), false, "replan") => format!(
+                "it was sent back to run again and the command failed ({said}). Its earlier work is on the branch '{branch}'"
+            ),
+            (Some(_), false, _) => {
+                format!("its command failed ({said}). What it saved is on the branch '{branch}'")
+            }
+            (Some(_), true, "park") => {
+                "its check failed on the merged result and no other fill made it pass".to_string()
+            }
+            (Some(_), true, _) => format!(
+                "it finished, but the plan stopped before it was merged ({}). Its work is on the branch '{branch}'",
+                stopped.as_deref().unwrap_or("another step failed")
+            ),
+        };
+        out.push((branch.clone(), why));
+    }
+    out
+}
+
+fn execute(
+    repo: &str,
+    plan: &Plan,
+    log: &Recorder,
+    merge_plan: bool,
+    done_before: &[String],
+) -> Result<()> {
     let (name, check) = (plan.name.as_deref(), plan.check.as_deref());
     let mut declared = plan.declare.as_deref();
     let net = if plan.shared {
@@ -692,17 +778,6 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
     } else {
         Net::Private
     };
-    // A fill that already merged into the plan's branch is not run again: its branch is gone and
-    // its merge is in the plan's history. The outline is there already too, and running `declare`
-    // again could write the stand-ins over what the fills put in.
-    let mut done_before: Vec<String> = Vec::new();
-    if let Some(name) = name {
-        for fill in &plan.fills {
-            if was_merged(repo, name, &fill.branch)? {
-                done_before.push(fill.branch.clone());
-            }
-        }
-    }
     let fills: Vec<Fill> = plan
         .fills
         .iter()
@@ -1069,6 +1144,26 @@ fn marked(repo: &str, name: Option<&str>, wanted: &[&String]) -> Result<String> 
     Ok(format!("{} patches are marked.", seen.len()))
 }
 
+/// The line that names the fills whose work is not in the plan's branch or the main line.
+fn not_merged(left: &[&str]) -> String {
+    let (noun, theirs) = if left.len() == 1 {
+        ("fill", "Its")
+    } else {
+        ("fills", "Their")
+    };
+    format!(
+        "NOT MERGED, so the plan is not done: {} {noun} ({}). {theirs} work is still on {} own {}, and the rows marked x above say why.",
+        left.len(),
+        left.join(", "),
+        theirs.to_lowercase(),
+        if left.len() == 1 {
+            "branch"
+        } else {
+            "branches"
+        }
+    )
+}
+
 pub fn render(log: &Log) -> String {
     let mut lines = vec!["  start  took    step      branch".to_string()];
     for s in &log.steps {
@@ -1100,10 +1195,20 @@ pub fn render(log: &Log) -> String {
     let failed: Vec<&Value> = log
         .steps
         .iter()
-        .filter(|s| !s["ok"].as_bool().unwrap_or(false))
+        .filter(|s| !s["ok"].as_bool().unwrap_or(false) && s["phase"].as_str() != Some("unmerged"))
+        .collect();
+    let left: Vec<&str> = log
+        .steps
+        .iter()
+        .filter(|s| s["phase"].as_str() == Some("unmerged"))
+        .map(|s| s["who"].as_str().unwrap_or(""))
         .collect();
     let Some(first) = failed.first() else {
-        lines.push("Every step succeeded.".to_string());
+        if left.is_empty() {
+            lines.push("Every step succeeded.".to_string());
+        } else {
+            lines.push(not_merged(&left));
+        }
         return lines.join("\n");
     };
     let (path, name) = &log.plan;
@@ -1125,6 +1230,9 @@ pub fn render(log: &Log) -> String {
         first["phase"].as_str().unwrap_or(""),
         first["who"].as_str().unwrap_or("")
     ));
+    if !left.is_empty() {
+        lines.push(not_merged(&left));
+    }
     let merged: Vec<&str> = log
         .steps
         .iter()

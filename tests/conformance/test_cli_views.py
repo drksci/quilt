@@ -98,7 +98,7 @@ def test_the_default_view_is_the_finest_that_works_and_status_names_it(repo, tie
 
 
 def test_timing_reports_how_long_a_view_took_and_then_that_it_was_reused(repo):
-    first = repo.quilt("run", "w", "--timing", "--", "true")
+    first = repo.quilt("run", "w", "--timing", "--", "sh", "-c", "echo x >> notes.txt")
     second = repo.quilt("run", "w", "--timing", "--", "true")
     assert re.search(r"git quilt: \w+ view made in \d+(\.\d+)? s", first.err)
     assert re.search(r"git quilt: \w+ view reused", second.err)

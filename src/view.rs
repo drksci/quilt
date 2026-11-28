@@ -22,12 +22,13 @@
 //! In each tier the tracked files are then reset to the task's commit, which rewrites only the
 //! files that differ from the main checkout.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::Read;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{LazyLock, Mutex};
 use std::time::{Instant, SystemTime};
 
 use crate::alone;
@@ -109,24 +110,38 @@ pub struct View {
     pub made_in: Option<f64>,
 }
 
-pub fn main_checkout(repo: &str) -> Result<PathBuf> {
+/// Where a repository's Git directory is and where its main checkout is. Neither moves while a
+/// command runs, and finding them takes two Git calls, which one command asks for a dozen times.
+type Places = Mutex<HashMap<String, (PathBuf, PathBuf)>>;
+static PLACES: LazyLock<Places> = LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn places(repo: &str) -> Result<(PathBuf, PathBuf)> {
+    if let Some(found) = PLACES.lock().unwrap_or_else(|e| e.into_inner()).get(repo) {
+        return Ok(found.clone());
+    }
     let top = git(
         repo,
         &["rev-parse", "--path-format=absolute", "--git-common-dir"],
     )?;
     let listing = git(repo, &["-C", top.trim(), "worktree", "list", "--porcelain"])?;
     let first = listing.lines().next().unwrap_or("");
-    Ok(PathBuf::from(
-        first.strip_prefix("worktree ").unwrap_or(first),
-    ))
+    let found = (
+        PathBuf::from(top.trim()),
+        PathBuf::from(first.strip_prefix("worktree ").unwrap_or(first)),
+    );
+    PLACES
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(repo.to_string(), found.clone());
+    Ok(found)
+}
+
+pub fn main_checkout(repo: &str) -> Result<PathBuf> {
+    Ok(places(repo)?.1)
 }
 
 pub fn views_dir(repo: &str) -> Result<PathBuf> {
-    let common = git(
-        repo,
-        &["rev-parse", "--path-format=absolute", "--git-common-dir"],
-    )?;
-    Ok(Path::new(common.trim()).join("quilt").join("views"))
+    Ok(places(repo)?.0.join("quilt").join("views"))
 }
 
 /// The finest tier this machine and filesystem support.

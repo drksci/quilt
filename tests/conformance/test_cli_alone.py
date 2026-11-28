@@ -144,8 +144,13 @@ def test_where_no_private_network_can_be_made_the_command_runs_and_quilt_says_so
     assert done.code == 3 and done.out == "ran\n"
     assert done.err.count(SHARED_NOTICE) == 1 and done.err.endswith("will clash.\n")
     assert "git quilt: ports are shared here (" in done.err
+    # said once for the repository: the next command, with the same reason, does not repeat it
     again = repo.quilt("run", "w", "--alone", "--", "echo", "ran", env=NO_NET)
-    assert again.code == 0 and again.out == "ran\n" and again.err.count(SHARED_NOTICE) == 1
+    assert again.code == 0 and again.out == "ran\n" and SHARED_NOTICE not in again.err
+    # it is remembered under .git/quilt, so forgetting it says it again
+    (repo.path / ".git" / "quilt" / "noted").unlink()
+    third = repo.quilt("run", "w", "--alone", "--", "echo", "ran", env=NO_NET)
+    assert third.err.count(SHARED_NOTICE) == 1
 
 
 def test_a_failed_private_network_never_fails_a_check_and_the_merge_says_so_once(repo):

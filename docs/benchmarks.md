@@ -53,7 +53,7 @@ A script settles a conflict in a fraction of a second. Count those steps and do 
 
 | Measure | Meaning |
 |---|---|
-| Resolved | 1 if the tests pass on the main line at the end, otherwise 0 |
+| Resolved | 1 if the tests pass on the main line at the end and every part merged, otherwise 0. Parts that never merged are counted separately (`parts_unmerged`) |
 | Interference | How often agents got in each other's way: merges that conflicted or were refused, plus pieces of work an agent had to redo, per agent |
 | Slowdown | Wall-clock time over the ideal. The ideal is the time the slowest agent took for its own task, which is what the run would take if working side by side cost nothing |
 | Disk | What the agents' workspaces add on disk. A worktree is a full copy of the files with its own install of the dependencies. A quilt view is a copy-on-write layer that shares every file with the main checkout until the agent changes one |
