@@ -69,6 +69,10 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 - **Never colour alone.** Wherever two colours meet, a label or an icon says which is which. This palette passes the colour-vision checks in both modes in the order the charts place colours side by side; a new adjacency has to be checked again.
 - **Follow the reader's theme.** Every picture has a light and a dark version, with no background of its own, referenced from Markdown with `<picture>` and `prefers-color-scheme`. The page uses the same tokens through `tokens.css`.
 
+## Names
+
+A name on screen is one short everyday word: plan, assign, merge, retry, tested. No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
+
 ## Controls
 
 A button, a slider, a toggle, a card: take the look and the behaviour from an established kit, shadcn/ui first, then Tailwind's defaults, and write it in the page's plain CSS with the tokens. The playback row is shadcn's ghost icon button and Slider. Do not invent a control or an interaction when a known one fits. Where nothing fits and something new seems needed, ask the owner before building it.
@@ -80,16 +84,20 @@ There is one set of icons, beside the colours in `scripts/tokens.py`, written to
 | Icon | Means | Usual colour |
 |---|---|---|
 | `quilt` | quilt itself: three branches as threads that twist together and part again | its own (pink, purple, cyan; used nowhere else) |
+| `plan` | quilt lays a change out as holes: one knot fanning to three open, dashed ones | `edit` |
+| `assign` | a hole given to one agent | `edit` |
+| `join` | quilt merges a branch with no tests needed: two threads into one knot | `merge` |
+| `tested` | quilt merges after the tests ran: the same, with the new knot ringed | `merge` |
 | `hole` | a signature whose body is still a placeholder | `edit` |
 | `patch` | a hole that has been filled | `merge` |
 | `branch` | a branch, or the main line | `edit` |
 | `merge` | merged without running tests | `merge` |
 | `check` | the tests ran | `merge`, or `good` beside "tests pass" |
-| `back` | work sent back to its agent | `bad` |
+| `retry` | an agent goes again on work that no longer fits; not an error | `edit` |
 | `conflict` | two changes that cannot both stand | `bad` |
 | `agent` | an agent | `model`, or `run` while it works |
 
-A step quilt takes is said in one plain line beside its icon: "fill-clamp merged into helpers", "no tests needed". The tool's own messages use the same words.
+What quilt does has its own symbols, drawn as Git draws a branch or a merge: knots on threads, a dashed open knot for a hole. A step quilt takes is said in one plain line beside its symbol: "fill-clamp merged into helpers", "no tests needed". The tool's own messages use the same words.
 
 ## Where things are
 

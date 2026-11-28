@@ -65,6 +65,8 @@ def css() -> str:
         f":root {{ color-scheme: light dark; {block('light')} }}\n"
         f"@media (prefers-color-scheme: dark) {{ :root {{ {block('dark')} }} }}\n"
         + ":root { "
+        + " ".join(f"--mark-{i + 1}: {c};" for i, c in enumerate(MARK.values()))
+        + " "
         + " ".join(f"--flame-{i}: {c}; --on-flame-{i}: {t};" for i, (c, t) in enumerate(FLAME))
         + " }\n"
     )
@@ -95,7 +97,37 @@ _STITCH = (
     '<path d="M5 8h6M8 5v6" fill="none" stroke="var(--surface, #fff)" '
     'stroke-width="1.2" stroke-linecap="round" stroke-dasharray="1.2 1.6"/>'
 )
+
+
+def _ring(x: float, y: float) -> str:
+    """A hole as a point on a thread: an open, dashed knot."""
+    return (
+        f'<circle cx="{x}" cy="{y}" r="2" fill="none" stroke="currentColor" '
+        'stroke-width="1.4" stroke-dasharray="1.6 1.3"/>'
+    )
+
+
+def _knots(*at: tuple[float, float]) -> str:
+    return "".join(f'<circle cx="{x}" cy="{y}" r="2" fill="currentColor"/>' for x, y in at)
+
+
+_JOIN = _line("M3.2 4C8.4 4 7 8 11 8M3.2 12C8.4 12 7 8 11 8") + _knots((3.2, 4), (3.2, 12))
 ICONS = {
+    # What quilt does, drawn as Git draws a branch or a merge: knots on threads.
+    # plan: one change laid out as holes
+    "plan": _line("M5.6 8h4.5M5.3 7.2C8 6.6 7.6 3.2 10.2 3.2M5.3 8.8C8 9.4 7.6 12.8 10.2 12.8")
+    + _knots((3.4, 8))
+    + _ring(12.4, 3.2)
+    + _ring(12.4, 8)
+    + _ring(12.4, 12.8),
+    # assign: a hole given to one agent
+    "assign": _ring(3.6, 8) + _line("M6 8h4.6M8.6 5.8 10.8 8l-2.2 2.2") + _knots((13, 8)),
+    # join: threads brought into one, with no tests needed
+    "join": _JOIN + _knots((12.6, 8)),
+    # tested: joined after the tests ran; the same, with the new knot ringed
+    "tested": _JOIN
+    + '<circle cx="12.4" cy="8" r="1.3" fill="currentColor"/>'
+    + f'<circle cx="12.4" cy="8" r="3" {STROKE}/>',
     # a hole: a signature whose body is still a placeholder
     "hole": f'<rect x="2.5" y="2.5" width="11" height="11" rx="2.5" {STROKE} '
     'stroke-dasharray="2.4 2"/>',
@@ -107,8 +139,8 @@ ICONS = {
     # a branch joining the line
     "merge": _line("M4.5 5.5v5M4.5 5.5c0 3.5 3 4 5 4")
     + _dots((4.5, 3.5), (4.5, 12.5), (11.5, 9.5)),
-    # work sent back to the agent that wrote it
-    "back": _line("M6 3.5 2.5 7 6 10.5M3 7h6.5a3 3 0 0 1 0 6H8"),
+    # retry: an agent goes again on work that no longer fits
+    "retry": _line("M12.6 8a4.6 4.6 0 1 1-1.5-3.4M12.8 2.6v2.7h-2.7"),
     # two changes that cannot both stand
     "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
     # the tests ran
