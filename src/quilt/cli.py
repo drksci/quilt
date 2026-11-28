@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from . import __version__
+from . import __version__, task, view
 from .git import GitError
 from .survey import KINDS, Report, survey
 
@@ -31,12 +31,60 @@ def main(argv: list[str] | None = None) -> int:
     )
     s.add_argument("--json", action="store_true", help="print the raw counts as JSON")
 
+    w = commands.add_parser("write", help="prototype: commit a file's content to a task's ref")
+    w.add_argument("task")
+    w.add_argument("path", help="path from the repository root; content is read from stdin")
+    w.add_argument("--remove", action="store_true", help="remove the file and read nothing")
+
+    r = commands.add_parser("read", help="prototype: print a file as a task sees it")
+    r.add_argument("task")
+    r.add_argument("path")
+
+    x = commands.add_parser("run", help="prototype: run a command in a view of a task")
+    x.add_argument("task")
+    x.add_argument(
+        "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
+    )
+    x.add_argument("--timing", action="store_true", help="report how long the view took to make")
+    x.add_argument("argv", nargs="*", metavar="-- command", help="what to run")
+
+    d = commands.add_parser("drop-view", help="prototype: delete a task's view; the ref stays")
+    d.add_argument("task")
+
     args = parser.parse_args(argv)
     try:
-        report = survey(args.repo, args.rev, args.commits, args.window)
+        return _dispatch(args)
     except GitError as error:
         print(f"git quilt: {error}", file=sys.stderr)
         return 1
+
+
+def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "write":
+        data = None if args.remove else sys.stdin.buffer.read()
+        print(task.write(args.repo, args.task, args.path, data))
+        return 0
+    if args.command == "read":
+        sys.stdout.buffer.write(task.read(args.repo, args.task, args.path))
+        return 0
+    if args.command == "drop-view":
+        view.remove(args.repo, args.task)
+        return 0
+    if args.command == "run":
+        argv = args.argv
+        if not argv:
+            print(
+                "git quilt: no command given. Put it after `--`, as in "
+                "`git quilt run TASK -- make test`.",
+                file=sys.stderr,
+            )
+            return 1
+        if args.timing:
+            made = view.materialise(args.repo, args.task, args.tier)
+            took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"
+            print(f"git quilt: {made.tier} view {took}", file=sys.stderr)
+        return view.run(args.repo, args.task, argv, args.tier)
+    report = survey(args.repo, args.rev, args.commits, args.window)
     if report.commits < 2:
         print(
             "git quilt: fewer than two commits to compare. Make some history first, or raise -n.",

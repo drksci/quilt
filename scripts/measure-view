@@ -1,0 +1,5 @@
+#!/bin/sh
+# Measure the task-ref and view prototype on a repository with its dependencies installed.
+#   scripts/measure-view /path/to/repo [command to run in the view ...]
+# It writes only under refs/quilt/tasks/measure-* and .git/quilt/, and removes both.
+cd "$(dirname "$0")/.." && exec uv run python scripts/measure_view.py "$@"

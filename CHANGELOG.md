@@ -6,3 +6,6 @@
 - `survey` now sorts every touched surface into a kind (code, list, derived, opaque) and reports the collisions that remain under a rule per kind.
 - Fixed the coverage figure in `survey`: a file with a grammar but no named unit (Markdown, TOML) no longer counts as split into units. On flask the figure moves from 93.6% to 49.5%.
 - `survey` finds units with a tree-sitter query, not a walk from Python. 500 flask commits take 7.6 s, down from 9.0 s.
+- Added a prototype of task refs: `git quilt write` and `git quilt read` keep a task's edits as commits under `refs/quilt/tasks/` without touching the checkout.
+- Added a prototype of views: `git quilt run` runs a command in an overlay mount, a copy-on-write clone or a plain checkout of a task, and `git quilt drop-view` deletes it.
+- Added `scripts/measure-view`, which times task writes and each kind of view on a repository.
