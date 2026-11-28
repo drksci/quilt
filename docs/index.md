@@ -26,7 +26,6 @@ title: Many agents, one repository
 <thead><tr><th>With a worktree each</th><th>Seen</th></tr></thead>
 <tbody>
 <tr><td>A full copy each, set up again</td><td>341 to 583 MB for four agents on WordPress, against 1 MB (<a href="status#wordpress-seven-real-changes-both-ways">runs</a>)</td></tr>
-<tr><td>A full copy each, dependencies installed again</td><td>94 MB for four agents on httpx (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
 <tr><td>One agent calls code another has not written yet</td><td>the first httpx run, made with no outline (<a href="status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline">run</a>)</td></tr>
 <tr><td>Every agent adds a changelog line, and they collide</td><td>three of four merges refused (<a href="status#real-agents-both-ways">run</a>)</td></tr>
 <tr><td>A signature change merges cleanly and breaks its callers</td><td><a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a></td></tr>

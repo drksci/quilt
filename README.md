@@ -31,7 +31,7 @@ Nothing to install. Paste this to your coding agent:
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
 
-The agent reads that page and runs quilt itself through `uvx`. It needs `git`, `uv` and for now a Rust toolchain.
+The agent reads that page and runs quilt itself through `npx`, which fetches a ready-built binary on first use. It needs `git` and `node`.
 
 ## Why
 
@@ -40,11 +40,10 @@ Give four agents one change and they get in each other's way. The usual fix is a
 | With a worktree each | Seen in |
 |---|---|
 | Every agent gets a full copy and sets it up again | WordPress, four agents: 341 to 583 MB over seven changes, against 1 MB ([runs](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)) |
-| Every agent gets a full copy and installs the dependencies again | httpx, four agents: 94 MB, installed four times ([run](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)) |
 | Every agent adds a changelog line, and the lines collide | flask, a small task: three of four merges refused ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
 | A signature change merges cleanly and breaks its callers | flask, a small task: the main line left failing ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
 
-These are one run each. On the larger httpx task the worktrees had no conflict: what they cost there was the copies and the installs.
+The flask rows are one run each. On a larger httpx task the worktrees had no conflict: what they cost there was the copies and the installs.
 
 quilt keeps the one repository and goes after each of these.
 
@@ -174,6 +173,6 @@ Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, rip
 
 ## Status
 
-Alpha, and nothing is released yet. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust, and the paste-to-agent line compiles it on first use until a release with ready binaries exists. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha. [Version 0.1.0](https://github.com/drksci/quilt/releases/tag/v0.1.0) has ready-built binaries for Linux x86-64 and for macOS; Linux on ARM builds from source. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
