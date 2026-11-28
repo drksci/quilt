@@ -25,12 +25,13 @@ class Commit:
     changes: list[Change] = field(default_factory=list)
 
 
-def git(repo: str, *args: str) -> str:
+def git(repo: str, *args: str, stdin: bytes | None = None) -> str:
     try:
         done = subprocess.run(
             ["git", "-C", repo, "-c", "core.quotePath=false", *args],
             capture_output=True,
             check=False,
+            input=stdin,
         )
     except FileNotFoundError:
         raise GitError("git is not installed. Install Git, then run this again.") from None
@@ -73,6 +74,31 @@ def history(repo: str, rev: str, count: int) -> list[Commit]:
             )
     commits.reverse()
     return commits
+
+
+def marked_generated(repo: str, rev: str, paths: set[str]) -> set[str]:
+    """The paths the repository itself marks `linguist-generated` in .gitattributes."""
+    if not paths:
+        return set()
+    try:
+        raw = git(
+            repo,
+            "check-attr",
+            "--source",
+            rev,
+            "-z",
+            "--stdin",
+            "linguist-generated",
+            stdin="\0".join(sorted(paths)).encode() + b"\0",
+        )
+    except GitError:  # a Git before 2.40 cannot read attributes from a revision
+        return set()
+    fields = raw.split("\0")
+    return {
+        path
+        for path, value in zip(fields[0::3], fields[2::3], strict=False)
+        if value in ("set", "true")
+    }
 
 
 class Blobs:

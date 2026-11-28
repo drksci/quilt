@@ -8,7 +8,7 @@ import sys
 
 from . import __version__
 from .git import GitError
-from .survey import Report, survey
+from .survey import KINDS, Report, survey
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,7 +17,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("-C", dest="repo", default=".", help="repository to read (default: here)")
     commands = parser.add_subparsers(dest="command", required=True)
 
-    s = commands.add_parser("survey", help="measure file-level against unit-level collisions")
+    s = commands.add_parser(
+        "survey", help="measure collisions by file, by unit and by kind of shared surface"
+    )
     s.add_argument("rev", nargs="?", default="HEAD", help="where to read history from")
     s.add_argument("-n", "--commits", type=int, default=200, help="commits to read (default 200)")
     s.add_argument(
@@ -49,22 +51,41 @@ def render(r: Report) -> str:
     def pct(part: int, whole: int) -> str:
         return f"{100 * part / whole:5.1f}%" if whole else "    -"
 
-    saved = r.file_pairs - r.unit_pairs
+    def removed(left: int, whole: int) -> str:
+        return pct(whole - left, whole)
+
     lines = [
         f"{r.commits} commits, window of {r.window}, {r.pairs} pairs",
         "",
-        "                          by file   by unit",
-        f"  pairs that collide      {pct(r.file_pairs, r.pairs)}    {pct(r.unit_pairs, r.pairs)}",
+        "                          by file   by unit   by kind",
+        f"  pairs that collide      {pct(r.file_pairs, r.pairs)}    {pct(r.unit_pairs, r.pairs)}"
+        f"    {pct(r.rule_pairs, r.pairs)}",
         f"  commits blocked         {pct(r.blocked_by_file, r.commits)}    "
-        f"{pct(r.blocked_by_unit, r.commits)}",
+        f"{pct(r.blocked_by_unit, r.commits)}    {pct(r.blocked_by_rule, r.commits)}",
         "",
-        f"  file collisions removed by unit claims   {pct(saved, r.file_pairs)}",
+        f"  file collisions removed by unit claims   {removed(r.unit_pairs, r.file_pairs)}",
+        f"  file collisions removed by kind rules    {removed(r.rule_pairs, r.file_pairs)}",
         f"  commits that change an existing edge     {pct(r.edge_change_commits, r.commits)}",
         f"  changed files split into units           {pct(r.files_resolved, r.files_changed)}",
+        "",
+        "  kind of surface   files changed   pairs sharing one   still colliding",
+    ]
+    lines += [
+        f"  {kind:<16}  {r.files_by_kind[kind]:13d}   {r.kind_pairs[kind]:17d}   "
+        f"{r.kind_rule_pairs[kind]:15d}"
+        for kind in KINDS
+    ]
+    lines += [
+        "",
+        f"  among the {r.code_file_pairs} pairs that share a file split into units",
+        f"    removed by unit claims                 "
+        f"{removed(r.code_file_unit_pairs, r.code_file_pairs)}",
+        f"    removed by kind rules                  "
+        f"{removed(r.code_file_rule_pairs, r.code_file_pairs)}",
     ]
     if r.contested:
-        lines += ["", "  most contested units (pairs)"]
-        lines += [f"  {n:5d}  {unit}" for unit, n in r.contested]
+        lines += ["", "  most contested surfaces (pairs)"]
+        lines += [f"  {n:5d}  {kind:<7}  {unit}" for unit, kind, n in r.contested]
     return "\n".join(lines)
 
 

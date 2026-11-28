@@ -9,14 +9,17 @@ labelled by its type.
 Each unit has an edge (the text before its body: name, parameters, return
 type) and an interior (the body, with nested units cut out). Text that
 belongs to no unit, such as imports, is the file's own unit under the empty
-path.
+path. That loose text is also kept as a set of lines, because it behaves as
+a list of entries and not as a body.
 """
 
 from __future__ import annotations
 
+import functools
 import hashlib
 from dataclasses import dataclass
 
+import tree_sitter
 import tree_sitter_language_pack as pack
 
 TOP = ""
@@ -27,6 +30,7 @@ MAX_BYTES = 1_000_000
 class Unit:
     edge: str
     interior: str
+    lines: frozenset[str] = frozenset()  # only the file's own unit carries its lines
 
 
 @dataclass
@@ -55,20 +59,24 @@ def units(path: str, data: bytes) -> dict[str, Unit] | None:
         return None
 
     found: list[_Found] = []
-    stack = [(tree.root_node, None)]
-    while stack:
-        node, parent = stack.pop()
-        body = node.child_by_field_name("body")
-        if body is not None:
-            name = node.child_by_field_name("name") or node.child_by_field_name("type")
-            if name is not None:
-                parent = _Found(
-                    _label(name.text), node.start_byte, node.end_byte, body.start_byte, parent
-                )
-                found.append(parent)
-        stack.extend((child, parent) for child in node.children)
+    seen: set[tuple[int, int]] = set()
+    for node, body in _bodied(lang, tree.root_node):
+        name = node.child_by_field_name("name") or node.child_by_field_name("type")
+        if name is None or (node.start_byte, node.end_byte) in seen:
+            continue
+        seen.add((node.start_byte, node.end_byte))
+        found.append(
+            _Found(_label(name.text), node.start_byte, node.end_byte, body.start_byte, None)
+        )
 
     found.sort(key=lambda f: (f.start, -f.end))
+    open_: list[_Found] = []  # the units enclosing the current one, outermost first
+    for f in found:
+        while open_ and open_[-1].end <= f.start:
+            open_.pop()
+        f.parent = open_[-1] if open_ else None
+        open_.append(f)
+
     out: dict[str, Unit] = {}
     for f in found:
         base = f"{f.parent.path}.{f.label}" if f.parent else f.label
@@ -85,8 +93,36 @@ def units(path: str, data: bytes) -> dict[str, Unit] | None:
             _hash(_without(data, f.body_start, f.end, inner)),
         )
     top = [(f.start, f.end) for f in found if f.parent is None]
-    out[TOP] = Unit("", _hash(_without(data, 0, len(data), top)))
+    loose = _without(data, 0, len(data), top)
+    out[TOP] = Unit("", _hash(loose), lines(loose.replace(b"\0", b"\n")) or frozenset())
     return out
+
+
+def lines(data: bytes) -> frozenset[str] | None:
+    """The non-blank lines of a text, or None when it cannot be read as lines."""
+    if len(data) > MAX_BYTES or b"\0" in data[:8000]:
+        return None
+    text = data.decode("utf-8", "replace")
+    return frozenset(line.strip() for line in text.splitlines() if line.strip())
+
+
+@functools.cache
+def _query(lang: str) -> tree_sitter.Query | None:
+    """Every node with a body, or None when the grammar has no such field."""
+    try:
+        return tree_sitter.Query(pack.get_language(lang), "(_ body: (_) @body) @unit")
+    except tree_sitter.QueryError:
+        return None
+
+
+def _bodied(lang: str, root: tree_sitter.Node) -> list[tuple[tree_sitter.Node, tree_sitter.Node]]:
+    # The search runs inside tree-sitter. Walking every node from Python took
+    # two thirds of a survey's time (see docs/status.md).
+    query = _query(lang)
+    if query is None:
+        return []
+    matches = tree_sitter.QueryCursor(query).matches(root)
+    return [(found["unit"][0], found["body"][0]) for _, found in matches]
 
 
 def _label(text: bytes) -> str:
