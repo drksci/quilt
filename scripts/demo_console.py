@@ -90,6 +90,8 @@ def main(images: Path) -> None:
     sh(repo, "git quilt run docs -- sh -c 'echo x > tests/note.txt'")
     locks = sh(repo, "git quilt locks")
     refused = sh(repo, "git quilt merge docs")
+    units = sh(repo, "git quilt units src/wp-includes/script-loader.php")
+    init = sh(repo, "git quilt init")
     for mode in INK:
         a = shot(
             "git quilt status with two branches changing one function: the overlap is marked as a collision.",
@@ -103,6 +105,20 @@ def main(images: Path) -> None:
         )
         (images / f"inflight-{mode}.svg").write_text(a)
         (images / f"locks-{mode}.svg").write_text(b)
+        (images / f"units-{mode}.svg").write_text(
+            shot(
+                "git quilt units lists each function quilt finds in a PHP file, with its lines.",
+                [("git quilt units src/wp-includes/script-loader.php", units)],
+                mode,
+            )
+        )
+        (images / f"init-{mode}.svg").write_text(
+            shot(
+                "git quilt init reports what quilt found in the repository and writes nothing.",
+                [("git quilt init", init)],
+                mode,
+            )
+        )
     print(status, locks, refused, sep="\n---\n", file=sys.stderr)
 
 
