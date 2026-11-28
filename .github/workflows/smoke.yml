@@ -1,0 +1,36 @@
+# Runs the released quilt the way the pages tell a person to, on each kind of machine a
+# ready-built binary exists for: the npx line, the install script, then a branch worked on in
+# a view and merged. Started by hand after a release.
+name: smoke
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  released:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: The npx line
+        run: npx -y github:drksci/quilt --version
+      - name: The install script
+        run: |
+          curl -fsSL https://drksci.github.io/quilt/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: A branch in a view, saved and merged
+        run: |
+          set -eux
+          git config --global user.name smoke
+          git config --global user.email smoke@example.com
+          git init -q -b main scratch && cd scratch
+          echo one > notes.txt && git add -A && git commit -qm seed
+          git quilt run work -- sh -c 'echo two >> notes.txt'
+          git quilt status
+          test "$(git show work:notes.txt | tail -1)" = two
+          test "$(cat notes.txt)" = one
+          git quilt merge work
+          test "$(tail -1 notes.txt)" = two
+          git quilt init --json
