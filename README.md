@@ -1,6 +1,47 @@
+<div align="center">
+
 # quilt
 
-**`git switch` for agents that work at the same time.** Every branch gets the whole repository to itself, at the same path, with the dependencies already installed. No worktrees to set up, nothing to configure, nothing left behind.
+**`git switch` for agents that work at the same time.**
+
+Every branch gets the whole repository to itself, at the same path, with the dependencies already installed.<br>
+No worktrees to set up. Nothing to configure. Nothing left behind.
+
+[![status: alpha](https://img.shields.io/badge/status-alpha-f47230)](docs/status.md)
+[![python 3.11+](https://img.shields.io/badge/python-3.11%2B-257de0)](pyproject.toml)
+[![licence: MIT](https://img.shields.io/badge/licence-MIT-00b894)](LICENSE)
+
+<img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="860">
+
+[Replays](https://drksci.github.io/quilt/pages/) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/design.md) · [For agents](docs/agents.md) · [Status](docs/status.md)
+
+</div>
+
+## Four agents, one repository
+
+With a worktree each, every agent gets its own copy of everything and they meet at merge time. With quilt, each agent sees the one repository through its own thin layer, their work fills in side by side, and the main line gets the finished change once.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/views-dark.svg"><img alt="What each agent sees. Four agents fill four holes in one file. With a worktree each: four copies of the dependencies and three conflicting merges. With quilt: one set of dependencies, fills land on the plan, and the plan lands on the main line." src="docs/img/views-light.svg"></picture>
+
+## Measured with real agents
+
+Four Claude Code agents on [flask](https://github.com/pallets/flask) at once, both ways, each told its job in plain words and nothing about quilt.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/summary-dark.svg"><img alt="Four scenarios with real agents. Disjoint work takes about the same either way. With shared files a worktree per agent takes about twice as long, because agents have to settle merge conflicts. When a signature changes under another agent's code, a worktree per agent leaves the main line failing and quilt does not." src="docs/img/summary-light.svg"></picture>
+
+- **Shared files:** 59 s and three conflicts for agents to settle, against 23 s and none.
+- **A signature changing under another agent:** worktrees merge it cleanly and leave the main line failing. quilt sends the affected agent back first.
+- **Disjoint work:** about the same, 9 s and 11 s.
+
+Watch any of it, step by step, with what each agent was told and said: [the conflicts](https://drksci.github.io/quilt/pages/#live/fills) · [the collision](https://drksci.github.io/quilt/pages/#live/collision) · [the main line breaking](https://drksci.github.io/quilt/pages/#live/signature)
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/replay-dark.svg"><img alt="Replay of four agents filling four holes. With a worktree each, three merges conflict and an agent settles each one. With quilt, all four merge at once." src="docs/img/replay-light.svg"></picture>
+
+## Use it
+
+```bash
+uv tool install git+https://github.com/drksci/quilt
+```
 
 ```bash
 git quilt run fix-login -- claude        # an agent on its own branch
@@ -11,93 +52,46 @@ git quilt merge fix-login                # onto the main line
 
 Inside, an agent edits files and uses `git` as it always does. Its work is saved to its branch when it stops.
 
-> Pre-alpha. It runs and is tested on Linux. macOS and other filesystems use a slower path that is written but not yet run on a Mac. It has been run once with real agents: four Claude Code agents filled four holes in flask in parallel and merged cleanly in 20 s, and in a second run a fill was sent back after another changed a signature it used. Other harnesses are untried. [Status](docs/status.md)
-
-## Against a worktree per agent
-
-Four agents on flask, at once. Both ways run the same scripted edits and the same 494 tests.
-
-**What each agent sees.** With a worktree each, every agent has its own copy of everything. With quilt, each sees the one repository through its own thin layer, the plan's holes fill in side by side, and the main line gets the finished change once.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/fills-views-dark.svg"><img alt="What each agent sees. Four agents fill four holes in one file. With a worktree each: four copies of the dependencies and three conflicting merges. With quilt: one set of dependencies, fills land on the plan, and the plan lands on the main line." src="docs/benchmarks/img/fills-views-light.svg"></picture>
-
-**The same run, step by step,** replayed at real speed:
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/fills-dark.svg"><img alt="Replay: four agents fill four functions in one file and add to one changelog. With a worktree each, three of four merges conflict. With quilt, none do." src="docs/benchmarks/img/fills-light.svg"></picture>
-
-**Four scenarios, from no overlap to a broken signature:**
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks/img/summary-dark.svg"><img alt="Summary of four scenarios: time, disk, conflicting merges and whether the main line passes, for a worktree per agent and for quilt." src="docs/benchmarks/img/summary-light.svg"></picture>
-
-quilt is slower in the last one (9.4 s against 4.1 s), because it runs the tests where a signature changed, and that is what keeps the main line passing. With heavier dependencies the gap is in set-up: four workspaces for ripgrep take 33 s and 1.6 GB as worktrees, and 0.3 s and 1 MB as views.
-
-The agents in these scenarios are scripts, so this measures the mechanics around an agent and nothing about a model.
-
-- [Method, every scenario and every step](docs/benchmarks.md)
-- [Interactive replay](https://drksci.github.io/quilt/pages/), where a moment can be linked, such as [the main line breaking](https://drksci.github.io/quilt/pages/#signature/4.2). It is live once GitHub Pages serves `/docs` from `main`.
-- Reproduce it with `scripts/bench`.
-
-## How it works
-
-- **A task is an ordinary branch.** `git log`, `git push` and `gh pr create` work on it. Git itself keeps it from being checked out twice.
-- **A view is the repository, privately.** On Linux it is an overlay mount over the checkout, made in 20 ms and seen only by that agent's processes. Elsewhere it is a copy-on-write clone or a plain copy, with recorded paths rewritten. quilt picks; the commands are the same.
-- **Nothing is refused while working.** There are no locks to wait for. The first branch to merge wins, and one that truly conflicts settles it with `git merge` in its own view.
-- **Holes and plugs, not test-first.** A signature is a contract and a body is a hole. A branch that only fills bodies cannot break another branch, so it merges at once. The repository's check runs only where a signature changed, on either side.
-- **Changelogs and lockfiles are not conflicts.** In two real histories, 77% and 90% of file-level collisions go away once lists merge as sets and generated files are regenerated.
-
-[Design](docs/design.md)
-
 ## Plan a change
 
-Split a change into holes, and let agents fill them in parallel. The procedure is fixed, from declaring the holes to the last merge, and every step is logged.
+Split a change into holes and let agents fill them in parallel. The procedure is fixed, from declaring the holes to the last merge.
 
 ```toml
 name = "search"                          # the plan's branch
 declare = "sh plans/declare-search.sh"   # adds the functions, with stand-in bodies
-check = "pytest -q"
 
 [[fill]]
 branch = "search-index"
 holes = ["src/search.py::build_index"]
-run = "claude -p 'Fill in build_index in src/search.py'"
+run = "claude -p 'Fill in build_index in src/search.py. {note}'"
 
 [[fill]]
 branch = "search-query"
 holes = ["src/search.py::query"]
-run = "claude -p 'Fill in query in src/search.py'"
+run = "claude -p 'Fill in query in src/search.py. {note}'"
 ```
 
 ```bash
 git quilt plan search.toml
 ```
 
-Fills merge into the plan's branch, and the plan merges into the main line when no hole is left open. The main line never carries a stand-in. If a fill finds its signature wrong and changes it, that lands first and the fills that use it are sent back with a note.
+Fills land on the plan, and the plan lands on the main line once no hole is open. If an agent finds its signature wrong and changes it, that lands first and the agents that use it are sent back with a note.
 
-## Install
+## How it works
 
-```bash
-uv tool install git+https://github.com/drksci/quilt
-```
+- **A task is an ordinary branch.** `git log`, `git push` and `gh pr create` work on it.
+- **A view is the repository, privately.** A copy-on-write layer over the checkout, seen only by that agent.
+- **Nothing is refused while working.** No locks to wait for. The first branch to merge wins.
+- **Holes and plugs, not test-first.** A signature is a contract and a body is a hole. A branch that only fills bodies cannot break another, so it merges at once. The repository's check runs only where a signature changed.
+- **Changelogs and lockfiles are not conflicts.** Lists merge as sets.
+- **It leaves no trace.** No file, hook or setting is added to the repository or to a harness.
 
-Or run it without installing, with `uvx --from git+https://github.com/drksci/quilt git-quilt` in place of `git quilt`. It needs Git and [uv](https://docs.astral.sh/uv/).
+[Read the design](docs/design.md)
 
-To hand it to an agent, say: *Use quilt for parallel development: https://github.com/drksci/quilt/blob/main/docs/agents.md*
+---
 
-| Command | |
-|---|---|
-| `git quilt switch BRANCH` | a shell on a branch, made if new |
-| `git quilt run BRANCH -- COMMAND` | a command or an agent there; `--merge` to merge when it succeeds |
-| `git quilt status` | branches in flight, overlaps, holes |
-| `git quilt merge BRANCH` | merge into the branch it started from |
-| `git quilt plan FILE` | declare, fill in parallel, merge |
-| `git quilt lock PATH` | keep every branch out of a file or directory, such as the tests |
-| `git quilt survey` | how a repository's own history collides |
-| `git quilt brief`, `init`, `mcp` | a briefing for an agent; what was found; the same as tools |
+<div align="center">
 
-## Contributing
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Run `scripts/check` before pushing.
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+</div>

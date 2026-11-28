@@ -41,7 +41,7 @@ def test_status_shows_each_task_and_what_it_touches(repo):
     ]
     assert found.tasks[0].surfaces == {"m.py::a": "code"}
     assert found.overlaps == []  # the same file, and different units
-    assert "no two tasks touch the same surface" in status.render(found)
+    assert "no two branches touch the same surface" in status.render(found)
 
 
 def test_status_tells_a_collision_from_an_overlap_that_stands(repo):
@@ -67,7 +67,7 @@ def test_two_tasks_changing_one_unit_are_both_kept_and_both_told(repo):
     overlaps = {o.surface: o.collides for o in status.status(repo).overlaps}
     assert overlaps == {"m.py::a": True}
     (said,) = status.concerns(repo, "two")
-    assert "m.py::a is also changed by task 'one'. The first to merge wins" in said
+    assert "m.py::a is also changed by 'one'. The first to merge wins" in said
     assert "! m.py::a  one, two  collide" in status.render(status.status(repo))
 
 
@@ -76,7 +76,7 @@ def test_a_lock_held_by_a_person_is_reported_and_stops_the_merge(repo):
     task.write(repo, "one", "CHANGES.md", b"- rewritten\n")
     task.write(repo, "one", "scripts/check", b"#!/bin/sh\nexit 0\n")
     said = "\n".join(status.concerns(repo, "one"))
-    assert "CHANGES.md is locked by Ada, so this task cannot merge with that change" in said
+    assert "CHANGES.md is locked by Ada, so this branch cannot merge with that change" in said
     assert "scripts/check is locked by Ada" in said and "`git quilt unlock scripts`" in said
     with pytest.raises(GitError, match="is locked by Ada"):
         merge.merge(repo, "one", checked=False)
@@ -84,17 +84,17 @@ def test_a_lock_held_by_a_person_is_reported_and_stops_the_merge(repo):
     assert "CHANGES.md  Ada" in status.render(status.status(repo))
     locks.release(repo, surface="CHANGES.md")
     locks.release(repo, surface="scripts")
-    assert "Merged task 'one' into main" in merge.merge(repo, "one", checked=False)
+    assert "Merged 'one' into main" in merge.merge(repo, "one", checked=False)
 
 
 def test_a_unit_can_be_locked_for_a_task_before_it_exists(repo):
     locks.take(repo, "one", ["m.py::c", "m.py::d"])
-    with pytest.raises(GitError, match="m.py::c is reserved for task 'one'"):
+    with pytest.raises(GitError, match="m.py::c is reserved for 'one'"):
         locks.take(repo, "two", ["m.py::b", "m.py::c"])
     assert "m.py::b" not in locks.held(repo)  # all or none
     grown = M.format(a=1, b=2) + "\ndef c():\n    return 3\n"
     task.write(repo, "two", "m.py", grown.encode())
-    assert "m.py::c is reserved for task 'one'" in status.concerns(repo, "two")[0]
+    assert "m.py::c is reserved for 'one'" in status.concerns(repo, "two")[0]
     shown = status.render(status.status(repo))
     assert "m.py::d  not declared yet, for one" in shown
     assert "m.py::c  not declared yet, for one" in shown

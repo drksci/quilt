@@ -36,8 +36,8 @@ PATH = "Path from the repository root."
 TOOLS = [
     {
         "name": "quilt_status",
-        "description": "Show every task in flight, the surfaces each touches, the locks, and "
-        "where two tasks overlap. Call this before starting work and before finishing.",
+        "description": "Show every branch in flight, the surfaces each touches, the locks, and "
+        "where two branches overlap. Call this before starting work and before finishing.",
         "inputSchema": _text({}),
     },
     {
@@ -48,30 +48,30 @@ TOOLS = [
     },
     {
         "name": "quilt_lock",
-        "description": "Lock a unit (path::Name) for a task before writing it, so that other "
-        "tasks build against it and leave it alone. The unit need not exist yet.",
+        "description": "Reserve a unit (path::Name) for a branch before writing it, so that other "
+        "branches build against it and leave it alone. The unit need not exist yet.",
         "inputSchema": _text({"task": TASK, "surface": "A unit as path::Name, or a path."}),
     },
     {
         "name": "quilt_show",
-        "description": "Read a file as a task sees it: the task's own edits over HEAD.",
+        "description": "Read a file as a branch has it.",
         "inputSchema": _text({"task": TASK, "path": PATH}),
     },
     {
         "name": "quilt_add",
-        "description": "Add a file's whole new content to a task. The edit becomes a commit on "
-        "the task's ref. The answer says if it touches something locked or changed elsewhere.",
+        "description": "Add a file's whole new content to a branch. The edit becomes a commit on "
+        "the branch. The answer says if it touches something locked or changed elsewhere.",
         "inputSchema": _text({"task": TASK, "path": PATH, "content": "The file's full content."}),
     },
     {
         "name": "quilt_run",
-        "description": "Run a shell command (tests, a build) against a task's files, with the "
+        "description": "Run a shell command (tests, a build) against a branch's files, with the "
         "repository's installed dependencies. Returns the output and the exit status.",
         "inputSchema": _text({"task": TASK, "command": "The command line, run by sh."}),
     },
     {
         "name": "quilt_merge",
-        "description": "Merge a finished task into the main line. It is merged onto the current "
+        "description": "Merge a finished branch. It is merged onto the current "
         "head, the repository's check is run on the result, and only then does the branch move. "
         "A refusal says exactly what to do.",
         "inputSchema": _text({"task": TASK}),
@@ -95,12 +95,12 @@ def call(repo: str, name: str, args: dict) -> str:
     if name == "quilt_lock":
         task.ref(args["task"])
         locks.take(repo, args["task"], [args["surface"]])
-        return f"Locked {args['surface']} for task '{args['task']}'."
+        return f"Locked {args['surface']} for '{args['task']}'."
     if name == "quilt_show":
         return task.read(repo, args["task"], args["path"]).decode("utf-8", "replace")
     if name == "quilt_add":
         commit = task.write(repo, args["task"], args["path"], args["content"].encode())
-        said = [f"Committed to task '{args['task']}' as {commit[:12]}."]
+        said = [f"Committed to '{args['task']}' as {commit[:12]}."]
         return "\n".join(said + statuses.concerns(repo, args["task"]))
     if name == "quilt_run":
         code, output = view.run_captured(repo, args["task"], ["sh", "-c", args["command"]])

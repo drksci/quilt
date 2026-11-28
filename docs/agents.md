@@ -121,7 +121,7 @@ It declares the holes on the plan's branch, reserves each for its fill, runs the
 
 If a fill finds its signature is wrong, it changes it. That fill is merged first, and every other fill that uses the changed function is brought up to date and run again with a note saying what changed. Put `{note}` in a fill's `run` command where the note should appear; it is empty the first time. A fill that fails, or leaves its hole as a stand-in, stops the plan before the main line.
 
-The same by hand: `git quilt run PLAN -- …` to declare, `git quilt lock --task FILL PATH::NAME` to reserve, `git quilt run FILL --from PLAN -- …` to fill, then `git quilt merge FILL` and `git quilt merge PLAN`.
+The same by hand: `git quilt run PLAN -- …` to declare, `git quilt lock --for FILL PATH::NAME` to reserve, `git quilt run FILL --from PLAN -- …` to fill, then `git quilt merge FILL` and `git quilt merge PLAN`.
 
 ## As tools
 

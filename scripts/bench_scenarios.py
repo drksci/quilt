@@ -228,6 +228,117 @@ SCENARIOS = [
 ]
 
 
+# With real agents each one gets its instruction in plain words, and nothing about how the
+# repository is shared. LIVE names the model, or is None for the scripted agents.
+LIVE: str | None = None
+DONE = " Do not change anything else. When you are done, commit your work with git."
+SPEC = {
+    "slugify": "turn text into a lower-case slug: words joined by single hyphens, surrounding whitespace ignored",
+    "initials": "return the upper-case initials of a person's name, so 'ada lovelace' gives 'AL'",
+    "clamp": "limit value to the range low..high inclusive",
+    "chunks": "split a list into consecutive lists of at most size items; an empty list gives an empty list",
+}
+LOG = " Add one line about it at the top of the unreleased list in CHANGES.rst."
+ASK = {
+    "disjoint": {
+        f"add-{i}": f"Add a function `_demo_{i}()` that returns {i} to the end of `{path}`." + DONE
+        for i, path in enumerate(
+            [
+                "src/flask/helpers.py",
+                "src/flask/config.py",
+                "src/flask/signals.py",
+                "src/flask/logging.py",
+            ],
+            1,
+        )
+    },
+    "fills": {
+        f"fill-{name}": f"In {MODULE} the function {name} is a stub that raises NotImplementedError. Implement it: {spec}. "
+        f"Keep its signature exactly as it is. Add a test for it in a new file tests/test_demo_{name}.py and run that "
+        f"file with .venv/bin/python -m pytest." + LOG + DONE
+        for name, spec in SPEC.items()
+    },
+    "collision": {
+        "clamp-swap": f"In {MODULE}, change clamp so that when low is above high it swaps them and carries on. Add a test in a new file tests/test_demo_clamp_swap.py and run it with .venv/bin/python -m pytest."
+        + LOG
+        + DONE,
+        "clamp-raise": f"In {MODULE}, change clamp so that it raises ValueError when low is above high. Add a test in a new file tests/test_demo_clamp_raise.py and run it with .venv/bin/python -m pytest."
+        + LOG
+        + DONE,
+        "slug-strip": f"In {MODULE}, make slugify ignore surrounding whitespace explicitly by stripping the text first. Add a test in a new file tests/test_demo_slug.py and run it with .venv/bin/python -m pytest."
+        + LOG
+        + DONE,
+        "chunk-guard": f"In {MODULE}, make chunks return [] at once for an empty list. Add a test in a new file tests/test_demo_chunk.py and run it with .venv/bin/python -m pytest."
+        + LOG
+        + DONE,
+    },
+    "signature": {
+        "clamp-kwonly": f"In {MODULE}, make low and high keyword-only in clamp, so its signature is clamp(value, *, low, high)."
+        + DONE,
+        "clamp-test": f"Add tests for clamp from {MODULE} in a new file tests/test_demo_helpers.py, calling it the way it is declared now, and run them with .venv/bin/python -m pytest."
+        + DONE,
+        "slug-strip": f"In {MODULE}, make slugify strip the text before splitting it. Add a test in a new file tests/test_demo_slug.py and run it with .venv/bin/python -m pytest."
+        + DONE,
+        "chunk-guard": f"In {MODULE}, make chunks return [] at once for an empty list. Add a test in a new file tests/test_demo_chunk.py and run it with .venv/bin/python -m pytest."
+        + DONE,
+    },
+}
+
+
+def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
+    """The command that gives one instruction to one real agent, and keeps what it reports."""
+    asked = scratch / f"ask-{tag}.txt"
+    asked.write_text(prompt)
+    extra = " {note}" if note else ""
+    return (
+        f'claude -p "$(cat {asked}){extra}" --model {LIVE} --permission-mode acceptEdits '
+        f"--allowedTools Read,Edit,Write,Bash,Grep,Glob --output-format json "
+        f">> {scratch}/told-{tag}.jsonl 2>> {scratch}/err-{tag}.txt"
+    )
+
+
+def spent(scratch: Path, tag: str) -> dict:
+    """What the agents of one arm of one scenario cost, from their own reports."""
+    runs = []
+    for path in sorted(scratch.glob(f"told-{tag}-*.jsonl")):
+        for line in path.read_text().splitlines():
+            try:
+                runs.append(json.loads(line))
+            except ValueError:
+                continue
+    return {
+        "agent_runs": len(runs),
+        "turns": sum(r.get("num_turns", 0) for r in runs),
+        "cost_usd": round(sum(r.get("total_cost_usd", 0) for r in runs), 3),
+        "agent_seconds": round(sum(r.get("duration_ms", 0) for r in runs) / 1000, 1),
+    }
+
+
+def attach(steps: list[dict], scratch: Path, tag: str) -> None:
+    """Put each agent's own report on the step it belongs to: what it said, its turns and cost."""
+    queues: dict[str, list[dict]] = {}
+
+    def nxt(name: str) -> dict | None:
+        if name not in queues:
+            path = scratch / f"told-{tag}-{name}.jsonl"
+            lines = path.read_text().splitlines() if path.exists() else []
+            queues[name] = [json.loads(line) for line in lines if line.startswith("{")]
+        return queues[name].pop(0) if queues[name] else None
+
+    for step in steps:
+        if step["phase"] not in ("fill", "replan", "settle"):
+            continue
+        name = f"settle-{step['who']}" if step["phase"] == "settle" else step["who"]
+        report = nxt(name)
+        asked = scratch / f"ask-{tag}-{name}.txt"
+        if asked.exists():
+            step["told"] = asked.read_text()[:900]
+        if report:
+            step["said"] = " ".join(str(report.get("result", "")).split())[:420]
+            step["turns"] = report.get("num_turns", 0)
+            step["cost_usd"] = round(report.get("total_cost_usd", 0), 3)
+
+
 class Arm:
     def __init__(self, repo: str):
         self.repo, self.steps, self.zero = repo, [], time.perf_counter()
@@ -286,13 +397,19 @@ def megabytes(*paths: str) -> int:
     return sum(int(line.split()[0]) for line in done.stdout.splitlines())
 
 
-def scripts(scenario: dict, scratch: Path) -> dict[str, str]:
+def scripts(scenario: dict, scratch: Path, arm: str = "") -> dict[str, str]:
     """Write each agent's work, and the plan's declaration, as files. Returns their commands."""
     out = {}
-    for agent in scenario["agents"]:
-        path = scratch / f"{scenario['key']}-{agent['branch']}.py"
-        path.write_text(agent["work"])
-        out[agent["branch"]] = f"python3 {path} && {TESTS}"
+    for who in scenario["agents"]:
+        if LIVE:
+            tag = f"{scenario['key']}-{arm}-{who['branch']}"
+            out[who["branch"]] = ask_agent(
+                scratch, tag, ASK[scenario["key"]][who["branch"]], arm == "quilt"
+            )
+            continue
+        path = scratch / f"{scenario['key']}-{who['branch']}.py"
+        path.write_text(who["work"])
+        out[who["branch"]] = f"python3 {path} && {TESTS}"
     if scenario.get("declare"):
         path = scratch / f"{scenario['key']}-declare.py"
         path.write_text(scenario["declare"])
@@ -333,7 +450,7 @@ def finish(arm: Arm, scenario: dict, disk: int) -> dict:
 
 
 def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
-    arm, run = Arm(repo), scripts(scenario, scratch)
+    arm, run = Arm(repo), scripts(scenario, scratch, "worktree")
     trees = scratch / f"wt-{scenario['key']}"
     plan = scenario.get("plan")
     if plan:
@@ -353,7 +470,7 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
         arm.step(
             "fill",
             agent["branch"],
-            f"{run[agent['branch']]}; git add -A && git commit -qm 'Work'",
+            f"{run[agent['branch']]}; git add -A; git commit -qm 'Work' >/dev/null 2>&1; true",
             cwd=tree,
         )
 
@@ -364,6 +481,16 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
         arm.step("merge", plan, f"git merge -q --no-edit {plan}")
     for agent in scenario["agents"]:
         if not arm.step("merge", agent["branch"], f"git merge -q --no-edit {agent['branch']}"):
+            if LIVE:  # a real agent is asked to settle it, in the main checkout
+                tag = f"{scenario['key']}-worktree-settle-{agent['branch']}"
+                ask = (
+                    f"`git merge {agent['branch']}` has just stopped with conflicts in this checkout. Resolve them, "
+                    "keeping what both sides intended wherever they do not contradict each other, and every changelog "
+                    "entry. Run the tests for the files you touched with .venv/bin/python -m pytest, then finish the "
+                    "merge with a commit."
+                )
+                arm.step("settle", agent["branch"], ask_agent(scratch, tag, ask))
+                continue
             # Markers are removed from the changelog, and the incoming side kept elsewhere.
             arm.step(
                 "settle",
@@ -371,6 +498,9 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
                 "git checkout --theirs src 2>/dev/null; sed -i -e '/^<<<<<<< /d' -e '/^=======$/d' -e '/^>>>>>>> /d' CHANGES.rst; git add -A; git commit -qm 'Settle the merge'",
             )
     out = finish(arm, scenario, disk)
+    if LIVE:
+        attach(out["steps"], scratch, f"{scenario['key']}-worktree")
+        out.update(spent(scratch, f"{scenario['key']}-worktree"))
     subprocess.run(
         f"git worktree list --porcelain | grep -o '{trees}/[^ ]*' | xargs -r -n1 git worktree remove --force; git branch --list | grep -v '\\*' | xargs -r git branch -qD",
         shell=True,
@@ -381,7 +511,7 @@ def worktree_arm(scenario: dict, repo: str, scratch: Path) -> dict:
 
 
 def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
-    arm, run = Arm(repo), scripts(scenario, scratch)
+    arm, run = Arm(repo), scripts(scenario, scratch, "quilt")
     plan = scratch / f"{scenario['key']}.toml"
     lines = [f"check = {CHECK!r}"]
     if scenario.get("plan"):
@@ -391,7 +521,7 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             "",
             "[[fill]]",
             f"branch = {agent['branch']!r}",
-            f"run = {run[agent['branch']]!r}",
+            f"run = '''{run[agent['branch']]}'''",
         ]
         if agent.get("holes"):
             lines.append(f"holes = {json.dumps(agent['holes'])}")
@@ -404,16 +534,35 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
     arm.zero = time.perf_counter() - (arm.steps[-1]["start"] + arm.steps[-1]["seconds"])
     disk = megabytes(f"{repo}/.git/quilt")
     for step in [s for s in arm.steps if s["phase"] == "merge" and not s["ok"]]:
-        arm.step(
-            "settle",
-            step["who"],
-            f'{QUILT} run {step["who"]} -- sh -c "git merge -q --no-edit main; {scenario["settle"]}"',
-        )
+        if LIVE:  # the agent is handed quilt's own refusal, and nothing else
+            tag = f"{scenario['key']}-quilt-settle-{step['who']}"
+            ask = (
+                "Your branch could not be merged into main. This is what the merge said:\n\n"
+                f"{step['output']}\n\nYou are on that branch now. Run `git merge main`, put right whatever is "
+                "needed, run the tests for the files you touched with .venv/bin/python -m pytest, and commit."
+            )
+            arm.step(
+                "settle",
+                step["who"],
+                f"{QUILT} run {step['who']} -- sh -c '{ask_agent(scratch, tag, ask)}'",
+            )
+        else:
+            arm.step(
+                "settle",
+                step["who"],
+                f'{QUILT} run {step["who"]} -- sh -c "git merge -q --no-edit main; {scenario["settle"]}"',
+            )
         arm.step("merge", step["who"], f"{QUILT} merge {step['who']} --check '{CHECK}'")
-    return finish(arm, scenario, disk)
+    out = finish(arm, scenario, disk)
+    if LIVE:
+        attach(out["steps"], scratch, f"{scenario['key']}-quilt")
+        out.update(spent(scratch, f"{scenario['key']}-quilt"))
+    return out
 
 
-def main(repo: str, out: str) -> None:
+def main(repo: str, out: str, model: str | None = None) -> None:
+    global LIVE
+    LIVE = model
     repo = str(Path(repo).resolve())
     base = subprocess.run(
         ["git", "-C", repo, "rev-parse", "HEAD"], capture_output=True, text=True
@@ -434,6 +583,7 @@ def main(repo: str, out: str) -> None:
         else platform.processor()
     )
     result = {
+        "agents": f"Claude Code, {model}, headless" if model else "scripts",
         "repository": "pallets/flask",
         "commit": base[:8],
         "system": f"{platform.system()} {platform.release().split('-')[0]}, {cpu}",
@@ -444,7 +594,11 @@ def main(repo: str, out: str) -> None:
         entry.update(
             {k: scenario[k] for k in ("holes", "signature", "uses", "plan") if k in scenario}
         )
-        entry["agents"] = [{"branch": a["branch"], "told": a["told"]} for a in scenario["agents"]]
+        asked = ASK[scenario["key"]] if model else {}
+        entry["agents"] = [
+            {"branch": a["branch"], "told": asked.get(a["branch"], a["told"])}
+            for a in scenario["agents"]
+        ]
         for name, arm in (("worktree", worktree_arm), ("quilt", quilt_arm)):
             start(scenario, repo, base, scratch)
             entry[name] = arm(scenario, repo, scratch)
@@ -465,4 +619,4 @@ def main(repo: str, out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:4])

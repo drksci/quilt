@@ -17,17 +17,17 @@ The whole loop runs and is tested on Linux: work on a branch in a view, save, me
 - `git quilt merge BRANCH` merges a branch into the branch it was started from (`--from`), or the main line. It uses `git merge-tree`, merges a conflicting list file as the union of both sides, runs the repository's check in a fresh view when a signature changed on either side, moves the target with a compare-and-swap, updates the main checkout's files when the target is the main line, and removes the branch, its view and its locks. A branch with holes still reserved beneath it is refused. `run --merge` merges when the command succeeds.
 - `git quilt plan FILE` runs a plan as a fixed procedure: declare the holes on a plan branch, reserve them, run every fill at once, merge the fills into the plan branch in order, then merge the plan branch. A fill that changes a signature merges first, and the fills that mention the changed unit are run again with a note, for up to three rounds. A fill that fails or leaves its hole unfilled stops the plan. `--log` writes each step as a line of JSON.
 - `git quilt status` draws the branches in flight, the surfaces each touches by kind, the overlaps marked as colliding or as able to stand, the holes and their state, and what a person has locked. `--json` gives the same as data.
-- `git quilt lock`, `locks` and `unlock`: a person's lock on a unit, file or directory stops any branch that changes it from merging; `--task` reserves surfaces for a branch, all or none, whether or not they exist yet.
+- `git quilt lock`, `locks` and `unlock`: a person's lock on a unit, file or directory stops any branch that changes it from merging; `--for` reserves surfaces for a branch, all or none, whether or not they exist yet.
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [agents.md](agents.md) is a page an agent can be pointed at with one sentence.
-- `scripts/bench` reproduces [benchmarks.md](benchmarks.md): four scenarios on flask, each run with a worktree per agent and with quilt, every step logged with the state of every branch. It also draws the charts and feeds the interactive replay in [pages/](pages/index.html). `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- `scripts/bench` runs four scenarios on flask with a worktree per agent and with quilt, with scripted or real agents, and writes every step as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser. `scripts/demo` records the README's terminal recording from a real run. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 
 Not verified:
 
 - The `clone` view has never run. Its test skips on ext4, and no Mac was available. The `copy` view, which shares its code apart from the copy command, runs and is tested. Run `scripts/measure-view` on macOS to exercise the clone.
 - Path rewriting beyond one case, an editable Python install in flask's virtual environment.
-- Any harness other than Claude Code, and any comparison of real agents against a worktree per agent. One live run was made (below); the benchmarks themselves use scripts and say nothing about a model.
+- Any harness other than Claude Code, and any model other than Sonnet.
 - What an overlay view with a command running sees when a merge updates the main checkout's files beneath it. The kernel documentation calls this undefined. An idle view is put right on its next use, which is tested.
 - `gh` inside a view. `git push` to a local remote was tested, and `gh` was not run.
 - Views and status on a repository with more than about 3,000 tracked files, or with many stale branches.
@@ -107,33 +107,24 @@ Task refs and views. Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository wi
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-A live run with real agents. Flask at `49943b5a`, one run. A plan declared four functions with stand-in bodies, and four Claude Code agents (Sonnet, headless, `claude -p`) each filled one, at the same time, each started inside its own overlay view. Each was told in plain words to implement its function, add a test file, run it, add a changelog line and commit. None was told about quilt.
+Real agents, both ways. Flask at `49943b5a`, four Claude Code agents (Sonnet, headless) per scenario, one run each. Each was told its job in plain words and nothing about quilt. Where a merge conflicted or was refused, an agent was asked to settle it. The [benchmarks page](benchmarks.md) has the method, and the replays show every step with what each agent said.
 
-| | |
-|---|---|
-| Whole plan, declare to final merge | 20.4 s |
-| Each agent | 14 to 16 s, 5 to 8 turns |
-| Merges | 5 of 5, none conflicting, none needing a check |
-| Changelog | four entries at the same place, all kept |
-| Main line afterwards | 515 tests pass (494 and the agents' 21); main checkout clean |
-| History | each agent's own commit, with its own message, under its merge |
-| Cost | $0.36 in total |
+| Scenario | A worktree per agent | quilt |
+|---|---|---|
+| Disjoint files | 9 s, 4 agent runs, 11 turns, $0.23, 0 conflicting or refused, main line passes | 11 s, 4 agent runs, 14 turns, $0.25, 0 conflicting or refused, main line passes |
+| Four holes in one file, one changelog | 59 s, 7 agent runs, 37 turns, $0.55, 3 conflicting or refused, main line passes | 23 s, 4 agent runs, 32 turns, $0.35, 0 conflicting or refused, main line passes |
+| Two agents rewrite one function | 66 s, 7 agent runs, 44 turns, $0.58, 3 conflicting or refused, main line passes | 39 s, 5 agent runs, 36 turns, $0.42, 1 conflicting or refused, main line passes |
+| A signature changes under another agent's code | 14 s, 4 agent runs, 21 turns, $0.29, 0 conflicting or refused, main line FAILS | 36 s, 5 agent runs, 30 turns, $0.38, 0 conflicting or refused, main line passes |
 
-A second live run, of a plan that changes under an agent. Two Sonnet agents: one was told its stub `scale(n)` needed a factor and to make it `scale(n, k)`; the other was told to write `double(n)` by calling `scale` as the file declared it. One run.
+- All four scenarios cost $1.65 with a worktree per agent and $1.41 with quilt.
+- In the worktree arm every conflict was in the changelog except one, and an agent took 12 to 23 s and 5 to 7 turns to settle each.
+- In the last scenario quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test in 13 s and 6 turns, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
+- An earlier run of the same benchmark found two faults, both fixed and tested before this run. The main checkout was not always brought up to its branch after a merge. And an idle view saw files that other branches had merged as its own untracked files, so a branch could not be brought up to date in it.
+- One run per scenario, on small tasks, with one harness and one model. Times vary between runs by several seconds.
 
-| | |
-|---|---|
-| First round | `double` committed `return scale(n)`; `scale` committed the new signature |
-| What quilt did | merged `scale` first, then sent `double` back with a note naming the changed signature |
-| Second round | the agent changed its call to `scale(n, 2)` in 11 s and 4 turns |
-| Main line afterwards | 499 tests pass; main checkout clean |
-| Whole plan | 45.0 s, $0.26 |
+A plan run on its own, recorded for the README: four agents filled four holes in 16.4 s, declare to final merge.
 
-An earlier attempt at this run found a fault, now fixed and tested: a fill whose command failed was treated as having nothing to merge, and the plan reached the main line with a stand-in still in it.
-
-These show the loop works with a real agent that knows nothing of quilt. They are single runs of easy tasks, with no worktree arm beside them, so they compare nothing.
-
-Four agents, both ways. Flask at `49943b5a`, same machine, scripted agents, one run each. [benchmarks.md](benchmarks.md) has the method, charts and every step.
+Scripted agents, both ways. Flask at `49943b5a`, same machine, one run each. These isolate the mechanics from the model.
 
 | Scenario | A worktree per agent | quilt |
 |---|---|---|
@@ -174,7 +165,7 @@ Read the view table with these in mind.
 ## Roadmap
 
 1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
-2. Put real agents in `scripts/bench`, in both arms and on harder scenarios, to measure what the scripts cannot: turns, tokens and time spent on conflicts.
+2. Make the benchmark general: any agent command, any method layered on it, and other ways of sharing a repository as arms, with every turn captured and every result stamped with the versions that made it.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different units, which decides whether a finer merge is needed.
 5. Regenerate derived files at merge.

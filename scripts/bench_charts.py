@@ -8,7 +8,6 @@ reduced motion, they are drawn complete and still.
 from __future__ import annotations
 
 from html import escape
-from pathlib import Path
 
 INK = {
     "light": {
@@ -64,9 +63,13 @@ def timeline(scenario: dict, mode: str) -> str:
     left, width, right, row = 132, 640, 88, 20
     longest = max(scenario[a]["wall_seconds"] for a, _ in ARMS)
     scale = width / (longest * 1.04)
-    cycle = longest + 2.5  # seconds for one replay, with a pause at the end
+    fast = max(
+        1.0, round(longest / 10)
+    )  # long runs are replayed faster, to loop in about ten seconds
+    cycle = longest + 2.5 * fast  # one replay, with a pause at the end, in seconds of the run
     out, styles, y = [], [], 76
-    out.append(text(0, 15, scenario["title"], ink["text"], 14, weight="600"))
+    speed = f" · replayed {fast:.0f}× faster" if fast > 1 else ""
+    out.append(text(0, 15, scenario["title"] + speed, ink["text"], 14, weight="600"))
     for x, (kind, label) in zip((0, 160, 325, 395), LEGEND, strict=True):
         out.append(f'<rect x="{x}" y="30" width="10" height="10" rx="2" fill="{ink[kind]}"/>')
         out.append(text(x + 15, 39, label, ink["soft"], 11))
@@ -108,7 +111,7 @@ def timeline(scenario: dict, mode: str) -> str:
                 n += 1
                 styles.append(
                     f"@keyframes k{n}{{0%,{a:.2f}%{{transform:scaleX(0)}}{b:.2f}%,100%{{transform:scaleX(1)}}}}"
-                    f"#b{n}{{animation:k{n} {cycle:.2f}s linear infinite}}"
+                    f"#b{n}{{animation:k{n} {cycle / fast:.2f}s linear infinite}}"
                 )
                 out.append(
                     f'<rect id="b{n}" class="bar" x="{x:.1f}" y="{y + 4}" width="{w:.1f}" height="{row - 8}" '
@@ -117,14 +120,14 @@ def timeline(scenario: dict, mode: str) -> str:
                 if bad:  # the mark appears with its bar
                     styles.append(
                         f"@keyframes x{n}{{0%,{a:.2f}%{{opacity:0}}{b:.2f}%,100%{{opacity:1}}}}"
-                        f"#x{n}{{animation:x{n} {cycle:.2f}s linear infinite}}"
+                        f"#x{n}{{animation:x{n} {cycle / fast:.2f}s linear infinite}}"
                     )
                     mark = text(x + w / 2, y + 2, "×", ink["bad"], 11, "middle", "700")
                     out.append(mark.replace("<text ", f'<text id="x{n}" class="mark" '))
             y += row
         y += 26
     axis = y - 14
-    for tick in range(0, int(longest) + 1):
+    for tick in range(0, int(longest) + 1, 10 if longest > 40 else 5 if longest > 14 else 1):
         x = left + tick * scale
         out.append(
             f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{axis - 4}" y2="{axis}" stroke="{ink["soft"]}"/>'
@@ -136,7 +139,7 @@ def timeline(scenario: dict, mode: str) -> str:
     sweep = 100 * longest / cycle
     styles.append(
         f"@keyframes now{{0%{{transform:translateX(0)}}{sweep:.2f}%,100%{{transform:translateX({longest * scale:.1f}px)}}}}"
-        f"#now{{animation:now {cycle:.2f}s linear infinite}}"
+        f"#now{{animation:now {cycle / fast:.2f}s linear infinite}}"
     )
     out.append(
         f'<line id="now" x1="{left}" x2="{left}" y1="60" y2="{axis}" stroke="{ink["soft"]}" stroke-width="1"/>'
@@ -153,15 +156,25 @@ def timeline(scenario: dict, mode: str) -> str:
     )
 
 
-def summary(scenarios: list[dict], mode: str) -> str:
+SCRIPTED = [
+    ("wall_seconds", "Time to all merged", "{:.1f} s"),
+    ("disk_mb", "Disk for workspaces", "{} MB"),
+    ("merges_refused", "Conflicting or refused merges", "{}"),
+]
+LIVE = [
+    ("wall_seconds", "Time to all merged", "{:.0f} s"),
+    ("cost_usd", "Agent cost", "${:.2f}"),
+    ("merges_refused", "Conflicting or refused merges", "{}"),
+]
+
+
+def summary(
+    scenarios: list[dict], mode: str, title: str = "Four agents on flask, at once", measures=None
+) -> str:
     ink = INK[mode]
-    measures = [
-        ("wall_seconds", "Time to all merged", "{:.1f} s"),
-        ("disk_mb", "Disk for workspaces", "{} MB"),
-        ("merges_refused", "Conflicting or refused merges", "{}"),
-    ]
+    measures = measures or SCRIPTED
     left, col, gap, row = 218, 150, 44, 56
-    out = [text(0, 16, "Four agents on flask, at once", ink["text"], 13, weight="600")]
+    out = [text(0, 16, title, ink["text"], 13, weight="600")]
     for x, (kind, label) in zip(
         (left + 300, left + 470), (("rest", "a worktree per agent"), ("work", "quilt")), strict=True
     ):
@@ -175,8 +188,8 @@ def summary(scenarios: list[dict], mode: str) -> str:
         out.append(
             f'<line x1="0" x2="{left + 3 * (col + gap) + 130}" y1="{y - 6}" y2="{y - 6}" stroke="{ink["grid"]}"/>'
         )
-        words, lines, line = s["title"].split(), [], ""
-        for word in words:
+        lines, line = [], ""
+        for word in s["title"].split():
             if len(line) + len(word) > 28:
                 lines.append(line.strip())
                 line = ""
@@ -185,10 +198,10 @@ def summary(scenarios: list[dict], mode: str) -> str:
         for j, part in enumerate(lines[:3]):
             out.append(text(0, y + 12 + j * 14, part, ink["text"], 12))
         for i, (field, _, shape) in enumerate(measures):
-            top = max(max(sc[a][field] for a, _ in ARMS) for sc in scenarios) or 1
+            top = max(max(sc[a].get(field, 0) for a, _ in ARMS) for sc in scenarios) or 1
             for k, (arm, kind) in enumerate((("worktree", "rest"), ("quilt", "work"))):
-                value = s[arm][field]
-                w = max(2.0, (col - 52) * value / top)
+                value = s[arm].get(field, 0)
+                w = max(2.0, (col - 56) * value / top)
                 x, by = left + i * (col + gap), y + 2 + k * 18
                 out.append(
                     f'<rect class="grow" x="{x}" y="{by}" width="{w:.1f}" height="12" rx="3" fill="{ink[kind]}"/>'
@@ -218,8 +231,7 @@ def summary(scenarios: list[dict], mode: str) -> str:
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height}" width="{total}" {FONT} role="img" '
-        f'aria-label="Summary of four scenarios: time, disk, conflicting merges and whether the main line passes, '
-        f'for a worktree per agent and for quilt">'
+        f'aria-label="{escape(title)}: summary of the scenarios for a worktree per agent and for quilt">'
         f"<style>{style}</style>{''.join(out)}</svg>\n"
     )
 
@@ -234,7 +246,8 @@ def views(scenario: dict, mode: str) -> str:
     cols = ["main line"] + ([f"plan: {scenario['plan']}"] if scenario.get("plan") else []) + agents
     cw, ch, gap, panel = 82, 20, 6, len(cols) * 88 + 8
     longest = max(scenario[a]["wall_seconds"] for a, _ in ARMS)
-    cycle = longest + 2.5
+    fast = max(1.0, round(longest / 10))
+    cycle = longest + 2.5 * fast
     out, styles, n = [], [], 0
 
     def when(arm: str, who: str, phase: str, ok: bool | None = None) -> float | None:
@@ -253,7 +266,7 @@ def views(scenario: dict, mode: str) -> str:
         pct = 100 * at / cycle
         styles.append(
             f"@keyframes v{n}{{0%,{max(pct - 2, 0):.2f}%{{opacity:0}}{pct:.2f}%,100%{{opacity:1}}}}"
-            f"#v{n}{{animation:v{n} {cycle:.2f}s linear infinite}}"
+            f"#v{n}{{animation:v{n} {cycle / fast:.2f}s linear infinite}}"
         )
         out.append(
             f'<g id="v{n}" class="fade"><rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="4" fill="{colour}"/>'
@@ -360,21 +373,4 @@ def views(scenario: dict, mode: str) -> str:
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height + 12}" width="{total}" {FONT} role="img" '
         f'aria-label="What each agent sees, with a worktree per agent and with quilt">'
         f"<style>{''.join(styles)}</style>{''.join(out)}</svg>\n"
-    )
-
-
-def write(scenarios: list[dict], folder: Path) -> None:
-    folder.mkdir(parents=True, exist_ok=True)
-    for mode in INK:
-        (folder / f"summary-{mode}.svg").write_text(summary(scenarios, mode))
-        for s in scenarios:
-            (folder / f"{s['key']}-{mode}.svg").write_text(timeline(s, mode))
-            (folder / f"{s['key']}-views-{mode}.svg").write_text(views(s, mode))
-
-
-def picture(name: str, alt: str, base: str) -> str:
-    """Markup that shows the light or the dark drawing to suit the reader's theme."""
-    return (
-        f'<picture><source media="(prefers-color-scheme: dark)" srcset="{base}/{name}-dark.svg">'
-        f'<img alt="{escape(alt)}" src="{base}/{name}-light.svg"></picture>'
     )

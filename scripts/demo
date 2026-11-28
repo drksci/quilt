@@ -1,0 +1,11 @@
+#!/bin/sh
+# Record docs/demo.svg from a real run: four agents fill four holes in flask through a plan.
+# It starts real agents with the `claude` command, so it spends tokens (about 40 US cents with sonnet).
+#   scripts/demo PATH-TO-FLASK [MODEL]     the checkout must have `uv sync` run and be clean
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+repo=$(cd "$1" && pwd)
+start=$(git -C "$repo" rev-parse HEAD)
+cd "$here" && .venv/bin/python scripts/demo_record.py "$repo" "${2:-sonnet}" docs/demo.svg
+git -C "$repo" reset -q --hard "$start" && git -C "$repo" clean -qfd src tests
+echo "wrote docs/demo.svg and docs/demo.json"

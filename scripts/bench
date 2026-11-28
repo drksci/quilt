@@ -1,7 +1,11 @@
 #!/bin/sh
-# Reproduce docs/benchmarks.md. Needs git and uv, and Linux for the overlay figures.
-#   scripts/bench            clone flask at the pinned commit into a temporary directory
-#   scripts/bench PATH       use a flask checkout that already has `uv sync` run in it
+# Run the benchmark and emit its results as JSON. Needs git and uv, and Linux for the overlay figures.
+#   scripts/bench                 clone flask at the pinned commit; scripted agents
+#   scripts/bench PATH            use a flask checkout that already has `uv sync` run in it
+#   scripts/bench PATH sonnet     real agents, through the `claude` command. This spends tokens,
+#                                 about 3 US dollars for all four scenarios both ways.
+# The results go to docs/pages/, where the page draws them. Nothing else needs regenerating
+# except the README's three pictures, which this also draws.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
 cd "$here" && uv sync -q
@@ -15,7 +19,8 @@ if [ -z "$repo" ]; then
 fi
 git -C "$repo" config user.name bench
 git -C "$repo" config user.email bench@localhost
-mkdir -p docs/benchmarks
-.venv/bin/python scripts/bench_scenarios.py "$repo" docs/benchmarks/results.json
-.venv/bin/python scripts/bench_report.py docs/benchmarks/results.json docs/benchmarks.md
-echo "wrote docs/benchmarks.md and docs/benchmarks/results.json"
+out=docs/pages/results.json
+[ -n "$2" ] && out=docs/pages/results-live.json
+.venv/bin/python scripts/bench_scenarios.py "$repo" "$out" $2
+.venv/bin/python scripts/bench_report.py docs/pages docs/img
+echo "wrote $out"
