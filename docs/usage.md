@@ -4,7 +4,7 @@ quilt is a set of Git subcommands. Each agent works on its own branch in a view:
 
 ## Install
 
-quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.1 has ready-built binaries for Linux and macOS, on x86-64 and ARM.
+quilt is one binary, `git-quilt`, written in Rust. It needs Git. The latest release has ready-built binaries for Linux and macOS, on x86-64 and ARM.
 
 ```bash
 curl -fsSL https://drksci.github.io/quilt/install.sh | sh
@@ -12,7 +12,7 @@ curl -fsSL https://drksci.github.io/quilt/install.sh | sh
 
 That puts `git-quilt` in `~/.local/bin`, and Git finds it as `git quilt`. To run it without installing, use `npx -y github:drksci/quilt` (or `bunx`) in place of `git quilt`: it fetches the same binary on first use and keeps it in `~/.cache/quilt`.
 
-On any other machine, build it from source. `cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
+On any other machine, build it from source. `cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary. Put it on your `PATH` and Git finds it as `git quilt`.
 
 ## A first run
 
@@ -43,6 +43,7 @@ The branch is made if it is new. When the command ends, quilt commits whatever i
 | [`git quilt merge BRANCH`](#merge-a-branch) | Merges into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check`, `--shared` |
 | [`git quilt plan FILE`](#plan-a-change) | Checks the outline, fills the patches in parallel, merges |
 | [`git quilt assign --for BRANCH PATH...`](#assign-a-function-or-lock-a-file) | Gives files or functions to one branch |
+| [`git quilt pin FILE...`, `hook`](#pin-what-a-branch-starts-changing) | In a view, assigns to the branch the functions those files have just changed |
 | [`git quilt lock PATH...`](#assign-a-function-or-lock-a-file) | Keeps every branch from merging a change to a file, a directory or a function |
 | [`git quilt locks`, `unlock`](#assign-a-function-or-lock-a-file) | Lists and releases locks and assignments |
 | [`git quilt clean BRANCH`](#clean-up-a-view) | Deletes a branch's view. The branch stays |
@@ -367,6 +368,27 @@ git quilt: src/search.py::clamp is assigned to 'a', so this branch cannot merge 
 ```
 
 A branch assigned a file or directory has filled it when it changes anything inside. A function assigned by name follows a pure rename: if a branch only renames or moves it, with the body unchanged, the merge goes through and the assignment moves to the new name. A rename that also edits the body is refused, since quilt cannot tell it from a different function.
+
+## Pin what a branch starts changing
+
+An agent that works out what it will touch as it goes has assigned nothing beforehand. `git quilt pin FILE...`, run inside a view after an edit, assigns to the branch each function, method or class those files have changed since the branch's last commit. The first branch to change a function holds it. A second branch that changes the same one is told at that edit, not at its merge ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_pin.py)):
+
+```console
+$ git quilt run a -- sh -c 'sed -i "s/return 2/return 22/" store.py; git quilt pin store.py'
+Assigned store.py::put to a.
+$ git quilt run c -- sh -c 'sed -i "s/return 2/return 23/" store.py; git quilt pin store.py'
+git quilt: 'c' has started changing what another branch is already changing: store.py::put ('a' has it). Two branches changing one function conflict when the second merges. Put it back as it was and tell whoever gave you this task, who decides which branch does it. If it is yours to do, they run `git quilt unlock SURFACE` and you edit it again.
+```
+
+`pin` exits 2 on a clash and 0 otherwise. A pin is an assignment like any other: `git quilt locks` lists it, `status` shows it, and it is released when its branch merges. Text outside any function, and a file with no grammar, are not pinned, since they merge line by line.
+
+`git quilt hook` does the same from an agent's tool hook. It reads the hook's JSON on stdin, takes the file the tool wrote from `tool_input.file_path`, and exits 2 with the message on a clash, which is the status at which Claude Code hands a hook's words to the agent. Outside a view it does nothing. For Claude Code, in `.claude/settings.json`:
+
+```json
+{"hooks": {"PostToolUse": [{"matcher": "Edit|Write|MultiEdit", "hooks": [{"type": "command", "command": "git quilt hook"}]}]}}
+```
+
+The hook has been run by hand and by the tests, not yet by a real agent. A watcher that pins with no hook at all is not built.
 
 ## Clean up a view
 

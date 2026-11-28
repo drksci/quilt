@@ -1,6 +1,6 @@
 # Status
 
-Alpha. [Version 0.1.1](https://github.com/drksci/quilt/releases/tag/v0.1.1) is released, with ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository; the tests are black-box and run it as a command. On 28 November 2026 `npx -y github:drksci/quilt --version` and the install script were each run against the release on Linux x86-64 and gave `git-quilt 0.1.0`, and the released wheel was run with `uvx` from a local copy. The same two lines were run against 0.1.1 and gave `git-quilt 0.1.1`, and with that binary work left in a view when quilt was killed was saved by the next command. The macOS and Linux ARM binaries of 0.1.1 are built (each archive holds a binary for its machine, by `file`) and have not been run by anyone. The earlier Python build was removed in the move to Rust. Figures below that were taken with it say so.
+Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository; the tests are black-box and run it as a command. On 28 November 2026 `npx -y github:drksci/quilt --version` and the install script were each run against the release on Linux x86-64 and gave `git-quilt 0.1.0`, and the released wheel was run with `uvx` from a local copy. The same two lines were run against 0.1.1 and gave `git-quilt 0.1.1`, and with that binary work left in a view when quilt was killed was saved by the next command. The macOS and Linux ARM binaries of 0.1.1 are built (each archive holds a binary for its machine, by `file`) and have not been run by anyone. The earlier Python build was removed in the move to Rust. Figures below that were taken with it say so.
 
 | Section | Holds |
 |---|---|
@@ -32,6 +32,7 @@ Everything in these tables is built and tested on Linux unless a note says other
 | What | Notes |
 |---|---|
 | Patches | A patch is a piece of a change marked in the source with a `quilt:patch ID` comment. It is tracked by its marker, so renaming or moving its function does not lose it. A branch cannot merge with its own patch still open, a branch that removes another branch's marker is refused, and the main line never carries one. Tested in Python, in one other language and in a file with no grammar. Not tested: a formatter that breaks the marker across lines, and Git older than 2.38 |
+| Pinning | `git quilt pin FILE...` in a view assigns to the branch each function its files have just changed, so a second branch changing the same one is told at its edit (exit 2, naming the holder). `git quilt hook` does it from an agent's tool hook, reading the file from the hook's JSON. Text outside any function and files with no grammar are not pinned ([tests](https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_pin.py)) |
 | `git quilt merge BRANCH` | Merges a branch into the branch it was started from (`--from`), or the main line. See the list below |
 | `git quilt plan FILE` | Runs a plan as a fixed procedure. See the list below |
 | `git quilt status` | Draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data. For loose text in a code file, and for a file one branch renames while another edits it, an overlap's verdict comes from `git merge-tree` on the two branches, so it matches what the merge will do. A branch an agent makes inside its view at or behind its own branch is not counted as another agent |
@@ -344,6 +345,8 @@ Why quilt was slower is in the agents' turn logs, recorded for each step (`turns
 | Merges refused | 0 | 0 | 0 |
 | Settled by an agent | 0 | 0 | 0 |
 | Agent cost, orchestrator included | $0.64 | $0.83 | $0.73 |
+| Disk added | 94 MB | 3 MB | 41 MB |
+| Dependencies installed | 4 times | never | never |
 
 quilt loses on wall time and on cost, and ties on tests and on refused merges. It did not win on any measure that was timed, and one run cannot say how large the gap is.
 
@@ -353,7 +356,7 @@ This run did not test `alone`, because no agent used it. The prompt of each agen
 - One test command stalled. `part-4` ran `pytest tests/test_main.py` 20 s in, while `part-1` was running httpx's tests, and the command did not return within the agent's 120 s limit, so Claude Code moved it to the background. The agent finished its work and gave its answer at 149 s. Claude Code then waited for the abandoned test command, and exited at 745 s, so the step took five times as long as the agent's work. As far as the log shows, the other agent's test run held the port, as in the first run.
 - That the clash is a shared port, and that `alone` removes it, was checked without a model on the same repository (the outline commit, 322 tests in `tests/test_main.py` and `tests/client`), by starting two runs at once. Plain, one run finished in 4.9 s with 30 failures and the other did not return in 60 s. With `git quilt alone`, both finished in 3.7 s and 4.2 s, with the same 33 failures. A single run alone has 3 more failures than a single plain run, `test_sync_proxy_close` and the two async ones: they fetch `http://example.com` through a proxy that the sandbox provides, and in a private network they fail with `Temporary failure in name resolution`. That is the case the `--shared` advice is for. Those three tests fail on the outline whichever way they are run in a machine with no outside network.
 
-After this run the page was changed: the rule now stands near the top of `docs/llms.txt` and says to run whatever test command the agent is given as `git quilt alone -- COMMAND`. That wording has not been measured. A second run of the quilt arm would cost about $0.55 in agent time. Until it is made, the claim that `alone` removes the 120 s stalls in a real run is not shown; what is shown is the two-run test above, and that agents given the earlier wording did not use it.
+After this run quilt was changed so that nothing needs asking for: every command in a view gets a localhost of its own ([measured](#private-ports-in-a-view-measured)), and `docs/llms.txt` now says to run tests as usual. That has not been measured with agents. A second run of the quilt arm would cost about $0.55 in agent time. Until it is made, the claim that private ports remove the 120 s stalls in a real run is not shown; what is shown is the two-run test above, and that agents told to use `alone` did not.
 
 Where the time and cost went, by phase. Each figure is the sum over the steps of that phase, so steps that ran at once add up to more than the wall time. The merge column includes the check that ran inside the merge. The table is computed from `docs/pages/results-real.json` and `results-live.json` by `scripts/bench_phases.py`, and a test fails if it is not what the script prints.
 
@@ -381,14 +384,14 @@ Seven changes from the history of [WordPress](https://github.com/WordPress/wordp
 | Change | Withheld tests passing, both tools | Disk, worktrees | Disk, quilt | Time, worktrees | Time, quilt |
 |---|---|---|---|---|---|
 | [one careful helper for stripping script tags](https://github.com/WordPress/wordpress-develop/commit/8c0adc93) | 207 of 207 | 414 MB | 1 MB | 4.0 s | 2.8 s |
-| [three holes in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
+| [three gaps in the Secrets API](https://github.com/WordPress/wordpress-develop/commit/9f50c08c) | 63 of 63 | 583 MB | 1 MB | 5.4 s | 5.4 s |
 | [bcrypt for passwords, BLAKE2b for keys](https://github.com/WordPress/wordpress-develop/commit/f444639e) | 195 of 195 | 490 MB | 1 MB | 5.9 s | 2.7 s |
 | [one public answer to 'does this theme have a theme.json'](https://github.com/WordPress/wordpress-develop/commit/6a9e92dc) | 20 of 20 | 341 MB | 1 MB | 6.6 s | 2.2 s |
 | [abilities declare the capabilities they need](https://github.com/WordPress/wordpress-develop/commit/1881d63d) | 180 of 180 | 543 MB | 1 MB | 6.3 s | 3.0 s |
 | [unicode email addresses](https://github.com/WordPress/wordpress-develop/commit/2001ef14) | 300 of 300 | 524 MB | 1 MB | 5.5 s | 3.1 s |
 | [revisions and autosaves for templates in the REST API](https://github.com/WordPress/wordpress-develop/commit/1f51e1f4) | 22 of 22 | 414 MB | 1 MB | 5.2 s | 2.6 s |
 
-Both tools accepted every merge and left every part merged. The hero picture is drawn from the first row by `scripts/hero.py`.
+Both tools accepted every merge and left every part merged. Setting up each worktree took 1.8 to 4.4 s across the seven (1.8 to 2.0 s in the first row); a view needs no set-up. The hero picture is drawn from the first row by `scripts/hero.py`.
 
 One of these, the script-tag helper, was also run once with four real agents (Claude Code, Sonnet 5.5). That run is not counted as a result, because the benchmark was at fault twice: the request did not name the function the withheld tests call, so both tools ended with the same 7 of 207 tests in error, and the plan's check pointed at a test file the agents are not given, so quilt's plan stopped at the outline and the parts were merged one by one. Both faults are fixed in `scripts/bench_tasks.py`. What that run did measure: 512 MB added by the worktrees against 2 MB, 92.5 s against 93.8 s, and $0.62 against $0.81. It has not been run again.
 
@@ -405,7 +408,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | What | State | What to do |
 |---|---|---|
 | `clone` view on macOS and Windows | Run only on Linux | See below, after this table |
-| The test suite on macOS | Passed in CI with the Python build; not yet seen with the Rust build | The `macos` job in `.github/workflows/check.yml` builds the Rust binary and runs the black-box suite on a GitHub-hosted Mac (APFS) on every pull request. The Rust source type-checks and passes clippy for `aarch64-apple-darwin` (the one Linux-only call, bringing up a private loopback, is behind `cfg(target_os = "linux")`), but the suite has not run there. The Python build first passed on commit `488fad3`; its earlier runs had 25 failures: BSD `grep` reads `-Z` as "decompress", and BSD `sed` rejects the `sed -i` form the tests used. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. No person has yet used quilt on a Mac, and nothing has been measured there. |
+| The test suite on macOS | Passes in CI; nobody has used quilt on a Mac | The `macos` job in `.github/workflows/check.yml` builds the binary and runs the black-box suite on a GitHub-hosted Mac on every pull request, and it passed on the commit that became 0.1.1. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. Nothing has been measured on a Mac. |
 | Native Windows | Not run | `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. No ReFS or Dev Drive was available |
 | WSL 2 | Read from source, not run | See below, after this table |
 | Clone view on very large trees | Measured to 10,141 files | The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold |
@@ -420,9 +423,10 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | A merge into the main line under running overlay views | Not verified | A plan with no plan branch merges each fill into the main line while others run; in one test the main checkout changing under a running view made the view's save fail (`unable to stat`). A plan with a plan branch does not touch the main checkout until its last merge. Use a plan branch |
 | Locks under real concurrency | Not verified | Creating a ref is atomic; the check for a covering lock is a read before the write |
 | The tool server against a real harness | Not verified | It has answered hand-written requests only |
-| `uvx --from git+https://...` | Not run against the published repository | The wheel that `uv build --wheel .` makes with maturin (a 3 MB `git-quilt` binary) was run with `uvx --from WHEEL git-quilt --version` and `status` in a scratch repository, and `cargo install --path .` was run. Building from source compiles the release profile, which took about 2 minutes on a 4-core machine, so the first `uvx` run waits that long and later runs reuse the result |
+| Building from source (`cargo install --git ...`) | Not run against the published repository | `cargo install --path .` was run in a checkout. It compiles the release profile, which took about 2 minutes on a 4-core machine |
 | Whether an agent given only that page uses quilt correctly | Not verified | |
-| The site as GitHub Pages serves it | Not verified | Pages is switched on for `main` and `/docs`; the replay page and the docs were opened from a local server and a local Jekyll build, not from the live site |
+| `git quilt hook` under a real agent | Not verified | Run by hand and by the tests with the JSON Claude Code documents for a tool hook; no agent session has run with it configured |
+| The site as GitHub Pages serves it | Seen in part | The install script and `llms.txt` are fetched from the live site by the install lines and the `smoke` workflow. The replay page and the other pages were opened from a local server and a local Jekyll build |
 
 The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see [Clone views and hard links](#clone-views-and-hard-links)), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, build the binary and run the view tests, and read the skip reasons:
 

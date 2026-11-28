@@ -106,11 +106,12 @@ If a check fails after a clean merge, the plan does not hand it to anyone at onc
 
 ## When something is in the way
 
-Nothing you write is refused. Problems are reported when a command ends and when you merge, and each message says what to do.
+No edit is blocked. Problems are reported when a command ends, and a merge that would break something is refused; each message says what to do.
 
 - Another branch changed the same function: the first to merge wins. If yours is second, it is out of date. Run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
 - You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
 - You removed the `quilt:patch` marker of a patch assigned to another branch, or left your own marker in place: put the first back, and fill the second. A patch is released, whether the plan file or a `for BRANCH` marker assigned it, with `git quilt unlock --for BRANCH`.
+- To learn of that at the edit and not at the merge, run `git quilt pin FILE` after you change a file. It assigns the functions you changed to your branch, and exits 2 naming the branch that already has one of them.
 - You changed a function assigned to another branch: undo it, or ask whoever started you to release it with `git quilt unlock PATH::NAME`.
 - The check command failed: nothing was merged. The last lines of its output are shown. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again. If the message says the check command could not run (`not found`, `No module named`, exit 126 or 127), the command itself is broken, not your code: tell whoever started you, or name another with `git quilt merge BRANCH --check COMMAND`.
 

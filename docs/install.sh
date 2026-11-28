@@ -2,7 +2,7 @@
 # Puts the ready-built git-quilt for this machine in ~/.local/bin, so `git quilt` works.
 #   curl -fsSL https://drksci.github.io/quilt/install.sh | sh
 set -e
-version=${QUILT_VERSION:-0.1.1}
+version=${QUILT_VERSION:-0.1.2}
 case "$(uname -s)-$(uname -m)" in
   Linux-x86_64) target=x86_64-unknown-linux-gnu ;;
   Linux-aarch64 | Linux-arm64) target=aarch64-unknown-linux-gnu ;;

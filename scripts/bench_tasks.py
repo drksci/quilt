@@ -986,7 +986,7 @@ TASKS = {
         ),
         Task(
             key="wp-secrets-hardening",
-            title="WordPress: three holes in the Secrets API",
+            title="WordPress: three gaps in the Secrets API",
             repository="WordPress/wordpress-develop",
             commit="9f50c08c0a4cc28301aba501367359d45ad71287",
             parent="74413573134d15fbdf3a0e2c223546f8ccf06eb3",

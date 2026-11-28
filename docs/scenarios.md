@@ -37,7 +37,7 @@ State says who has to act:
 - **same as Git**: quilt neither helps nor gets in the way.
 - **not handled**: a gap; the problem stays, or the advice quilt gives does not fit.
 
-The quilt output is from commit `d9ad84f`, the build that becomes version 0.1.1; hashes and timings differ on every run.
+The quilt output is from commit `d9ad84f`, the build released as version 0.1.1; hashes and timings differ on every run.
 
 ## Same code
 
