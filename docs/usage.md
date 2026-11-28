@@ -69,6 +69,15 @@ When the command ends and standard output is a terminal, `run` prints one line s
 
 A run that changed nothing on a branch it made leaves nothing: no branch and no view. A person at a terminal is told (`git quilt: nothing was saved to 'x', so its branch and view were not kept.`); a pipe gets nothing. A branch that already existed, or that the command committed to, is kept.
 
+`run` and `switch` take a few more flags:
+
+| Flag | What it does |
+|---|---|
+| `--from BRANCH` | Starts a new branch from that branch, not the main line |
+| `--tier overlay\|clone\|copy\|checkout` | Picks the kind of view. The default is the finest the machine supports: `overlay` on Linux, then `clone` (APFS, Btrfs, XFS), then `copy`. `checkout` shares no dependencies and is used only when asked for |
+| `--timing` | Reports how long the view took to make |
+| `--alone`, `--shared` | A private `localhost` with no outside network, or the machine's own ports. See [private ports](#private-ports-in-a-view) |
+
 With `--merge`, the branch merges as soon as the command succeeds:
 
 ```console
@@ -409,6 +418,8 @@ Three commands read the repository and print a report. None of them writes anyth
 | `git quilt init` | What quilt found: tracked files, kind of view, rule files, tool directories, the check command, branches in flight |
 | `git quilt brief` | A briefing for an agent, different inside a view and outside |
 | `git quilt survey` | How the repository's own history collides, by file, by function and by kind of file |
+
+`survey` reads the last 200 commits by default. `-n COMMITS` changes that, `-w WINDOW` sets how many commits are treated as in flight together (default 8), and `--json` prints the raw counts.
 
 ```console
 $ git quilt init
