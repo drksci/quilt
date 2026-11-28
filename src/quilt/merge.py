@@ -20,7 +20,7 @@ from __future__ import annotations
 import os
 import tempfile
 
-from . import locks, view
+from . import locks, stubs, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git, raw
@@ -60,7 +60,10 @@ def merge(
     unfilled = sorted(
         lock.surface
         for lock, _ in locks.held(repo).values()
-        if lock.by == locks.TASK and lock.holder == task and lock.surface not in changed
+        if lock.by == locks.TASK
+        and lock.holder == task
+        and lock.surface not in changed
+        and not lock.surface.startswith(stubs.STUB)
     )
     if unfilled:
         raise GitError(
@@ -72,10 +75,13 @@ def merge(
         _finish(repo, task)
         return f"'{task}' was already in {_short(branch)}. Nothing to do."
 
+    _stub_rules(repo, task, head, tip)
     open_ = sorted(
         f"{lock.surface} (for {lock.holder})"
         for lock, _ in locks.held(repo).values()
-        if lock.by == locks.TASK and tasks.parent(repo, lock.holder) == task
+        if lock.by == locks.TASK
+        and tasks.parent(repo, lock.holder) == task
+        and not lock.surface.startswith(stubs.STUB)
     )
     if open_:
         raise GitError(
@@ -96,6 +102,8 @@ def merge(
             f"{_short(branch)}`, settle the conflicts there as in any Git merge and commit, "
             "then merge again."
         )
+    if into is None:
+        _no_stub_left(repo, task, tree, branch)
     identity = {} if tasks._has_identity(repo) else view.IDENTITY
     message = f"Merge branch '{task}'"
     commit = git(
@@ -150,6 +158,53 @@ def merge(
         )
     _finish(repo, task)
     return f"Merged '{task}' into {_short(branch)} as {commit[:8]}. {note}{behind}"
+
+
+def _stub_rules(repo: str, task: str, head: str, tip: str) -> None:
+    """A branch fills what it was given, and does not fill what was given to another."""
+    held = locks.held(repo)
+    given = stubs.owners(held)
+    at_tip = stubs.find(repo, tip)
+    unfilled = sorted(
+        {m.id: m for m in at_tip if stubs.owner(m, given) == task}.values(), key=lambda m: m.id
+    )
+    if unfilled:
+        listed = ", ".join(f"{m.id} ({stubs.where(repo, tip, m)})" for m in unfilled)
+        raise GitError(
+            f"'{task}' was to fill the stub {listed} and its marker is still there, so it is "
+            f"not filled. Replace the stand-in body and delete the `{stubs.WORD} ...` line, or "
+            f"release it with `git quilt unlock --for {task}` if it is no longer wanted."
+        )
+    start = git(repo, "merge-base", head, tip).strip()
+    was = stubs.find(repo, start)
+    gone = {m.id: m for m in was if m.id not in {k.id for k in at_tip}}
+    if gone:  # a marker that the main line also dropped is not this branch's doing
+        gone = {i: m for i, m in gone.items() if i in {k.id for k in stubs.find(repo, head)}}
+    for stub_id, mark in sorted(gone.items()):
+        who = stubs.owner(mark, given)
+        if who and who != task:
+            raise GitError(
+                f"'{task}' removed the stub {stub_id} ({stubs.where(repo, start, mark)}), which "
+                f"belongs to '{who}'. Put its `{stubs.WORD} {stub_id}` line back, or ask whoever "
+                f"started the plan to release it with `git quilt unlock --for {who}`."
+            )
+
+
+def _no_stub_left(repo: str, task: str, tree: str, branch: str) -> None:
+    """The main line never carries a stub."""
+    left = stubs.find(repo, tree)
+    if left:
+        listed = ", ".join(
+            f"{m.id} ({stubs.where(repo, tree, m)}"
+            + (f", for {m.branch}" if m.branch else "")
+            + ")"
+            for m in left[:5]
+        )
+        raise GitError(
+            f"'{task}' still has stubs that are not filled: {listed}. The main line never "
+            f"carries a stub. Merge the branches that fill them first, or delete each "
+            f"`{stubs.WORD} ...` line if the stub is no longer wanted, then merge again."
+        )
 
 
 def _began(repo: str, head: str, tip: str) -> str:
