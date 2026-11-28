@@ -1,6 +1,6 @@
 # How it works
 
-This page builds the model from its parts. It takes each idea alone in its smallest form, then the ideas together, then one real workflow from the logged run, and then the exact rules and the related work. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
+This page walks one request through the seven steps, each with the idea it rests on, then one real workflow from the logged run, and then the exact rules and the related work. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
 
 ## Problem
 
@@ -13,17 +13,26 @@ Several agents working on one repository collide. The usual answer is a worktree
 
 quilt aims to remove those costs on any existing repository, in any language, and to go unnoticed while doing it.
 
-## The parts, one at a time
+## The seven steps
 
-### A view: the repository, privately
+<picture>
+<source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/flow-tall-dark.svg">
+<source media="(max-width: 640px)" srcset="img/flow-tall-light.svg">
+<source media="(prefers-color-scheme: dark)" srcset="img/flow-dark.svg">
+<img alt="The request flows in seven steps: a request arrives; outline the shared patches; branch out, a view each; each agent fills its patch; merge each fill, no checks; only if a signature changes, checks run and callers update, then back to merging; the plan merges as one change. With a worktree each there is no outline, and each agent gets a full copy with its dependencies installed again." src="img/flow-light.svg" width="100%">
+</picture>
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each agent a thin layer holding only what it changed. git worktree gives each agent a full copy, including its installed dependencies." src="img/topology-light.svg" width="100%"></picture>
+A request goes through seven steps, and each step below says what quilt does and what it rests on. The agents work at once and every branch builds, because each sees the others' patches as working stand-ins.
 
-An agent works on an ordinary Git branch, in a view: the repository as it stands, at its own branch, with the installed dependencies already there. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/info-dark.svg"><img alt="" src="img/icons/info-light.svg" width="20" height="20" align="top"></picture> 1. A request arrives
 
-On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+A person or an agent asks for a change. It can be as large as the httpx request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
 
-### A patch: a marked, working stand-in
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs." src="img/request-light.svg" width="100%"></picture>
+
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/plan-dark.svg"><img alt="" src="img/icons/plan-light.svg" width="20" height="20" align="top"></picture> 2. Outline the shared patches {#a-patch-a-marked-working-stand-in}
+
+The seams that more than one part depends on are committed once, on the plan's branch, each as a patch: its final shape, a stand-in body and a `quilt:patch` comment. This is like mocking a dependency before it exists. The check runs on the outline, so a mistake in the shape shows up before anyone has started.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
 
@@ -46,40 +55,15 @@ def slugify(text):
 
 A signature (the name, parameters and return type) is what other code is written against, so it is fixed first. The body is a stand-in that works: it returns exactly the examples in the doc comment. Code that calls the function then builds, and its tests run, before the function is written, and the agent that fills it has the examples to meet. The patch is open while its marker is there and filled when a branch removes it. quilt tracks the marker, so a patch is still found after its function is renamed, moved to another file or given a new signature.
 
-### The merge rule: a body at once, a signature checked
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/branch-dark.svg"><img alt="" src="img/icons/branch-light.svg" width="20" height="20" align="top"></picture> 3. Branch out, a view each {#a-view-the-repository-privately}
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
-
-**A body is the only thing in a function that no other code can depend on.** A branch that only fills bodies, adds functions or adds entries to a list merges at once, with no checks. A branch that changes or removes a signature has the repository's check command run on the result first. A branch that has fallen out of date is updated by its agent. A branch cannot merge with its own patch still open, a branch cannot remove another branch's marker, and the main line never carries an open patch.
-
-## The parts together
-
-<picture>
-<source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/flow-tall-dark.svg">
-<source media="(max-width: 640px)" srcset="img/flow-tall-light.svg">
-<source media="(prefers-color-scheme: dark)" srcset="img/flow-dark.svg">
-<img alt="The request flows in seven steps: a request arrives; outline the shared patches; branch out, a view each; each agent fills its patch; merge each fill, no checks; only if a signature changes, checks run and callers update, then back to merging; the plan merges as one change. With a worktree each there is no outline, and each agent gets a full copy with its dependencies installed again." src="img/flow-light.svg" width="100%">
-</picture>
-
-The seven steps below follow that chart. The agents work at once and every branch builds, because each sees the others' patches as working stand-ins.
-
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/info-dark.svg"><img alt="" src="img/icons/info-light.svg" width="20" height="20" align="top"></picture> 1. A request arrives
-
-A person or an agent asks for a change. It can be as large as the httpx request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs." src="img/request-light.svg" width="100%"></picture>
-
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/plan-dark.svg"><img alt="" src="img/icons/plan-light.svg" width="20" height="20" align="top"></picture> 2. Outline the shared patches
-
-The seams that more than one part depends on are committed once, on the plan's branch, each as a patch: its final shape, a stand-in body and a `quilt:patch` comment. This is like mocking a dependency before it exists. The check runs on the outline, so a mistake in the shape shows up before anyone has started.
-
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
-
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/branch-dark.svg"><img alt="" src="img/icons/branch-light.svg" width="20" height="20" align="top"></picture> 3. Branch out, a view each
-
-Each agent gets a view on its own branch, started from the outline. A view is a thin layer over the one repository, with the dependencies already there. A worktree per agent would make a full copy each at this point.
+Each agent gets a view on its own branch, started from the outline. A view is the repository as it stands, at its own branch, with the installed dependencies already there. A worktree per agent would make a full copy each at this point.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each agent a thin layer holding only what it changed. git worktree gives each agent a full copy, including its installed dependencies." src="img/topology-light.svg" width="100%"></picture>
+
+An agent works on an ordinary Git branch, in its view. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
+
+On Linux a view is an overlay mount. On flask with its dependencies it takes about 0.04 s to make. After flask's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/hole-dark.svg"><img alt="" src="img/icons/hole-light.svg" width="20" height="20" align="top"></picture> 4. Each agent fills its patch
 
@@ -87,11 +71,13 @@ An agent replaces its stand-in with the real body and deletes the comment. It se
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer, each filling one patch and seeing the others as open patches." src="img/views-light.svg" width="100%"></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/join-dark.svg"><img alt="" src="img/icons/join-light.svg" width="20" height="20" align="top"></picture> 5. Merge each fill, no checks
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/join-dark.svg"><img alt="" src="img/icons/join-light.svg" width="20" height="20" align="top"></picture> 5. Merge each fill, no checks {#the-merge-rule-a-body-at-once-a-signature-checked}
 
-A fill changes nothing that others depend on, so it merges as soon as it is done, with no checks. Which kind of change merges at once is the merge rule above.
+A fill changes nothing that others depend on, so it merges as soon as it is done, with no checks.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
+
+**A body is the only thing in a function that no other code can depend on.** A branch that only fills bodies, adds functions or adds entries to a list merges at once, with no checks. A branch that changes or removes a signature has the repository's check command run on the result first. A branch that has fallen out of date is updated by its agent. A branch cannot merge with its own patch still open, a branch cannot remove another branch's marker, and the main line never carries an open patch.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/update-dark.svg"><img alt="" src="img/icons/update-light.svg" width="20" height="20" align="top"></picture> 6. Checks run, callers update
 
@@ -283,13 +269,17 @@ Earlier drafts had every edit ask for a lock first. That needs something to inte
 
 ### A plan is a procedure
 
-Deciding how to cut a change into patches belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the patches, and for each fill its branch, its patches and the command that fills them. The file's key for the patches is `patches`, a list of IDs, and the older `holes`, a list of `PATH::NAME`, is still accepted.
+Deciding how to cut a change into patches belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the check, and for each fill its branch, its patches (or markers that name the branch), its prompt and the command that fills it. The older `holes`, a list of `PATH::NAME`, is still accepted.
 
-1. Run the declare command on the plan's branch.
-2. Assign every patch, all or none.
-3. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
-4. Merge the fills into the plan's branch, in the order the file lists them, updating any fill the plan changed under (below).
-5. Merge the plan's branch into the main line, if every fill merged.
+The idea is the one a test uses when it mocks a dependency. Before the agents start, whoever splits the work writes the shared seams: the types, the signatures, and for each function a stand-in body that works, each marked `quilt:patch ID for BRANCH`. That outline is committed to the plan's branch and checked. Every agent then builds against the real signatures from its first minute, and a fill, which changes a body only, merges without a check. An early real run did without this: one agent imported a type another had not yet merged, the check failed, and settling cost more than the work (see [status](status.md)).
+
+1. Bring the plan's branch up to date with the main line, if it is behind. A conflict stops the plan and says how to settle it.
+2. Read the outline on the plan's branch: every patch has a fill, every fill's patch has a marker. Or, with `declare`, run the command that writes it.
+3. Run the check on the outline. A failure stops the plan before any fill starts.
+4. Assign every patch, all or none.
+5. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
+6. Merge each fill into the plan's branch as soon as it is done, without waiting for another that is still running, being sent back, or parked (below).
+7. Merge the plan's branch into the main line, with the plan's check, if every fill merged and no patch is open.
 
 Nothing in it is chosen at run time. Each step is logged as a line of JSON: when it started, how long it took, whether it succeeded and the last thing it said. A refusal stops the plan before the final merge and says what to do. The commands are where an agent goes, and quilt does not know which one it is.
 
@@ -297,21 +287,27 @@ The same procedure without a plan branch runs unrelated branches side by side an
 
 **When the plan turns out wrong.** An agent that finds its patch has the wrong signature does the natural thing and changes it. quilt reads that from the syntax as a change to the plan, with nothing for the agent to learn or call.
 
-- The fill that changed a signature merges first.
-- Every other fill whose added lines mention the changed function is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
+- The fill that changed a signature merges like any other, checked.
+- Every fill that finishes after that, and whose added lines mention the changed function, is brought up to date with the plan's branch and its command is run again, with a note that says which signature changed. The note replaces `{note}` in the command, and is in `QUILT_NOTE`.
 - This repeats for up to three rounds, since a fill that is run again may change a signature in turn. After that the plan stops and says so.
 
-A fill whose command fails, or that leaves what was assigned to it unchanged, stops the plan before anything reaches the main line. A patch that was assigned and not filled is never merged past.
+A fill that had already merged when the signature changed is not run again, because merged work cannot be handed back. The check that runs when the signature merges is what protects it.
 
-"Mentions" is textual: the function's name appears in the lines the fill added. A fill that depends on the changed function without naming it is not updated.
+**A check that fails after a clean merge** is not settled at once. The failure is often a dependency on a fill that has not merged yet, which is what an outline is meant to prevent and cannot always. So the fill is parked, the other fills merge, and the parked one is merged again and checked again. The branch only moves to a commit whose check passed. A fill whose check still fails with every other fill merged is refused, with the check's output, and it is then for an agent or a person to settle. Plain code does everything before that point.
 
-Not built: resuming a plan part-way, adding or dropping patches while a plan runs, and a check that a fill changed only what was assigned to it.
+A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line. A fill that leaves what was assigned to it unchanged is refused at its merge. A patch that was assigned and not filled is never merged past.
+
+"Mentions" is textual: the function's name, of three letters or more, appears in the lines the fill added. A fill that depends on the changed function without naming it is not updated.
+
+Marker text in a plan file or a declare script is not a patch: a file under a `plans/` directory, one whose name starts with `declare` and one named `*.plan.toml` are skipped when markers are read, since those files write markers as text.
+
+Not built: resuming a plan part-way, adding or dropping patches while a plan runs, a check that a fill changed only what was assigned to it, and a merge of a code file's conflicting loose text (imports, for example) as the union of both sides. That last one would sometimes be right and sometimes duplicate a line, and a check does not always see the difference, so a conflict there goes to whoever settles it.
 
 ### Patches
 
 A patch is a function that the plan's branch already has, with a stand-in body and a marker, assigned to the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the assignment.
 
-1. **Declare.** A plan branch adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
+1. **Declare.** An orchestrator, a person or the plan's `declare` command adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
 2. **Assign.** `git quilt lock --for BRANCH PATH::NAME…` assigns each patch to a branch, all or none.
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes a body only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its assignment. When none is left, the plan branch merges into the main line, as one change.

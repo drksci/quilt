@@ -159,6 +159,7 @@ def test_a_test_run_is_counted_the_way_its_task_reads_it(source, tmp_path):
         "echo 'test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured'; "
         "echo 'test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured'"
     )
+    jq = "echo '453 of 456 tests passed (3 malformed, 1 skipped)'; exit 1"
     go = (
         "printf -- '--- PASS: TestA (0.00s)\\n    --- FAIL: TestA/b (0.00s)\\n"
         "--- FAIL: TestB (0.00s)\\nFAIL\\n'; exit 1"
@@ -166,6 +167,13 @@ def test_a_test_run_is_counted_the_way_its_task_reads_it(source, tmp_path):
     for test, summary, tally, last, counts in (
         (jest, r"^Tests:", real.TALLY, "Tests:       1 failed, 5 passed, 6 total", (5, 1, 0)),
         (cargo, r"^test result:", real.TALLY, "test result: ok. 2 passed; 0 failed", (6, 0, 1)),
+        (
+            jq,
+            real.TASKS["jq-trim"].summary,
+            real.TASKS["jq-trim"].tally,
+            "453 of 456 tests passed",
+            (453, 3, 1),
+        ),
         (go, r"^--- ", r"^--- (?P<word>PASS|FAIL)", "--- FAIL: TestB (0.00s)", (1, 1, 0)),
     ):
         task = task_of(parent, commit, (), summary=summary, tally=tally)
@@ -235,16 +243,21 @@ def test_only_the_python_tasks_mention_python_or_uv():
         assert all(f"{path}/" in task.excluded for path in task.deps), task.key
 
 
-def test_the_tasks_cover_python_javascript_go_and_rust():
+def test_the_tasks_cover_python_javascript_go_rust_and_c():
     languages = {
         task.key: {Path(path).suffix for part in task.parts for path in part.paths}
         for task in real.TASKS.values()
     }
-    assert len(real.TASKS) == 7
+    assert len(real.TASKS) == 12
     for key, suffix in (
         ("httpx-proxy", ".py"),
         ("commander-help-groups", ".js"),
         ("cobra-completion-desc", ".go"),
         ("ripgrep-max-bytes", ".rs"),
+        ("fd-print0-exec", ".rs"),
+        ("bat-fallback-syntax", ".rs"),
+        ("ytdlp-exec-safe", ".py"),
+        ("black-comparison-parens", ".py"),
+        ("jq-trim", ".c"),
     ):
         assert suffix in languages[key], key

@@ -27,14 +27,23 @@ from .git import GitError, attempt, git, raw
 from .survey import LIST, file_kind
 
 
+class CheckFailed(GitError):
+    """The branch merges cleanly and the check then fails on the result: nothing was merged."""
+
+
 def merge(
     repo: str,
     task: str,
     check: str | None = None,
     checked: bool = True,
     always: bool = False,
+    within: bool = False,
 ) -> str:
-    """Merge a task and return what happened, as text for a person or an agent."""
+    """Merge a task and return what happened, as text for a person or an agent.
+
+    `within` says that the branch it merges into is a plan's, whose outline already passed the
+    check, so a fill that changes a signature is checked there too, not only at the end.
+    """
     if os.environ.get(view.INSIDE):
         raise GitError(
             f"This is the view of '{os.environ[view.INSIDE]}', and a merge is made from "
@@ -125,7 +134,7 @@ def merge(
     )
     if not checked:
         note = "Tests skipped, as asked."
-    elif into and not always:
+    elif into and not always and not within:
         # A plan with holes still open cannot pass a check. The rule is applied to the
         # plan as a whole when it merges into the main line.
         note = f"No tests needed: '{into}' is checked when it merges into the main line."
@@ -239,7 +248,7 @@ def _check(repo: str, task: str, commit: str, check: str, branch: str) -> None:
         attempt(repo, "update-ref", "-d", tasks.ref(trial))
     if code != 0:
         tail = "\n".join(output.rstrip().splitlines()[-30:])
-        raise GitError(
+        raise CheckFailed(
             f"'{task}' merges cleanly, and the check `{check}` then fails, so nothing was "
             f"merged.\n{tail}\nFix it on the branch: bring it up to date with "
             f"`git quilt run {task} -- git merge {branch}`, run the check there, and merge again."

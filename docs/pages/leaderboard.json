@@ -10,12 +10,12 @@
  "tasks": [
   {
    "key": "httpx-proxy",
-   "name": "dependent",
+   "name": "independent",
    "title": "httpx: a single proxy argument",
    "language": "Python",
    "file": 0,
    "function": 0,
-   "depend": 2
+   "depend": 0
   }
  ],
  "rows": [
@@ -29,20 +29,20 @@
    "method": "default",
    "tasks": 1,
    "resolved": 0,
-   "interference": 1.0,
-   "slowdown": 2.6181523388988546,
-   "disk": 2.0,
-   "dollars": 0.9346,
+   "interference": 0.25,
+   "slowdown": 1.10781787149274,
+   "disk": 3.0,
+   "dollars": 0.8267,
    "score": 0.0,
    "each": {
     "httpx-proxy": {
      "resolved": 0,
      "passed": 76,
      "total": 79,
-     "interference": 1.0,
-     "slowdown": 2.62,
-     "disk": 2.0,
-     "dollars": 0.93,
+     "interference": 0.25,
+     "slowdown": 1.11,
+     "disk": 3.0,
+     "dollars": 0.83,
      "score": 0
     }
    }
@@ -58,19 +58,19 @@
    "tasks": 1,
    "resolved": 0,
    "interference": 0.0,
-   "slowdown": 1.014248992415347,
-   "disk": 91.0,
-   "dollars": 0.6285,
+   "slowdown": 1.049542078315425,
+   "disk": 81.0,
+   "dollars": 0.6473,
    "score": 0.0,
    "each": {
     "httpx-proxy": {
      "resolved": 0,
-     "passed": 76,
+     "passed": 36,
      "total": 79,
      "interference": 0.0,
-     "slowdown": 1.01,
-     "disk": 91.0,
-     "dollars": 0.63,
+     "slowdown": 1.05,
+     "disk": 81.0,
+     "dollars": 0.65,
      "score": 0
     }
    }

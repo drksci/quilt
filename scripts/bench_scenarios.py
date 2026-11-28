@@ -505,9 +505,10 @@ class Arm:
         self.steps.append(entry)
         return done.returncode == 0
 
-    def absorb(self, log: str) -> None:
+    def absorb(self, log: str, shift: float | None = None) -> None:
         """Take the steps `git quilt plan` logged, shifted to this arm's clock."""
-        shift = self.steps[-1]["start"] if self.steps else 0.0
+        if shift is None:
+            shift = self.steps[-1]["start"] if self.steps else 0.0
         for line in Path(log).read_text().splitlines():
             entry = json.loads(line)
             entry["start"] = round(entry["start"] + shift, 3)

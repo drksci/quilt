@@ -29,7 +29,13 @@ from pathlib import Path
 # How a test run reports its results, for a task that does not say otherwise: a count and a
 # word, as in "3 passed, 1 skipped". A pattern with no count counts each match as one.
 TALLY = r"(?P<n>\d+) (?P<word>passed|failed|errors?|skipped|ignored)"
-WORDS = {"pass": "passed", "fail": "failed", "skip": "skipped", "ignored": "skipped"}
+WORDS = {
+    "pass": "passed",
+    "fail": "failed",
+    "skip": "skipped",
+    "ignored": "skipped",
+    "malformed": "failed",
+}
 
 
 @dataclass(frozen=True)
@@ -474,6 +480,277 @@ TASKS = {
                     "search or a multi-line one, read at most `max_bytes` bytes of it, and size the "
                     "multi-line buffer to match.",
                     {"crates/searcher/src/searcher/mod.rs": [4, 5, 6]},
+                ),
+            ),
+        ),
+        Task(
+            key="fd-print0-exec",
+            title="fd: --print0 together with --exec",
+            repository="sharkdp/fd",
+            commit="ee5332d0d365a16b3d58a1120127ed1df12bc2fe",
+            parent="ba2dde80f37214e050a684ee3093db8b7f595ff4",
+            request="`fd --print0` is ignored when it is combined with `--exec`. make it print a "
+            "null character after the output of the commands for each result, so another program "
+            "can tell where one result's output ends and the next begins, and say so in the "
+            "man page and the changelog",
+            withheld=("tests/tests.rs",),
+            install="cargo test --test tests --no-run",
+            test="cargo test --test tests",
+            check="cargo build",
+            existing="cargo test --test tests <a test name>",
+            deps=("target",),
+            syntax="rustfmt --edition 2021 --emit stdout {files} >/dev/null",
+            suffixes=(".rs",),
+            summary=r"^test result:",
+            focus=("src/exec/command.rs", "src/exec/mod.rs"),
+            parts=(
+                Part(
+                    "output-buffer",
+                    "In src/exec/command.rs make `OutputBuffer` public and give it a "
+                    "`null_separator` flag in place of the output lock: when the flag is set it "
+                    "writes a `\\0` after the output of one result, even if that output was empty. "
+                    "`execute_commands` takes the buffer it is to use.",
+                    {"src/exec/command.rs": [0, 1, 2, 3]},
+                ),
+                Part(
+                    "exec-plumbing",
+                    "Pass the `null_separator` setting from the config down through `job` and "
+                    "`CommandSet::execute` to a new `OutputBuffer`, and drop the output lock "
+                    "parameter from both.",
+                    {"src/exec/mod.rs": [0, 1], "src/exec/job.rs": [0, 1, 2]},
+                ),
+                Part(
+                    "walk-lock",
+                    "In src/walk.rs stop creating the output lock and stop passing it to the "
+                    "job threads.",
+                    {"src/walk.rs": [0, 1]},
+                ),
+                Part(
+                    "print0-docs",
+                    "Say in the man page and the changelog that `--print0` with `--exec` prints a "
+                    "null character between the output for each found entry, with an example.",
+                    {"doc/fd.1": None, "CHANGELOG.md": None},
+                ),
+            ),
+        ),
+        Task(
+            key="bat-fallback-syntax",
+            title="bat: a fallback language for files it cannot identify",
+            repository="sharkdp/bat",
+            commit="844bfded506e99c06237472bd83a8af5af433538",
+            parent="ab80bd9717448d988445841fc9634e7d7c2f8cf6",
+            request="add a `--fallback-syntax <language>` option (alias `--fallback-language`) that "
+            "sets the language to highlight with, but only when bat cannot work the syntax out from "
+            "the file name, the syntax mappings or the first line. it must not override a syntax "
+            "that was detected or an explicit `--language`, and an unknown language is an error",
+            withheld=("tests/integration_tests.rs",),
+            install="cargo test --test integration_tests --no-run",
+            test="cargo test --test integration_tests",
+            check="cargo build",
+            existing="cargo test --test integration_tests <a test name>",
+            deps=("target",),
+            syntax="rustfmt --edition 2021 --emit stdout {files} >/dev/null",
+            suffixes=(".rs",),
+            summary=r"^test result:",
+            focus=("src/assets.rs", "src/printer.rs"),
+            parts=(
+                Part(
+                    "syntax-lookup",
+                    "In src/assets.rs give `get_syntax` a `fallback_syntax` argument, used after "
+                    "first-line detection fails (an unknown name is an `UnknownSyntax` error), "
+                    "and update the test helpers in that file that call it.",
+                    {"src/assets.rs": [0, 1, 2, 3, 4, 5, 6]},
+                ),
+                Part(
+                    "config-printer",
+                    "Add a `fallback_syntax` setting to `Config` and pass it to `get_syntax` "
+                    "from the interactive printer.",
+                    {"src/config.rs": None, "src/printer.rs": None},
+                ),
+                Part(
+                    "cli-option",
+                    "Add the `--fallback-syntax` option, with the alias `--fallback-language`, to "
+                    "the command line and read it into the config.",
+                    {"src/bin/bat/clap_app.rs": None, "src/bin/bat/app.rs": None},
+                ),
+                Part(
+                    "help-docs",
+                    "Describe the option in the long and short help and in the changelog.",
+                    {
+                        "doc/long-help.txt": None,
+                        "doc/short-help.txt": None,
+                        "CHANGELOG.md": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="jq-trim",
+            title="jq: trim, ltrim and rtrim",
+            repository="jqlang/jq",
+            commit="be437ec049bb2300731522ca93f37cd2629b4cc8",
+            parent="81f4f883ac76de11ae9d99266554d31d3b7f0c0c",
+            request="add `trim`, `ltrim` and `rtrim` builtins that remove whitespace from the "
+            "start and end of a string, from both ends, the start only and the end only. count "
+            "all the Unicode whitespace characters, not only spaces and tabs. a value that is not "
+            "a string is an error that says `trim input must be a string`, for all three. add "
+            "them to the manual",
+            withheld=("tests/jq.test", "tests/man.test"),
+            install="autoreconf -i && ./configure --disable-docs --disable-valgrind "
+            "--with-oniguruma=no && make -j4",
+            test="make -j4 jq >/dev/null; rc=0; for t in jqtest mantest; do "
+            "NO_VALGRIND=1 sh tests/$t || rc=1; done; exit $rc",
+            check="make -j4 jq",
+            existing="./jq -L tests/modules --run-tests <a .test file>",
+            deps=(),
+            ignore=(),
+            summary=r"^\d+ of \d+ tests passed",
+            tally=r"(?P<n>\d+)(?: of \d+ tests)? (?P<word>passed|malformed|skipped)",
+            focus=("src/builtin.c", "src/jv_unicode.c"),
+            parts=(
+                Part(
+                    "whitespace-test",
+                    "Add `jvp_codepoint_is_whitespace(int c)` to src/jv_unicode.c and declare it "
+                    "in src/jv_unicode.h: true for the characters with the Unicode White_Space "
+                    "property.",
+                    {"src/jv_unicode.c": None, "src/jv_unicode.h": None},
+                ),
+                Part(
+                    "trim-function",
+                    "In src/builtin.c write `string_trim(jv, op)`, which strips whitespace from "
+                    "the left, the right or both, returns the same string when there is nothing "
+                    "to strip, and fails for a non-string with `trim input must be a string`, and "
+                    "the three wrappers `f_string_trim`, `f_string_ltrim` and `f_string_rtrim`.",
+                    {"src/builtin.c": [0]},
+                ),
+                Part(
+                    "register-builtins",
+                    "Register `trim`, `ltrim` and `rtrim` in the table of C builtins in "
+                    "src/builtin.c.",
+                    {"src/builtin.c": [1]},
+                ),
+                Part(
+                    "manual",
+                    "Document the three builtins in the manual, docs/content/manual/manual.yml, "
+                    "with an example, and in the prebuilt man page jq.1.prebuilt.",
+                    {
+                        "docs/content/manual/manual.yml": None,
+                        "jq.1.prebuilt": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="ytdlp-exec-safe",
+            title="yt-dlp: --exec refuses unsafe conversions",
+            repository="yt-dlp/yt-dlp",
+            commit="5faffa999fd33b373d47773e8ee639d072accec2",
+            parent="7aac95eae663be82cffeaf2a8c1193a5e349e401",
+            request="make `--exec` refuse output template conversions that are not safe to put in a "
+            "shell command. only `i`, `d`, `f` and `q` conversions are allowed. a command with any "
+            "other conversion raises `UnsafeExecExpansionError` (a `YoutubeDLError` that lives in "
+            "`yt_dlp.utils`) when the `ExecPP` is made, with a message that starts `Unsafe "
+            "conversion`; a default in the template (`%(title|;)q`) that has shell characters in "
+            "it starts `Unsafe default`, and an unsafe `--output-na-placeholder` starts `Unsafe "
+            "placeholder`. `--compat-options allow-unsafe-exec-expansion` turns the check off. "
+            "document it in the help and the readme",
+            withheld=("test/test_postprocessors.py",),
+            install="uv venv .venv && uv pip install -p .venv/bin/python -e . 'pytest<9'",
+            test=".venv/bin/python -m pytest -q test/test_postprocessors.py",
+            check=".venv/bin/python -c 'import yt_dlp'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
+            focus=("yt_dlp/YoutubeDL.py", "yt_dlp/postprocessor/exec.py"),
+            parts=(
+                Part(
+                    "error-type",
+                    "Add `UnsafeExecExpansionError` to yt_dlp/utils/_utils.py, import it in "
+                    "yt_dlp/__init__.py and yt_dlp/YoutubeDL.py, make the command line exit with "
+                    "status 1 on it, and have `YoutubeDL` report it as an error when a "
+                    "post-processor refuses its command.",
+                    {
+                        "yt_dlp/utils/_utils.py": None,
+                        "yt_dlp/__init__.py": None,
+                        "yt_dlp/YoutubeDL.py": [0, 1],
+                    },
+                ),
+                Part(
+                    "template-check",
+                    "Give `prepare_outtmpl` an `_exec` argument. When it is set, raise the error "
+                    "for any conversion that is not `d`, `i`, `f` or `q`, for a default with shell "
+                    "characters in it, and for an unsafe `outtmpl_na_placeholder`.",
+                    {"yt_dlp/YoutubeDL.py": [2, 3, 4]},
+                ),
+                Part(
+                    "exec-postprocessor",
+                    "Make `ExecPP` check each of its commands with `prepare_outtmpl(..., "
+                    "_exec=True)` once it has a downloader, unless the compat option "
+                    "`allow-unsafe-exec-expansion` is set.",
+                    {"yt_dlp/postprocessor/exec.py": None},
+                ),
+                Part(
+                    "compat-option-docs",
+                    "Add the `allow-unsafe-exec-expansion` compat option (and drop it from the "
+                    "`youtube-dl` and `youtube-dlc` aliases), say in the `--exec` help which "
+                    "conversions are allowed, and explain it in the readme.",
+                    {"yt_dlp/options.py": None, "README.md": None},
+                ),
+            ),
+        ),
+        Task(
+            key="black-comparison-parens",
+            title="black: redundant parentheses in comparisons",
+            repository="psf/black",
+            commit="f33c3e3c66263d4a3a0e14c722da2a4dcbd455d4",
+            parent="92494b594b0b494663d1888c3937a26ae8e2cd88",
+            request="in the preview style, remove redundant parentheses around the operands of a "
+            'comparison, so `assert name == ("x")` and `x = (1) < (2) <= (3)` lose them. do it '
+            "for literals, names, attribute access, calls, subscripts, await, lists, dicts, sets "
+            "and unary operators. keep them round tuples, generators, binary operators, `and`, "
+            "`or`, `not`, conditional expressions, lambdas, walrus and anything with a comment "
+            "inside. make it a preview feature called `remove_redundant_comparison_parentheses` and "
+            "document it",
+            withheld=("tests/data/cases/preview_redundant_comparison_parentheses.py",),
+            install="uv venv .venv && SETUPTOOLS_SCM_PRETEND_VERSION=0 uv pip install "
+            "-p .venv/bin/python -e . 'pytest<9' pytest-xdist",
+            test=".venv/bin/python -m pytest -q tests/test_format.py",
+            check=".venv/bin/python -c 'import black'",
+            existing=f"{PYTEST} <a test file>",
+            **PYTHON,
+            focus=("src/black/linegen.py", "src/black/mode.py"),
+            parts=(
+                Part(
+                    "preview-flag",
+                    "Add the `remove_redundant_comparison_parentheses` preview feature to "
+                    "src/black/mode.py and the JSON schema, and describe it in the changelog and "
+                    "in docs/the_black_code_style/future_style.md.",
+                    {
+                        "src/black/mode.py": None,
+                        "src/black/resources/black.schema.json": None,
+                        "CHANGES.md": None,
+                        "docs/the_black_code_style/future_style.md": None,
+                    },
+                ),
+                Part(
+                    "operand-check",
+                    "In src/black/linegen.py add the sets of node types that may not lose their "
+                    "parentheses in a comparison and the helpers that say whether an operand is "
+                    "one of them, and a `_normalize_comparison_operands` function that makes "
+                    "the parentheses of each operand invisible when it may.",
+                    {"src/black/linegen.py": [0, 2]},
+                ),
+                Part(
+                    "visit-comparison",
+                    "Add `visit_comparison` to the line generator, which normalises the operands "
+                    "when the preview feature is on.",
+                    {"src/black/linegen.py": [1]},
+                ),
+                Part(
+                    "parens-removal",
+                    "In `maybe_make_parens_invisible_in_atom` refuse to hide the parentheses of a "
+                    "disallowed operand of a comparison and handle a walrus in one, and tidy the "
+                    "line that wraps an over-long condition in src/black/trans.py.",
+                    {"src/black/linegen.py": [3, 4], "src/black/trans.py": None},
                 ),
             ),
         ),

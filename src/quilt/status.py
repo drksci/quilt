@@ -276,7 +276,13 @@ def _locks_section(s: Status, written: set[str]) -> list[str]:
 def render_locks(found: list[Lock]) -> str:
     lines = []
     for lock in found:
-        who = lock.holder if lock.by == PERSON else f"for {lock.holder}"
+        who = (
+            lock.holder
+            if lock.by == PERSON
+            else "released, for no one"
+            if lock.by == "released"
+            else f"for {lock.holder}"
+        )
         lines.append(f"  {lock.surface}  {who}, {_age(max(0, int(time.time()) - lock.since))}")
     return "\n".join(lines)
 
