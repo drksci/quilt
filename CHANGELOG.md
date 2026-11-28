@@ -2,6 +2,7 @@
 
 ## 0.1.2, 28 November 2026
 
+- The design page is split in two. `docs/design.md` keeps the explanation (the problem, the seven steps, a worked example, the model, the comparison with worktrees), each part with its picture, and `docs/rules.md` takes the exact rules, internals, risks and related work. The site's navigation lists Rules. The usage page's `init` and `units` sections have pictures drawn from real output by `scripts/demo_console.py`.
 - The usage page has a picture for each of its main sections (a first run, private ports, status, merge, plan, locks, pin), the benchmarks and status pages chart the disk each WordPress change added, and the README is about 100 lines. The status and lock pictures are drawn from real `git quilt` output by `scripts/demo_console.py`. `.claude/skills/explain/STYLE.md` holds the style guide for the README and the docs pages.
 - The pictures name files without the project's `src/<package>/` prefix (`demo_helpers.py`, not `src/flask/demo_helpers.py`), and the summary picture is titled "Four agents, at once". They are redrawn by `scripts/demo_topology.py`, `scripts/bench_report.py` and `scripts/demo_split.py` from the same logged runs as before.
 - The README and pages are based on the WordPress runs. The flask and httpx rows, captions and pictures that had no WordPress run behind them are replaced by links to the scenarios page or marked as not yet run on WordPress, the request picture is drawn from the WordPress run, and `docs/status.md` says what remains (the toy scenarios and their pictures).

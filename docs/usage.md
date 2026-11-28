@@ -175,7 +175,7 @@ main  aebde34b
 no two branches change the same file or function
 ```
 
-`list ...::<top>` in a code file is the file's loose text: every line outside a function, method or class (imports, or a line added after a class body, as at the end of a PHP file), which is treated as a list of lines and not as code, as the design page describes under [kinds of file](design.md#kinds-of-file).
+`list ...::<top>` in a code file is the file's loose text: every line outside a function, method or class (imports, or a line added after a class body, as at the end of a PHP file), which is treated as a list of lines and not as code, as the design page describes under [kinds of file](rules.md#kinds-of-file).
 
 When two branches change one function, the overlap is marked:
 
@@ -425,6 +425,8 @@ git quilt clean fix-login
 
 ## Brief an agent, and look around
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/init-dark.svg"><img alt="Real output of git quilt init: what quilt found in the repository. It writes nothing." src="img/init-light.svg" width="100%"></picture>
+
 Three commands read the repository and print a report. None of them writes anything.
 
 | Command | Prints |
@@ -452,6 +454,8 @@ Nothing was written. quilt keeps its state in refs/quilt/ and .git/quilt/.
 ```
 
 ## See what quilt finds in a file
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/units-dark.svg"><img alt="Real output of git quilt units on a PHP file: each function quilt finds, with its lines." src="img/units-light.svg" width="100%"></picture>
 
 `git quilt units FILE` prints each unit of a file as quilt reads it: its name (nested names are joined with a dot, and a name that repeats gets `#2`), the grammar's kind for it, its first and last line, and the line its body starts on. It reads the file as it is on disk and writes nothing.
 
