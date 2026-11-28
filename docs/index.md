@@ -27,8 +27,8 @@ title: Many agents, one repository
 <section class="idea">
 <div>
 <small>2 · A patch</small>
-<h2>Work shared by function</h2>
-<p>A change is laid out as patches. Each is a function with its final signature and a stand-in body, given to one agent.</p>
+<h2>Any change, in pieces</h2>
+<p>A change is laid out as patches. Each is one piece, given to one agent: a function, a config section, a page of docs, a whole file. A comment marks it, in any language.</p>
 <a href="design#a-patch-a-marked-working-stand-in">How patches work</a>
 </div>
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming its agent, and a stand-in body." src="img/patches-light.svg"></picture>
@@ -38,7 +38,7 @@ title: Many agents, one repository
 <div>
 <small>3 · The merge rule</small>
 <h2>Finished work merges at once</h2>
-<p>A branch that only fills in a body merges with no checks. A branch that changes a signature has the checks run first.</p>
+<p>A change nothing else depends on merges with no checks. A change to something others use, such as a signature, has the checks run first.</p>
 <a href="design#the-merge-rule-a-body-at-once-a-signature-checked">How merging works</a>
 </div>
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="img/bodies-light.svg"></picture>

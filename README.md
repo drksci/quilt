@@ -11,7 +11,7 @@ Git subcommands for running coding agents side by side.
 [![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](https://drksci.github.io/quilt/status)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
 
-[Install](#install) · [Concepts](#concepts) · [Together](#together) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
+[Install](#install) · [Why](#what-goes-wrong-with-a-worktree-each) · [Concepts](#concepts) · [Together](#together) · [Benchmark](#benchmark) · [Docs](https://drksci.github.io/quilt/usage)
 
 </div>
 
@@ -33,6 +33,18 @@ Or hand your agent one line:
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
 
+## What goes wrong with a worktree each
+
+Four agents, one request. Each friction point below was seen in the benchmark runs.
+
+| When | git worktree | quilt |
+|---|---|---|
+| Agents start | Each gets a full copy and installs the dependencies again | Each gets a thin layer over the one repository |
+| Four agents add to one new file | Each writes its own version of the file. Three of four merges conflict | The file is laid out first as four patches. Each agent fills its own. No conflict |
+| Every agent adds a changelog line | The lines collide at merge | Every line is kept |
+| One agent changes a function others call | It merges cleanly and the main line breaks | The checks run before it merges. The callers are told and update |
+| Two agents edit the same function | Found at merge, after the work is done | Shown by `git quilt status` while they work |
+
 ## Concepts
 
 Three ideas. Each works alone.
@@ -45,24 +57,29 @@ Each agent gets a thin layer over the one repository. It holds only what that ag
 
 ### 2. A patch
 
-A change is laid out as patches, as in a patchwork quilt. A patch is a function with its final signature and a stand-in body, given to one agent.
+Any change is laid out as patches, as in a patchwork quilt. A patch is one piece of the change, given to one agent: a function, a class, a config section, a page of docs, a whole file. A comment marks it.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming its agent, and a stand-in body." src="docs/img/patches-light.svg" width="100%"></picture>
 
-```python
-def slugify(text):
-    """slugify("Hello World")  ->  "hello-world" """
-    # quilt:patch slugify for agent-1
-    if text == "Hello World":
-        return "hello-world"
-    raise NotImplementedError("slugify: only the example above works until this patch is filled")
+```rust
+/// slugify("Hello World") -> "hello-world"
+// quilt:patch slugify for agent-1
+pub fn slugify(text: &str) -> String {
+    todo!("only the signature is final")
+}
 ```
 
-The stand-in returns the examples, so every other branch builds and tests. The agent writes the real body and deletes the comment. quilt follows the comment, so a rename or a move does not lose the patch.
+```yaml
+# quilt:patch deploy-job for agent-2
+deploy:
+  steps: []
+```
+
+Each patch starts as a stand-in that keeps the repository building, so the other agents are not blocked. The agent does the real work and deletes the comment. quilt follows the comment, not the language, so it works in any file, and a rename or a move does not lose the patch.
 
 ### 3. The merge rule
 
-A branch that only fills in a body merges at once. No other code can depend on a body. A branch that changes a signature has the checks run first.
+A change nothing else depends on merges at once: a body filled in, a new function, a new line in a list. A change to something others use, such as a function's signature, has the checks run first.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once. A branch that changes a signature has the checks run first." src="docs/img/bodies-light.svg" width="100%"></picture>
 
