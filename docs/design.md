@@ -54,15 +54,60 @@ A signature (the name, parameters and return type) is what other code is written
 
 ## The parts together
 
-**Agents work at once, and every branch builds.** Each agent fills one patch in its own view and sees the others as working stand-ins, so its code builds and its tests run before the other patches are filled. Two agents adding a line to the same changelog do not conflict, because a changelog is a list and quilt merges two additions to a list as the union of both.
+<picture>
+<source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset="img/flow-tall-dark.svg">
+<source media="(max-width: 640px)" srcset="img/flow-tall-light.svg">
+<source media="(prefers-color-scheme: dark)" srcset="img/flow-dark.svg">
+<img alt="The request flows in seven steps: a request arrives; outline the shared patches; branch out, a view each; each agent fills its patch; merge each fill, no checks; only if a signature changes, checks run and callers update, then back to merging; the plan merges as one change. With a worktree each there is no outline, and each agent gets a full copy with its dependencies installed again." src="img/flow-light.svg" width="100%">
+</picture>
+
+The seven steps below follow that chart. The agents work at once and every branch builds, because each sees the others' patches as working stand-ins.
+
+### 1. A request arrives
+
+A person or an agent asks for a change. It can be as large as the httpx request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives: add a proxy= argument everywhere proxies= is accepted, and deprecate proxies. It has four parts: the client, the top-level functions, the command line and the docs." src="img/request-light.svg" width="100%"></picture>
+
+### 2. Outline the shared patches
+
+The seams that more than one part depends on are committed once, on the plan's branch, each as a patch: its final shape, a stand-in body and a `quilt:patch` comment. This is like mocking a dependency before it exists. The check runs on the outline, so a mistake in the shape shows up before anyone has started.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/patches-dark.svg"><img alt="A file as four patches: each a function signature, a quilt:patch comment naming the branch that will fill it, and a stand-in body." src="img/patches-light.svg" width="100%"></picture>
+
+### 3. Branch out, a view each
+
+Each agent gets a view on its own branch, started from the outline. A view is a thin layer over the one repository, with the dependencies already there. A worktree per agent would make a full copy each at this point.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/topology-dark.svg"><img alt="quilt keeps one repository and gives each agent a thin layer holding only what it changed. git worktree gives each agent a full copy, including its installed dependencies." src="img/topology-light.svg" width="100%"></picture>
+
+### 4. Each agent fills its patch
+
+An agent replaces its stand-in with the real body and deletes the comment. It sees the other patches as stand-ins that work, so its code builds and its tests run before they are filled. Two agents that add a line to the same changelog do not conflict, because a changelog is a list and quilt merges two additions to a list as the union of both.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer, each filling one patch and seeing the others as open patches." src="img/views-light.svg" width="100%"></picture>
 
-**A wrong stand-in is changed by the agent that finds it.** If a patch's signature or example turns out wrong, the agent changes it in its own branch. That branch merges first, with the checks, and the agents whose code uses the function are told what changed. Each is out of date, updates its branch and runs again with a note.
+### 5. Merge each fill, no checks
+
+A fill changes nothing that others depend on, so it merges as soon as it is done, with no checks. Which kind of change merges at once is the merge rule above.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
+
+### 6. Checks run, callers update
+
+This step happens only when a branch changes a signature. That branch merges first, with the checks. Any branch whose code calls the function is out of date and is told what changed. Its agent updates it and runs again with a note, for up to three rounds, and then the branch merges as in step 5. The picture compares it with a worktree each, where both branches merge cleanly and the main line fails.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/breaks-dark.svg"><img alt="One agent changes a signature and another still calls the old one. With a worktree each, both merge cleanly and the main line fails its tests. With quilt the checks run first, the other agent is out of date, updates, and merges." src="img/breaks-light.svg" width="100%"></picture>
 
-**A patch survives a rename or a move.** Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual.
+### 7. Plan merges as one change
+
+When no patch is open, the plan's branch merges into the main line as one change. The main line never carries a stand-in or a `quilt:patch` comment.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/done-dark.svg"><img alt="With no patch open, the plan branch merges into the main line as one change. The four functions are filled, and no quilt:patch comment or stand-in reaches the main line." src="img/done-light.svg" width="100%"></picture>
+
+### A patch survives a rename or a move
+
+Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/tracked-dark.svg"><img alt="One patch before and after its function is renamed and moved to another file. The quilt:patch comment moves with it, so it is still tracked and still assigned." src="img/tracked-light.svg" width="100%"></picture>
 
