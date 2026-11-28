@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>quilt · benchmarks and replays</title>
+<title>quilt · replays</title>
 <style>
 :root {
   color-scheme: light;
@@ -67,7 +67,10 @@ li time { color: var(--soft); font-variant-numeric: tabular-nums; }
 li code { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); display: block; overflow-wrap: anywhere; }
 li.no b { color: var(--bad); }
 li.now { background: color-mix(in srgb, var(--work) 9%, transparent); }
-.note { font-size: 12px; margin-top: 22px; }
+.note { font-size: 12px; margin-top: 8px; }
+.asks { list-style: none; margin: 0; padding: 0; max-height: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; }
+.asks li { display: block; border: 1px solid var(--grid); border-radius: 8px; padding: 9px 11px; font-size: 12.5px; background: var(--panel); }
+.asks li b { display: block; font: 600 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); margin-bottom: 3px; }
 .sum { width: 100%; border-collapse: collapse; margin: 6px 0 18px; }
 .sum th { text-align: left; font-size: 11px; font-weight: 400; color: var(--soft); padding: 4px 10px 6px 0; }
 .sum td { padding: 7px 10px 7px 0; border-top: 1px solid var(--grid); vertical-align: middle; }
@@ -93,17 +96,22 @@ h2.sect { margin-top: 26px; font-size: 13px; color: var(--soft); font-weight: 60
 <body>
 <main>
   <header class="top">
-    <h1>quilt · benchmarks and replays</h1>
-    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/design.md">Design</a><a href="https://github.com/drksci/quilt/blob/main/docs/status.md">Status</a></nav>
+    <h1>quilt · replays</h1>
+    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a><a href="https://github.com/drksci/quilt/blob/main/docs/design.md">Design</a></nav>
   </header>
-  <p>Four agents work on one repository at once, two ways: a Git worktree for each agent, and quilt. Every figure and every replay on this page is drawn from the logged steps of a real run.</p>
+  <p>Four agents change one repository at the same time. Each scenario was run twice: with a Git worktree for each agent, and with quilt. Everything below is drawn from the logs of those runs.</p>
   <div class="bar" id="sets" role="group" aria-label="Who the agents are"></div>
-  <div class="key"><span><i style="background:var(--rest)"></i>a worktree per agent</span><span><i style="background:var(--work)"></i>quilt</span></div>
-  <table class="sum" id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table>
-  <h2 class="sect">Replay</h2>
   <div class="bar" id="tabs" role="group" aria-label="Scenario"></div>
+
+  <h2 class="sect">1 · The scenario</h2>
   <h2 id="title"></h2>
   <p id="about"></p>
+
+  <h2 class="sect">2 · What each agent was told</h2>
+  <ol class="asks" id="asks"></ol>
+  <p class="note" id="note"></p>
+
+  <h2 class="sect">3 · What happened</h2>
   <div class="bar">
     <button id="play" aria-label="Play or pause">Pause</button>
     <span id="clock">0.0 s</span>
@@ -112,8 +120,12 @@ h2.sect { margin-top: 26px; font-size: 13px; color: var(--soft); font-weight: 60
   </div>
   <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
   <div class="arms" id="arms"></div>
-  <p class="note" id="note"></p>
-  <h2 class="sect">Method</h2>
+
+  <h2 class="sect">4 · How all four scenarios ended</h2>
+  <div class="key"><span><i style="background:var(--rest)"></i>a worktree per agent</span><span><i style="background:var(--work)"></i>quilt</span></div>
+  <table class="sum" id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table>
+
+  <h2 class="sect">How it was run</h2>
   <div class="method" id="method"></div>
 </main>
 <script>
@@ -146,6 +158,7 @@ function pick(key, at) {
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
   document.getElementById("title").textContent = scenario.title;
   document.getElementById("about").textContent = scenario.about;
+  document.getElementById("asks").replaceChildren(...scenario.agents.map((a) => $("li", {}, $("b", {}, a.branch), a.told)));
   build();
   draw();
 }
@@ -384,8 +397,8 @@ function choose(name, key, at) {
     return b;
   }));
   document.getElementById("note").textContent = set === "live"
-    ? `The agents are real: ${data.agents}. Each was given its instruction in plain words and told nothing about how the repository is shared. One run per scenario, so the figures vary between runs.`
-    : "The agents are scripts that make a fixed edit and run the tests, so the command and output shown for each step are a script's. This shows the mechanics around an agent, and nothing about a model.";
+    ? `These are the prompts as sent, to ${data.agents}. Nothing else was said, and nothing about how the repository is shared.`
+    : "Here the agents are scripts. Each makes the edit described and runs the tests, which isolates the mechanics from the model.";
   pick(key || (scenario && scenario.key) || "fills", at);
   summary();
 }
