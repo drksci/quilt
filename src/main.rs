@@ -172,6 +172,14 @@ enum Command {
     Brief,
     /// serve quilt as tools for an agent, over MCP on stdio
     Mcp,
+    /// list the units quilt finds in a file: name, kind, lines, where the body starts
+    Units {
+        /// the file to read
+        file: String,
+        /// print it as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// measure how history collides by file, by function and by kind of file
     Survey {
         /// where to read history from
@@ -391,6 +399,19 @@ fn dispatch(cli: Cli) -> Result<i32> {
         }
         Command::Brief => out::line(&status::brief(&status::first_look(repo)?)),
         Command::Mcp => return mcp::serve(repo),
+        Command::Units { file, json } => {
+            let data = std::fs::read(&file).map_err(|error| {
+                Error::new(format!(
+                    "cannot read {file}: {error}. Give the path of a file, as in `git quilt units src/main.rs`."
+                ))
+            })?;
+            let found = units::outline(&file, &data);
+            if json {
+                out::json(&found);
+            } else {
+                out::line(&units::render_outline(&found));
+            }
+        }
         Command::Survey {
             rev,
             commits,

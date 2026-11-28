@@ -4,13 +4,15 @@ quilt is a set of Git subcommands. Each agent works on its own branch in a view:
 
 ## Install
 
-quilt needs Git and [uv](https://docs.astral.sh/uv/).
+quilt is written in Rust. It needs Git, [uv](https://docs.astral.sh/uv/) and, until a release with ready-made binaries exists, a Rust toolchain ([rustup](https://rustup.rs)), because installing from the repository compiles it. The first install takes a few minutes.
 
 ```bash
 uv tool install git+https://github.com/drksci/quilt
 ```
 
-To run it without installing, use `uvx --from git+https://github.com/drksci/quilt git-quilt` in place of `git quilt`.
+To run it without installing, use `uvx --from git+https://github.com/drksci/quilt git-quilt` in place of `git quilt`. That compiles it on first use and keeps the result for later runs.
+
+`cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
 
 ## A first run
 
@@ -47,6 +49,7 @@ The branch is made if it is new. When the command ends, quilt commits whatever i
 | [`git quilt brief`](#brief-an-agent-and-look-around) | Prints a briefing for an agent, built from what the repository already has |
 | [`git quilt init`](#brief-an-agent-and-look-around) | Reports what quilt found in the repository. Writes nothing |
 | [`git quilt survey`](#brief-an-agent-and-look-around) | Reports how the repository's own history collides |
+| [`git quilt units FILE`](#see-what-quilt-finds-in-a-file) | Lists the units quilt finds in one file. `--json` gives data |
 | [`git quilt mcp`](#serve-quilt-to-an-agent) | Serves the same functions as tools over the Model Context Protocol |
 
 ## Run a command or an agent on a branch
@@ -380,6 +383,20 @@ quilt in /path/to/repo
 
 Nothing was written. quilt keeps its state in refs/quilt/ and .git/quilt/.
 ```
+
+## See what quilt finds in a file
+
+`git quilt units FILE` prints each unit of a file as quilt reads it: its name (nested names are joined with a dot, and a name that repeats gets `#2`), the grammar's kind for it, its first and last line, and the line its body starts on. It reads the file as it is on disk and writes nothing.
+
+```console
+$ git quilt units src/stock.py
+src/stock.py (python): 3 units
+  Stock       class_definition     lines 3-5, body from line 4
+  Stock.take  function_definition  lines 4-5, body from line 5
+  allocate    function_definition  lines 7-8, body from line 8
+```
+
+A file quilt has no grammar for is one unit, `<file>`, spanning every line. A file with a grammar and no function in it has no units, and its text is read as a list of lines. `--json` gives `path`, `language`, `whole_file` and the list of `units`, each with `name`, `kind`, `first_line`, `last_line` and `body_line`.
 
 ## Serve quilt to an agent
 

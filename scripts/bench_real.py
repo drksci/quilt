@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import platform
+import re
 import shlex
 import shutil
 import subprocess
@@ -224,36 +225,48 @@ def show(repo: str, rev: str, path: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
+WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{2,}")
+
+# The kind quilt gives each file a branch touched (code, list, derived or opaque): filled by `record`.
+KINDS: dict[str, str] = {}
+
+
 def shape(repo: str, branch: str, files: list[str]) -> dict:
     """The functions a branch changed, those whose signature changed, and the words it added.
 
-    By quilt's own rule for finding functions. A file with no grammar has none, so its lines
-    count only towards the words.
+    The functions and signatures are what `git quilt status --json` says about the branch, by
+    quilt's own rule for finding functions. A file with no grammar has none, so its lines count
+    only towards the words. The file kinds are noted on the way, in KINDS.
     """
-    from quilt.survey import WORD
-    from quilt.units import TOP, units
-
+    done = subprocess.run(
+        [base.quilt_bin(), "-C", repo, "status", "--json"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    found = {}
+    if done.returncode == 0:
+        found = next((t for t in json.loads(done.stdout)["tasks"] if t["name"] == branch), {})
+    surfaces = found.get("surfaces", {})
+    for surface, kind in surfaces.items():
+        path = surface.partition("::")[0]
+        if kind == "code" or path not in KINDS:
+            KINDS[path] = kind
     start = subprocess.run(
         ["git", "-C", repo, "merge-base", BASE, branch], capture_output=True, text=True
     ).stdout.strip()
-    changed: set[str] = set()
-    edge: set[str] = set()
     words: set[str] = set()
     for path in files:
         old, new = show(repo, start, path), show(repo, branch, path)
-        before = (units(path, old) if old is not None else None) or {}
-        after = (units(path, new) if new is not None else None) or {}
-        for name in before.keys() | after.keys():
-            if name == TOP or before.get(name) == after.get(name):
-                continue
-            changed.add(f"{path}::{name}")
-            if name not in before or name not in after or before[name].edge != after[name].edge:
-                edge.add(f"{path}::{name}")
         gone = set((old or b"").decode(errors="replace").splitlines())
         for line in (new or b"").decode(errors="replace").splitlines():
             if line not in gone:
                 words.update(WORD.findall(line))
-    return {"functions": sorted(changed), "signatures": sorted(edge), "words": sorted(words)}
+    return {
+        "functions": sorted(s for s, kind in surfaces.items() if kind == "code"),
+        "signatures": sorted(found.get("edges", [])),
+        "words": sorted(words),
+    }
 
 
 def record(repo: str, branch: str, touched: dict) -> None:
@@ -418,7 +431,7 @@ def quilt_arm(
     # The agents are given quilt's own page for agents, docs/llms.txt, as they would be in use.
     base.GUIDE = HERE.parent / "docs" / "llms.txt" if base.LIVE else None
     parts = begin(arm, task, source, scratch, f"{task.key}-quilt", n)
-    quilt, check, peak = f"{base.QUILT} -C {repo}", shlex.quote(task.check), [0]
+    quilt, check, peak = f"{base.quilt_bin()} -C {repo}", shlex.quote(task.check), [0]
     outline = scratch / "outline.patch"
     used = base.HARNESS == "outline" and outline.exists() and outline.read_text().strip()
     plan = "plan" if used else None
@@ -434,7 +447,7 @@ def quilt_arm(
         (scratch / "plan.toml").write_text("\n".join(lines) + "\n")
         shift = time.perf_counter() - arm.zero
         with subprocess.Popen(
-            [base.QUILT, "-C", repo, "plan", str(scratch / "plan.toml"), "--log", str(log)],
+            [base.quilt_bin(), "-C", repo, "plan", str(scratch / "plan.toml"), "--log", str(log)],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         ) as running:
@@ -600,12 +613,7 @@ def main(
             file=sys.stderr,
         )
         entry[name].pop("parts")
-        kinds |= {
-            p: kind_of(repo, p)
-            for files in touched.values()
-            for p in files
-            if Path(repo, p).exists()
-        }
+        kinds |= {p: KINDS[p] for files in touched.values() for p in files if p in KINDS}
         tidy(repo, start)
         Path(out).write_text(json.dumps(result, indent=1) + "\n")
     entry["units"] = [{"name": path, "kind": kinds.get(path, "code")} for path in sorted(kinds)]
@@ -613,13 +621,6 @@ def main(
     entry["overlap"] = overlap(touched, shapes) if touched else {}
     entry["changes"] = {b: {k: v for k, v in s.items() if k != "words"} for b, s in shapes.items()}
     Path(out).write_text(json.dumps(result, indent=1) + "\n")
-
-
-def kind_of(repo: str, path: str) -> str:
-    """The kind of a file by quilt's own rule: code, list, derived or opaque."""
-    from quilt.survey import file_kind
-
-    return file_kind(path, [Path(repo, path).read_bytes()])
 
 
 if __name__ == "__main__":

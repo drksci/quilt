@@ -16,6 +16,7 @@ the parts genuinely meet in one file.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import shutil
@@ -106,6 +107,49 @@ PYTEST = ".venv/bin/python -m pytest -q"
 GIT_BUILD = (
     "make -j4 NO_GETTEXT=1 NO_TCLTK=1 NO_CURL=1 NO_EXPAT=1 NO_OPENSSL=1 NO_PERL=1 NO_PYTHON=1 all"
 )
+
+# What the WordPress tasks share: PHPUnit 9.6 as a phar, the Yoast polyfills it needs, a test
+# configuration made from the sample, and a runner that gives each branch its own database.
+# The machine needs `php` (with mysqli), `curl`, `git`, `base64`, and MariaDB or MySQL running with
+# a user `wp` (password `wp`) that may create databases, listening on /run/mysqld/mysqld.sock.
+# A socket and not a TCP port: a view's 127.0.0.1 is its own, and a forwarded port is slow.
+PHP_SETUP = r"""set -e
+mkdir -p .wp-tools
+[ -f .wp-tools/phpunit.phar ] || curl -fsSL -o .wp-tools/phpunit.phar https://phar.phpunit.de/phpunit-9.6.phar
+[ -d .wp-tools/polyfills ] || git clone -q --depth 1 --branch 1.1.5 https://github.com/Yoast/PHPUnit-Polyfills .wp-tools/polyfills
+sed -e "s#'youremptytestdbnamehere'#getenv('WP_TEST_DB')#" -e "s#'yourusernamehere'#'wp'#" \
+    -e "s#'yourpasswordhere'#'wp'#" -e "s#'localhost'#'localhost:/run/mysqld/mysqld.sock'#" \
+    wp-tests-config-sample.php > wp-tests-config.php
+echo "define( 'WP_TESTS_PHPUNIT_POLYFILLS_PATH', __DIR__ . '/.wp-tools/polyfills' );" >> wp-tests-config.php
+cat > .wp-tools/run-tests <<'RUN'
+#!/bin/bash
+# Runs each PHPUnit file on a database named for the branch, and prints one line of counts.
+db=wp_$(git branch --show-current | tr -c 'a-z0-9\n' _)
+mysql -u wp -pwp -e "CREATE DATABASE IF NOT EXISTS $db" || exit 2
+p=0; f=0; e=0; s=0; rc=0
+for t in "$@"; do
+  out=$(WP_TEST_DB=$db php .wp-tools/phpunit.phar "$t" 2>&1) || rc=1
+  line=$(echo "$out" | grep -E '^(OK|Tests:)' | tail -1)
+  n=$(echo "$line" | grep -oE '[0-9]+ tests?|Tests: [0-9]+' | grep -oE '[0-9]+' | head -1)
+  nf=$(echo "$line" | grep -oE 'Failures: [0-9]+' | grep -oE '[0-9]+'); ne=$(echo "$line" | grep -oE 'Errors: [0-9]+' | grep -oE '[0-9]+')
+  ns=$(echo "$line" | grep -oE 'Skipped: [0-9]+' | grep -oE '[0-9]+')
+  if [ -z "$n" ]; then e=$((e+1)); rc=1; echo "$t: $(echo "$out" | tail -1)" >&2; continue; fi
+  f=$((f+${nf:-0})); e=$((e+${ne:-0})); s=$((s+${ns:-0})); p=$((p+n-${nf:-0}-${ne:-0}-${ns:-0}))
+done
+echo "$p passed, $f failed, $e errors, $s skipped"
+exit $rc
+RUN
+chmod +x .wp-tools/run-tests
+"""
+PHP_INSTALL = "echo " + base64.b64encode(PHP_SETUP.encode()).decode() + " | base64 -d | sh"
+PHP = {
+    "install": PHP_INSTALL,
+    "deps": (".wp-tools",),
+    "ignore": ("wp-tests-config.php",),
+    "syntax": "for f in {files}; do php -l $f > /dev/null || exit 1; done",
+    "suffixes": (".php",),
+}
+RUN_TESTS = ".wp-tools/run-tests"
 
 TASKS = {
     task.key: task
@@ -810,6 +854,427 @@ TASKS = {
                     "Describe `--resolved` in the synopsis and the options of "
                     "Documentation/git-add.adoc.",
                     {"Documentation/git-add.adoc": None},
+                ),
+            ),
+        ),
+        Task(
+            key="wp-password-hash",
+            title="WordPress: bcrypt for passwords, BLAKE2b for keys",
+            repository="WordPress/wordpress-develop",
+            commit="f444639e0852f7c0635a09d0dcee561af22a6515",
+            parent="3b5b6ed6063d576810e02848cc28fd3fac404536",
+            request="passwords are still hashed with something older than half our users. switch to a "
+            "modern hash, keep every existing hash working, rehash quietly when people next log in, "
+            "and try not to lock out the whole user base while you're at it",
+            withheld=(
+                "tests/phpunit/includes/bootstrap.php",
+                "tests/phpunit/includes/class-wp-fake-hasher.php",
+                "tests/phpunit/tests/auth.php",
+                "tests/phpunit/tests/pluggable/signatures.php",
+                "tests/phpunit/tests/user/passwordHash.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/auth.php tests/phpunit/tests/pluggable/signatures.php "
+            "tests/phpunit/tests/user/passwordHash.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/formatting/escHtml.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=("src/wp-includes/pluggable.php", "src/wp-includes/functions.php"),
+            parts=(
+                Part(
+                    "fast-hash",
+                    "Add `wp_fast_hash()` and `wp_verify_fast_hash()` to functions.php (BLAKE2b, with a "
+                    "prefix that says which hash it is), and the first half of the changes to pluggable.php "
+                    "(hashing, checking and rehash detection for user passwords).",
+                    {
+                        "src/wp-includes/functions.php": None,
+                        "src/wp-includes/pluggable.php": [0, 1, 2, 3],
+                    },
+                ),
+                Part(
+                    "pluggable-rest",
+                    "The second half of the changes to pluggable.php: the callers of the new hashing "
+                    "functions in `wp_check_password()`, `wp_set_password()` and the rest.",
+                    {"src/wp-includes/pluggable.php": [4, 5, 6, 7]},
+                ),
+                Part(
+                    "keys-and-tokens",
+                    "Use `wp_fast_hash()` and `wp_verify_fast_hash()` for application passwords, the "
+                    "recovery mode key and user request confirmation keys.",
+                    {
+                        "src/wp-includes/class-wp-application-passwords.php": None,
+                        "src/wp-includes/class-wp-recovery-mode-key-service.php": None,
+                        "src/wp-includes/class-wp-user-request.php": None,
+                    },
+                ),
+                Part(
+                    "user-and-upgrade",
+                    "Make the user API and `WP_User` accept the new hashes and rehash on login, and "
+                    "migrate stored keys in the upgrade routine.",
+                    {
+                        "src/wp-includes/user.php": None,
+                        "src/wp-includes/class-wp-user.php": None,
+                        "src/wp-admin/includes/upgrade.php": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="wp-ability-capabilities",
+            title="WordPress: abilities declare the capabilities they need",
+            repository="WordPress/wordpress-develop",
+            commit="1881d63d198d2389b2a7e3f1ec6736acdc3aa512",
+            parent="1f935706e9829a6898e29feceaf21095e0e18c2a",
+            request="let abilities say which capabilities they need so the framework checks before running "
+            "anything, instead of trusting every callback to remember. and show it in the rest api, "
+            "because someone will ask",
+            withheld=(
+                "tests/phpunit/tests/abilities-api/wpAbility.php",
+                "tests/phpunit/tests/abilities-api/wpGetAbilities.php",
+                "tests/phpunit/tests/rest-api/wpRestAbilitiesV1ListController.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/abilities-api/wpAbility.php "
+            "tests/phpunit/tests/abilities-api/wpGetAbilities.php "
+            "tests/phpunit/tests/rest-api/wpRestAbilitiesV1ListController.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/abilities-api/wpAbility.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=(
+                "src/wp-includes/abilities-api/class-wp-ability.php",
+                "src/wp-includes/abilities-api.php",
+            ),
+            parts=(
+                Part(
+                    "ability-class",
+                    "Teach `WP_Ability` the `required_capabilities` property: validate it, keep it, check it "
+                    "before the permission callback, and let the callback be omitted when capabilities are "
+                    "declared.",
+                    {"src/wp-includes/abilities-api/class-wp-ability.php": None},
+                ),
+                Part(
+                    "registry-and-api",
+                    "Pass `required_capabilities` through registration, and add the "
+                    "`has_required_capabilities` filter to `wp_get_abilities()` and the registry.",
+                    {
+                        "src/wp-includes/abilities-api.php": None,
+                        "src/wp-includes/abilities-api/class-wp-abilities-registry.php": None,
+                    },
+                ),
+                Part(
+                    "rest-list",
+                    "Show `required_capabilities` in the REST abilities collection and let the collection "
+                    "filter on `has_required_capabilities`.",
+                    {
+                        "src/wp-includes/rest-api/endpoints/class-wp-rest-abilities-v1-list-controller.php": None
+                    },
+                ),
+                Part(
+                    "core-abilities",
+                    "Declare the required capabilities of the abilities core registers.",
+                    {
+                        "src/wp-includes/abilities.php": None,
+                        "src/wp-includes/abilities/class-wp-abilities-settings.php": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="wp-secrets-hardening",
+            title="WordPress: three holes in the Secrets API",
+            repository="WordPress/wordpress-develop",
+            commit="9f50c08c0a4cc28301aba501367359d45ad71287",
+            parent="74413573134d15fbdf3a0e2c223546f8ccf06eb3",
+            request="the secrets api has three holes: a name with a trailing newline shares a row with its "
+            "sibling, secret values can leak into stack traces, and the settings screen will let anyone "
+            "overwrite the root key. close all three, quietly",
+            withheld=(
+                "tests/phpunit/tests/secrets/wpSecretsValidateName.php",
+                "tests/phpunit/tests/secrets/wpSetSecretAndWpGetSecret.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/secrets/wpSecretsValidateName.php "
+            "tests/phpunit/tests/secrets/wpSetSecretAndWpGetSecret.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/secrets/wpSecretsValidateName.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=("src/wp-includes/secrets.php", "src/wp-admin/options.php"),
+            parts=(
+                Part(
+                    "secret-names",
+                    "Make `wp_secrets_validate_name()` and the functions in secrets.php refuse a name "
+                    "that ends in a newline.",
+                    {"src/wp-includes/secrets.php": [0, 1, 2, 3]},
+                ),
+                Part(
+                    "sensitive-parameters",
+                    "Mark every parameter that receives a secret value or key material as sensitive in "
+                    "the cipher and the libsodium provider, so it stays out of stack traces.",
+                    {
+                        "src/wp-includes/secrets/class-wp-secrets-cipher.php": None,
+                        "src/wp-includes/secrets/class-wp-secrets-libsodium-provider.php": None,
+                    },
+                ),
+                Part(
+                    "interfaces-and-providers",
+                    "Mark the same parameters sensitive on the keyring and provider interfaces and the "
+                    "other providers.",
+                    {
+                        "src/wp-includes/secrets/interface-wp-secrets-keyring.php": None,
+                        "src/wp-includes/secrets/interface-wp-secrets-provider.php": None,
+                        "src/wp-includes/secrets/class-wp-secrets-broken-keyring.php": None,
+                        "src/wp-includes/secrets/class-wp-secrets-broken-provider.php": None,
+                        "src/wp-includes/secrets/class-wp-secrets-config-key-provider.php": None,
+                    },
+                ),
+                Part(
+                    "root-key-field",
+                    "On the All Settings screen, show the root key field masked and disabled, and leave "
+                    "it out of what the screen saves.",
+                    {"src/wp-admin/options.php": None},
+                ),
+            ),
+        ),
+        Task(
+            key="wp-script-tag-helper",
+            title="WordPress: one careful helper for stripping script tags",
+            repository="WordPress/wordpress-develop",
+            commit="8c0adc93df9501da684fef9c53cbc9de8c2ea487",
+            parent="4baf0a1eda8df99c8f6c9c57ee4d796962f5626e",
+            request="we strip script tags off captured javascript with a regex in six places and hope. write "
+            "one careful helper that does it properly and complains when it is misused, and use it "
+            "everywhere",
+            withheld=(
+                "tests/phpunit/tests/customize/manager.php",
+                "tests/phpunit/tests/dependencies/scripts.php",
+                "tests/phpunit/tests/dependencies/wpRemoveSurroundingEmptyScriptTags.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/dependencies/wpRemoveSurroundingEmptyScriptTags.php "
+            "tests/phpunit/tests/dependencies/scripts.php tests/phpunit/tests/customize/manager.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/dependencies/wpRemoveSurroundingEmptyScriptTags.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=("src/wp-includes/script-loader.php", "src/wp-includes/functions.php"),
+            parts=(
+                Part(
+                    "helper",
+                    "Add `wp_remove_surrounding_empty_script_tags()` to script-loader.php, with the "
+                    "wrong-use warning and the clarifying comments, and the matching phpcs rule.",
+                    {"src/wp-includes/script-loader.php": None, "phpcs.xml.dist": None},
+                ),
+                Part(
+                    "customizer-and-login",
+                    "Call `wp_remove_surrounding_empty_script_tags()` where the Customizer manager and "
+                    "the login screen print captured scripts.",
+                    {
+                        "src/wp-includes/class-wp-customize-manager.php": None,
+                        "src/wp-login.php": None,
+                    },
+                ),
+                Part(
+                    "widgets",
+                    "Call `wp_remove_surrounding_empty_script_tags()` in the archives and categories "
+                    "widgets.",
+                    {
+                        "src/wp-includes/widgets/class-wp-widget-archives.php": None,
+                        "src/wp-includes/widgets/class-wp-widget-categories.php": None,
+                    },
+                ),
+                Part(
+                    "theme-and-functions",
+                    "Call `wp_remove_surrounding_empty_script_tags()` in functions.php, theme.php and "
+                    "theme-templates.php.",
+                    {
+                        "src/wp-includes/functions.php": None,
+                        "src/wp-includes/theme.php": None,
+                        "src/wp-includes/theme-templates.php": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="wp-unicode-email",
+            title="WordPress: unicode email addresses",
+            repository="WordPress/wordpress-develop",
+            commit="2001ef14e6bada1575d2e8b144efff4ce9c01dab",
+            parent="6939aa7d2450c2e8fcdd111381b41d2492f8529a",
+            request="email addresses with non-ascii characters get rejected as invalid. make the checking and "
+            "the cleaning accept them, without letting through the things we reject for good reasons",
+            withheld=(
+                "tests/phpunit/tests/auth.php",
+                "tests/phpunit/tests/formatting/antispambot.php",
+                "tests/phpunit/tests/formatting/isEmail.php",
+                "tests/phpunit/tests/formatting/sanitizeEmail.php",
+                "tests/phpunit/tests/privacy/wpCreateUserRequest.php",
+                "tests/phpunit/tests/rest-api/rest-comments-controller.php",
+                "tests/phpunit/tests/wp-email-address/wpEmailAddress.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/wp-email-address/wpEmailAddress.php "
+            "tests/phpunit/tests/formatting/isEmail.php tests/phpunit/tests/formatting/sanitizeEmail.php "
+            "tests/phpunit/tests/formatting/antispambot.php tests/phpunit/tests/privacy/wpCreateUserRequest.php "
+            "tests/phpunit/tests/auth.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/formatting/isEmail.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=("src/wp-includes/formatting.php", "src/wp-includes/class-wp-email-address.php"),
+            parts=(
+                Part(
+                    "email-class",
+                    "Add the new `WP_Email_Address` class (parsing, normalising and validating an address, "
+                    "unicode included) and load it in wp-settings.php.",
+                    {
+                        "src/wp-includes/class-wp-email-address.php": None,
+                        "src/wp-settings.php": None,
+                    },
+                ),
+                Part(
+                    "is-email",
+                    "Make `is_email()` and the nearby formatting.php functions use `WP_Email_Address`.",
+                    {"src/wp-includes/formatting.php": [1, 2]},
+                ),
+                Part(
+                    "sanitize-email",
+                    "Make `sanitize_email()` in formatting.php use `WP_Email_Address`.",
+                    {"src/wp-includes/formatting.php": [3]},
+                ),
+                Part(
+                    "filters-and-usernames",
+                    "Register the new email filters in default-filters.php and adjust `sanitize_user()`.",
+                    {
+                        "src/wp-includes/default-filters.php": None,
+                        "src/wp-includes/formatting.php": [0],
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="wp-theme-has-theme-json",
+            title="WordPress: one public answer to 'does this theme have a theme.json'",
+            repository="WordPress/wordpress-develop",
+            commit="6a9e92dc76e397737cdf5f2322c2540eacaf0c45",
+            parent="410889469f29a39c308619c7437d8a7520575860",
+            request="every plugin asks whether the active theme has a theme.json and each one gets it wrong in "
+            "its own way. give them one public function for it, and use it wherever core guesses",
+            withheld=(
+                "tests/phpunit/data/themedir1/block-theme-child-no-theme-json/style.css",
+                "tests/phpunit/data/themedir1/default-child-no-theme-json/style.css",
+                "tests/phpunit/includes/abstract-testcase.php",
+                "tests/phpunit/tests/theme/themeDir.php",
+                "tests/phpunit/tests/theme/wpThemeHasThemeJson.php",
+                "tests/phpunit/tests/theme/wpThemeJsonResolver.php",
+                "tests/phpunit/tests/webfonts/wpThemeJsonWebfontsHandler.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/theme/wpThemeHasThemeJson.php "
+            "tests/phpunit/tests/theme/themeDir.php tests/phpunit/tests/webfonts/wpThemeJsonWebfontsHandler.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/theme/themeDir.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=(
+                "src/wp-includes/global-styles-and-settings.php",
+                "src/wp-includes/class-wp-theme-json-resolver.php",
+            ),
+            parts=(
+                Part(
+                    "define-it",
+                    "Add `wp_theme_has_theme_json()` (cached, for the active theme) in "
+                    "global-styles-and-settings.php, make the resolver's own check call it and deprecate "
+                    "the old one, and clear its cache where themes switch.",
+                    {
+                        "src/wp-includes/global-styles-and-settings.php": None,
+                        "src/wp-includes/class-wp-theme-json-resolver.php": None,
+                        "src/wp-includes/load.php": None,
+                        "src/wp-includes/default-filters.php": None,
+                    },
+                ),
+                Part(
+                    "admin-callers",
+                    "Call `wp_theme_has_theme_json()` in the editor screens and the block editor and "
+                    "block patterns code instead of the old check.",
+                    {
+                        "src/wp-admin/edit-form-blocks.php": None,
+                        "src/wp-admin/site-editor.php": None,
+                        "src/wp-includes/block-editor.php": None,
+                        "src/wp-includes/block-patterns.php": None,
+                    },
+                ),
+                Part(
+                    "template-callers",
+                    "Call `wp_theme_has_theme_json()` in the block template, theme template and layout "
+                    "support code.",
+                    {
+                        "src/wp-includes/block-template-utils.php": None,
+                        "src/wp-includes/theme-templates.php": None,
+                        "src/wp-includes/block-supports/layout.php": None,
+                    },
+                ),
+                Part(
+                    "multisite-and-scripts",
+                    "Call `wp_theme_has_theme_json()` in the multisite blog switching code and the "
+                    "script loader.",
+                    {
+                        "src/wp-includes/ms-blogs.php": None,
+                        "src/wp-includes/script-loader.php": None,
+                    },
+                ),
+            ),
+        ),
+        Task(
+            key="wp-template-revisions",
+            title="WordPress: revisions and autosaves for templates in the REST API",
+            repository="WordPress/wordpress-develop",
+            commit="1f51e1f4f6c81238fffed706ff165795ea34d522",
+            parent="a9bb470f8b20fb10848666942ac55b796cf6f9bc",
+            request="templates and template parts are named by theme and slug, not by number, so their "
+            "revisions and autosaves in the rest api don't work. make them work",
+            withheld=(
+                "tests/phpunit/tests/post/wpPostType.php",
+                "tests/phpunit/tests/rest-api/rest-schema-setup.php",
+                "tests/phpunit/tests/rest-api/wpRestTemplateAutosavesController.php",
+                "tests/phpunit/tests/rest-api/wpRestTemplateRevisionsController.php",
+            ),
+            test=f"{RUN_TESTS} tests/phpunit/tests/rest-api/wpRestTemplateRevisionsController.php "
+            "tests/phpunit/tests/rest-api/wpRestTemplateAutosavesController.php",
+            check=f"{RUN_TESTS} tests/phpunit/tests/rest-api/wpRestTemplateRevisionsController.php",
+            existing=f"{RUN_TESTS} <a test file>",
+            **PHP,
+            focus=("src/wp-includes/post.php", "src/wp-includes/class-wp-post-type.php"),
+            parts=(
+                Part(
+                    "post-type-support",
+                    "Let a post type register its own revisions and autosave REST controllers "
+                    "(`revisions_rest_controller`, `autosave_rest_controller`) in `WP_Post_Type`, and set "
+                    "them for templates and template parts where post.php registers them.",
+                    {
+                        "src/wp-includes/class-wp-post-type.php": None,
+                        "src/wp-includes/post.php": [0, 1, 2, 3, 4, 5],
+                    },
+                ),
+                Part(
+                    "registration",
+                    "Use those controllers when routes are registered (`get_post_types`, rest-api.php), "
+                    "load the new classes in wp-settings.php, and let "
+                    "`_build_block_template_result_from_post()` take a revision.",
+                    {
+                        "src/wp-includes/post.php": [6, 7],
+                        "src/wp-includes/rest-api.php": None,
+                        "src/wp-settings.php": None,
+                        "src/wp-includes/block-template-utils.php": None,
+                    },
+                ),
+                Part(
+                    "autosaves",
+                    "Add the template autosaves controller, with the template controller's response shape "
+                    "and permission checks, and adjust the shared autosaves and templates controllers.",
+                    {
+                        "src/wp-includes/rest-api/endpoints/class-wp-rest-template-autosaves-controller.php": None,
+                        "src/wp-includes/rest-api/endpoints/class-wp-rest-autosaves-controller.php": None,
+                        "src/wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php": None,
+                    },
+                ),
+                Part(
+                    "revisions",
+                    "Add the template revisions controller, with a URL pattern that names a template by "
+                    "slug and the template controller's response shape and permissions.",
+                    {
+                        "src/wp-includes/rest-api/endpoints/class-wp-rest-template-revisions-controller.php": None
+                    },
                 ),
             ),
         ),

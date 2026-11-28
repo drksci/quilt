@@ -10,9 +10,8 @@
 //! is the file's own unit under the empty path. That loose text is also kept as a set of lines,
 //! because it behaves as a list of entries and not as a body.
 //!
-//! Grammars come from `tree-sitter-language-pack`, the same pack the Python tool uses, so both
-//! find the same units. A language the pack does not know, or cannot load, gives no units, and the
-//! file is then one unit: the coarse fallback.
+//! Grammars come from `tree-sitter-language-pack`. A language the pack does not know, or cannot
+//! load, gives no units, and the file is then one unit: the coarse fallback.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -20,6 +19,7 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 use regex::Regex;
+use serde::Serialize;
 use sha1::{Digest, Sha1};
 use streaming_iterator::StreamingIterator;
 use tree_sitter::{Language, Node, Parser, Query, QueryCursor, Tree};
@@ -54,10 +54,13 @@ pub type Units = BTreeMap<String, Unit>;
 
 struct Found {
     label: String,
+    kind: String,
     start: usize,
     end: usize,
     body_start: usize,
     parent: Option<usize>,
+    /// Zero-based rows of the unit's first and last line and of the line its body starts on.
+    rows: (usize, usize, usize),
 }
 
 pub struct Grammar {
@@ -128,8 +131,9 @@ pub fn bodied<'t>(grammar: &Grammar, root: Node<'t>, data: &[u8]) -> Vec<(Node<'
     out
 }
 
-/// Map unit path to unit, or None when the file can only be one unit.
-pub fn units(path: &str, data: &[u8]) -> Option<Units> {
+/// The units of a file in source order, each with its path, or None when the file can only be one
+/// unit.
+fn find(path: &str, data: &[u8]) -> Option<(Vec<Found>, Vec<String>)> {
     let lang = language(path)?;
     if data.len() > MAX_BYTES {
         return None;
@@ -148,10 +152,16 @@ pub fn units(path: &str, data: &[u8]) -> Option<Units> {
         }
         found.push(Found {
             label: label(&data[name.start_byte()..name.end_byte()]),
+            kind: node.kind().to_string(),
             start: node.start_byte(),
             end: node.end_byte(),
             body_start: body.start_byte(),
             parent: None,
+            rows: (
+                node.start_position().row,
+                last_row(node),
+                body.start_position().row,
+            ),
         });
     }
 
@@ -185,7 +195,24 @@ pub fn units(path: &str, data: &[u8]) -> Option<Units> {
         taken.insert(path.clone());
         paths.push(path);
     }
+    Some((found, paths))
+}
 
+/// The row of the last line a node covers: a node that ends at the start of a line stops on the
+/// line before it.
+fn last_row(node: Node) -> usize {
+    let end = node.end_position();
+    let start = node.start_position();
+    if end.column == 0 && end.row > start.row {
+        end.row - 1
+    } else {
+        end.row
+    }
+}
+
+/// Map unit path to unit, or None when the file can only be one unit.
+pub fn units(path: &str, data: &[u8]) -> Option<Units> {
+    let (found, paths) = find(path, data)?;
     let mut children: Vec<Vec<(usize, usize)>> = vec![vec![]; found.len()];
     let mut top: Vec<(usize, usize)> = vec![];
     for f in &found {
@@ -226,6 +253,100 @@ pub fn units(path: &str, data: &[u8]) -> Option<Units> {
         },
     );
     Some(out)
+}
+
+/// One unit as quilt finds it, with where it lies in the file. Lines count from 1.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Located {
+    pub name: String,
+    /// The grammar's own name for the syntax node, or `file` for a whole file.
+    pub kind: String,
+    pub first_line: usize,
+    pub last_line: usize,
+    pub body_line: usize,
+}
+
+/// What quilt sees in one file.
+#[derive(Debug, Serialize)]
+pub struct Outline {
+    pub path: String,
+    /// The grammar quilt reads the file with, or None when there is none.
+    pub language: Option<String>,
+    /// True when the file is one unit in its own right: no grammar, one that cannot be loaded, or
+    /// a file too large to read. A file with a grammar and no named unit has none, and its text is
+    /// the loose text that quilt treats as a list.
+    pub whole_file: bool,
+    pub units: Vec<Located>,
+}
+
+/// The units of a file, in source order, as `git quilt units` prints them.
+pub fn outline(path: &str, data: &[u8]) -> Outline {
+    let language = language(path);
+    let lines = String::from_utf8_lossy(data).lines().count().max(1);
+    match find(path, data) {
+        None => Outline {
+            path: path.to_string(),
+            language,
+            whole_file: true,
+            units: vec![Located {
+                name: "<file>".to_string(),
+                kind: "file".to_string(),
+                first_line: 1,
+                last_line: lines,
+                body_line: 1,
+            }],
+        },
+        Some((found, paths)) => Outline {
+            path: path.to_string(),
+            language,
+            whole_file: false,
+            units: found
+                .iter()
+                .zip(paths)
+                .map(|(f, name)| Located {
+                    name,
+                    kind: f.kind.clone(),
+                    first_line: f.rows.0 + 1,
+                    last_line: f.rows.1 + 1,
+                    body_line: f.rows.2 + 1,
+                })
+                .collect(),
+        },
+    }
+}
+
+/// The outline as text for a person: one line for each unit.
+pub fn render_outline(outline: &Outline) -> String {
+    let language = outline.language.as_deref().unwrap_or("no grammar");
+    let head = match (outline.whole_file, outline.units.len()) {
+        (true, _) => format!("{} ({language}): the whole file is one unit", outline.path),
+        (false, 0) => format!(
+            "{} ({language}): no units, so its text is one list of lines",
+            outline.path
+        ),
+        (false, 1) => format!("{} ({language}): 1 unit", outline.path),
+        (false, n) => format!("{} ({language}): {n} units", outline.path),
+    };
+    let width = outline
+        .units
+        .iter()
+        .map(|u| u.name.len())
+        .max()
+        .unwrap_or(0);
+    let kind = outline
+        .units
+        .iter()
+        .map(|u| u.kind.len())
+        .max()
+        .unwrap_or(0);
+    let mut lines = vec![head];
+    for u in &outline.units {
+        lines.push(format!(
+            "  {:width$}  {:kind$}  lines {}-{}, body from line {}",
+            u.name, u.kind, u.first_line, u.last_line, u.body_line
+        ));
+    }
+    lines.join("\n")
 }
 
 /// The text before a body, less any line that holds only a patch marker.
@@ -376,5 +497,20 @@ mod tests {
     #[test]
     fn a_file_with_no_grammar_is_one_unit() {
         assert!(units("notes.xyz-unknown", b"text").is_none());
+    }
+
+    #[test]
+    fn an_outline_gives_lines_and_the_whole_file_when_there_is_no_grammar() {
+        let found = outline("a.py", b"class A:\n    def f(self):\n        return 1\n");
+        let names: Vec<&str> = found.units.iter().map(|u| u.name.as_str()).collect();
+        assert_eq!(names, ["A", "A.f"]);
+        assert_eq!(
+            (found.units[1].first_line, found.units[1].last_line),
+            (2, 3)
+        );
+        assert_eq!(found.units[1].body_line, 3);
+        let whole = outline("notes.xyz-unknown", b"a\nb\n");
+        assert!(whole.whole_file && whole.units.len() == 1);
+        assert_eq!(whole.units[0].last_line, 2);
     }
 }

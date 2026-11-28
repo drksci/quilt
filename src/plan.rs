@@ -370,7 +370,7 @@ struct Parked {
     said: String,
 }
 
-/// What the fills share while they finish: one at a time, as the Python tool's `gate`.
+/// What the fills share while they finish: one at a time.
 #[derive(Default)]
 struct Shared {
     /// What each merged signature change did.

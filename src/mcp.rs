@@ -75,7 +75,7 @@ fn tools() -> Value {
     ])
 }
 
-/// A string argument, or the message Python gave for a missing one.
+/// A string argument, or an error that names the missing one.
 fn arg(args: &Value, key: &str) -> Result<String> {
     match args.get(key) {
         Some(Value::String(s)) => Ok(s.clone()),

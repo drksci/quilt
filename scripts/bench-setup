@@ -4,7 +4,7 @@
 # The repository must have its dependencies installed in its main checkout.
 # It makes branches named bench-* and removes them, their worktrees and their views.
 set -e
-quilt="$(cd "$(dirname "$0")/.." && pwd)/.venv/bin/git-quilt"
+quilt=$("$(dirname "$0")/quilt-bin")
 repo=$(cd "$1" && pwd); n=$2; install=$3; check=$4
 scratch=$(mktemp -d "$repo/../bench-XXXXXX")
 now() { date +%s.%N; }

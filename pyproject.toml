@@ -1,6 +1,8 @@
+# quilt is a Rust program. maturin builds the `git-quilt` binary into a wheel so that `uvx` and
+# `uv tool install` can install it from the repository. Building needs a Rust toolchain.
 [build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
+requires = ["maturin>=1.7,<2"]
+build-backend = "maturin"
 
 [project]
 name = "git-quilt"
@@ -10,17 +12,9 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
-dependencies = [
-    "reflink-copy>=0.3.3",
-    "tree-sitter>=0.25",
-    "tree-sitter-language-pack>=1.20",
-]
 
 [project.urls]
 Repository = "https://github.com/drksci/quilt"
-
-[project.scripts]
-git-quilt = "quilt.cli:main"
 
 [dependency-groups]
 dev = [
@@ -29,12 +23,18 @@ dev = [
     "ruff>=0.6",
 ]
 
-[tool.hatch.build.targets.wheel]
-packages = ["src/quilt"]
+[tool.maturin]
+bindings = "bin"
+strip = true
+
+[tool.uv]
+# The tests and scripts need the test tools, not the compiled program in the environment:
+# `uv run` leaves the crate alone, and the tests build it with cargo.
+package = false
 
 [tool.ruff]
 line-length = 100
-src = ["src", "tests"]
+src = ["scripts", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]

@@ -17,6 +17,7 @@ COMMANDS = [
     "brief",
     "mcp",
     "survey",
+    "units",
 ]
 
 

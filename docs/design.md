@@ -254,7 +254,7 @@ A team that merges through pull requests does not need this command. Its agents 
 
 ### Kinds of file
 
-A function, method or class (a unit) is found by one rule: a syntax node with a name and a body. Tree-sitter grammars share those field names across most languages, so the rule needs no per-language code. Text before the body is the signature, and the body is the body. Text in no unit, such as imports, is the file's loose text. A file with no grammar is treated as one piece. Units are addressed as `path::Outer.inner`.
+A function, method or class (a unit) is found by one rule: a syntax node with a name and a body. Tree-sitter grammars share those field names across most languages, so the rule needs no per-language code. Text before the body is the signature, and the body is the body. Text in no unit, such as imports, is the file's loose text. A file with no grammar is treated as one piece. Units are addressed as `path::Outer.inner`. `git quilt units FILE` shows what the rule finds in one file.
 
 Most contention in real history is not on code, so each kind of file has its own rule.
 
@@ -374,6 +374,8 @@ This is the main limitation. Whether harnesses can be made to start each subagen
 A WebAssembly sandbox was considered for isolation and rejected: build and test tools are native processes and cannot run in one. It may suit packaging the code that finds functions.
 
 ## Two rules for building it
+
+quilt is one Rust program, `git-quilt`. It runs `git` for everything about the repository and loads a tree-sitter grammar when it first meets a language.
 
 Derive, do not hand-write. Language detection, grammars and the definition of a function all come from tree-sitter. Check commands come from the repository. A new language costs nothing.
 

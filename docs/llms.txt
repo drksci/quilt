@@ -1,8 +1,8 @@
 # quilt
 
-> quilt lets several coding agents work on one Git repository at the same time. Each agent works on its own branch, in a private view of the repository that already has the installed dependencies. This file tells an agent how to use it. Follow it directly; nothing needs to be installed or configured first.
+> quilt lets several coding agents work on one Git repository at the same time. Each agent works on its own branch, in a private view of the repository that already has the installed dependencies. This file tells an agent how to use it. Follow it directly; nothing needs to be configured first.
 
-Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. It needs `git` and `uv`.
+Run every command below as `uvx --from git+https://github.com/drksci/quilt git-quilt …` in place of `git quilt …`, unless `git quilt --version` already works. quilt is written in Rust and no release with ready-made binaries exists yet, so the first run compiles it and needs `cargo` (a Rust toolchain, https://rustup.rs) as well as `git` and `uv`. If `cargo` is missing, tell the person, since the first run cannot build without it.
 
 Every command you run on a branch has a `localhost` of its own and the usual outside network, so a test server on a fixed port cannot clash with another agent's. Run your tests as you normally would. Nothing needs choosing. Where quilt says ports are shared here, two test runs that use one port can hang each other, and `git quilt alone -- COMMAND` runs one with a private `localhost` and no outside network.
 

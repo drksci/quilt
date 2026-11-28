@@ -1,5 +1,5 @@
 //! Everything quilt prints goes through here, so a view for people at a terminal can replace it
-//! in one place. Today it is plain text and JSON, as the Python tool printed.
+//! in one place. Today it is plain text and JSON, in the shapes the tests and agents read.
 
 use std::io::Write;
 

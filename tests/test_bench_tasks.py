@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -243,12 +244,12 @@ def test_only_the_python_tasks_mention_python_or_uv():
         assert all(f"{path}/" in task.excluded for path in task.deps), task.key
 
 
-def test_the_tasks_cover_python_javascript_go_rust_and_c():
+def test_the_tasks_cover_python_javascript_go_rust_c_and_php():
     languages = {
         task.key: {Path(path).suffix for part in task.parts for path in part.paths}
         for task in real.TASKS.values()
     }
-    assert len(real.TASKS) == 13
+    assert len(real.TASKS) == 20
     for key, suffix in (
         ("httpx-proxy", ".py"),
         ("commander-help-groups", ".js"),
@@ -259,5 +260,48 @@ def test_the_tasks_cover_python_javascript_go_rust_and_c():
         ("ytdlp-exec-safe", ".py"),
         ("black-comparison-parens", ".py"),
         ("jq-trim", ".c"),
+        ("wp-password-hash", ".php"),
+        ("wp-ability-capabilities", ".php"),
+        ("wp-secrets-hardening", ".php"),
+        ("wp-script-tag-helper", ".php"),
+        ("wp-unicode-email", ".php"),
+        ("wp-theme-has-theme-json", ".php"),
+        ("wp-template-revisions", ".php"),
     ):
         assert suffix in languages[key], key
+
+
+def test_a_php_tasks_runner_turns_phpunits_closing_lines_into_one_line_of_counts(tmp_path):
+    runner = real.PHP_SETUP.split("cat > .wp-tools/run-tests <<'RUN'\n")[1].split("\nRUN\n")[0]
+    for key in ("wp-password-hash", "wp-template-revisions"):
+        task = real.TASKS[key]
+        assert task.test.startswith(".wp-tools/run-tests ") and ".wp-tools" in task.deps, key
+        assert "wp-tests-config.php" in task.excluded, key
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "mysql").write_text('#!/bin/sh\necho "$@" >> mysql.log\n')
+    (bin_dir / "php").write_text(
+        '#!/bin/sh\ncase "$2" in\n'
+        "  ok) echo 'OK (4 tests, 9 assertions)';;\n"
+        "  bad) printf 'FAILURES!\\nTests: 6, Assertions: 7, Failures: 2, Skipped: 1.\\n'\n"
+        "      exit 1;;\n"
+        "  *) echo 'PHP Fatal error';; esac\n"
+    )
+    for name in ("mysql", "php"):
+        (bin_dir / name).chmod(0o755)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    git(repo, "init", "-q", "-b", "feature-x")
+    (repo / "run-tests").write_text(runner + "\n")
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    # The runner passes the file as the phar's argument, so `php PHAR FILE` has the file second.
+    done = subprocess.run(
+        ["bash", "run-tests", "ok", "bad", "gone"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 1
+    assert done.stdout.strip() == "7 passed, 2 failed, 1 errors, 1 skipped"
+    assert "wp_feature_x" in (repo / "mysql.log").read_text()

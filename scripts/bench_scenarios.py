@@ -10,18 +10,30 @@ to measure one.
 
 from __future__ import annotations
 
+import functools
 import json
 import platform
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-QUILT = str(HERE.parent / ".venv" / "bin" / "git-quilt")
+
+
+@functools.cache
+def quilt_bin() -> str:
+    """The release build of git-quilt, built first (by scripts/quilt-bin) when it is missing."""
+    done = subprocess.run([str(HERE / "quilt-bin")], capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise SystemExit(done.stderr.strip() or "git-quilt could not be built.")
+    return done.stdout.strip()
+
+
 TESTS = ".venv/bin/python -m pytest -q -x 2>&1 | tail -1"  # what each agent runs, to see it
 CHECK = ".venv/bin/python -m pytest -q -x"  # the repository's check; its exit status counts
 MODULE = "src/flask/demo_helpers.py"
@@ -331,7 +343,7 @@ def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
         shim = scratch / "bin"
         shim.mkdir(exist_ok=True)
         (shim / "git-quilt").unlink(missing_ok=True)
-        (shim / "git-quilt").symlink_to(QUILT)
+        (shim / "git-quilt").symlink_to(quilt_bin())
         command += f' --append-system-prompt "$(cat {GUIDE})"'
         on_path = f"env PATH={shim}:$PATH "
     script = scratch / f"run-{tag}.sh"
@@ -472,7 +484,7 @@ def stamp(repo: str, model: str | None) -> dict:
     here = str(HERE.parent)
     dirty = bool(said("git", "status", "--porcelain", "--", "src", cwd=here))
     made = {
-        "quilt": f"{said(QUILT, '--version')} at {said('git', 'rev-parse', '--short', 'HEAD', cwd=here)}"
+        "quilt": f"{said(quilt_bin(), '--version')} at {said('git', 'rev-parse', '--short', 'HEAD', cwd=here)}"
         + (" with uncommitted changes" if dirty else ""),
         "git": said("git", "--version").removeprefix("git version "),
         "python": platform.python_version(),
@@ -543,28 +555,34 @@ class Arm:
 
 
 def outline(path: str, text: str) -> list[dict]:
-    """The units of a file, by quilt's own rule: a name, the lines it spans, and where its body starts."""
-    from quilt import units as rule
+    """The units of a file, by quilt's own rule: a name, the lines it spans, and where its body starts.
 
-    lang = rule.language(path)
-    if lang is None:
+    Asked of `git quilt units`, with lines counted from 0 as the replay page counts them. A file
+    quilt has no grammar for has no units here: the page marks functions, and that is one file.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        target = Path(scratch) / Path(path).name
+        target.write_text(text)
+        done = subprocess.run(
+            [quilt_bin(), "units", str(target), "--json"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    if done.returncode != 0:
         return []
-    import tree_sitter_language_pack as pack
-
-    tree = pack.get_parser(lang).parse(text.encode())
-    found = []
-    for node, body in rule._bodied(lang, tree.root_node):
-        name = node.child_by_field_name("name")
-        if name is not None:
-            found.append(
-                {
-                    "name": name.text.decode(),
-                    "from": node.start_point[0],
-                    "to": node.end_point[0],
-                    "body": body.start_point[0],
-                }
-            )
-    return found
+    found = json.loads(done.stdout)
+    if found["whole_file"]:
+        return []
+    return [
+        {
+            "name": unit["name"],
+            "from": unit["first_line"] - 1,
+            "to": unit["last_line"] - 1,
+            "body": unit["body_line"] - 1,
+        }
+        for unit in found["units"]
+    ]
 
 
 def files(repo: str, rev: str | None, paths: list[str]) -> dict:
@@ -747,7 +765,7 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
     # is kept. The worktrees are read once, when all four are there.
     disk = 0
     with subprocess.Popen(
-        [QUILT, "-C", repo, "plan", str(plan), "--log", str(log)],
+        [quilt_bin(), "-C", repo, "plan", str(plan), "--log", str(log)],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     ) as running:
@@ -768,15 +786,15 @@ def quilt_arm(scenario: dict, repo: str, scratch: Path) -> dict:
             arm.step(
                 "settle",
                 step["who"],
-                f"{QUILT} run {step['who']} -- {ask_agent(scratch, tag, ask)}",
+                f"{quilt_bin()} run {step['who']} -- {ask_agent(scratch, tag, ask)}",
             )
         else:
             arm.step(
                 "settle",
                 step["who"],
-                f'{QUILT} run {step["who"]} -- sh -c "git merge -q --no-edit main; {scenario["settle"]}"',
+                f'{quilt_bin()} run {step["who"]} -- sh -c "git merge -q --no-edit main; {scenario["settle"]}"',
             )
-        arm.step("merge", step["who"], f"{QUILT} merge {step['who']} --check '{CHECK}'")
+        arm.step("merge", step["who"], f"{quilt_bin()} merge {step['who']} --check '{CHECK}'")
     out = finish(arm, scenario, disk)
     if LIVE:
         out.update(attach(out["steps"], scratch, f"{scenario['key']}-quilt"))

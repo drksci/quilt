@@ -1,5 +1,6 @@
 """Views: each kind of view, what is shared into it, and what stays out of the main checkout."""
 
+import os
 import re
 import shlex
 import subprocess
@@ -307,3 +308,71 @@ def test_brief_inside_a_view_names_the_branch_and_how_to_catch_up(repo):
     assert "You are on branch `w`, in a private view" in done.out
     assert "git merge main" in done.out
     assert "You do not merge your own branch" in done.out
+
+
+def test_a_copy_view_keeps_modes_times_links_and_empty_files_of_the_dependencies(repo):
+    deps = repo.path / ".venv" / "pkg"
+    (deps / "inner").mkdir(parents=True)
+    tool = repo.write(".venv/pkg/tool.sh", "#!/bin/sh\necho tool\n", 0o755)
+    repo.write(".venv/pkg/inner/empty", "")
+    repo.write(".venv/pkg/inner/ro.txt", "read only", 0o444)
+    (deps / "link").symlink_to("tool.sh")
+    (deps / "dangling").symlink_to("nowhere")
+    os.mkfifo(deps / "pipe")
+    old = 1_500_000_000
+    os.utime(tool, (old, old))
+    os.utime(deps / "inner", (old, old))
+    (deps / "inner").chmod(0o555)  # a read-only directory still gets its contents
+    probe = (
+        "cd .venv/pkg && "
+        'mode() { stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1"; }; '
+        'test "$(mode tool.sh)" = 755 && test "$(mode inner/ro.txt)" = 444 && '
+        'test "$(mode inner)" = 555 && '
+        "test -f inner/empty && test ! -s inner/empty && "
+        'test "$(readlink link)" = tool.sh && test "$(readlink dangling)" = nowhere && '
+        "test ! -e pipe && "
+        'test "$(cat inner/ro.txt)" = "read only" && '
+        'test "$(stat -c %Y tool.sh 2>/dev/null || stat -f %m tool.sh)" = 1500000000 && '
+        "echo kept"
+    )
+    try:
+        done = repo.sh("w", probe, "--tier", "copy")
+    finally:
+        (deps / "inner").chmod(0o755)
+    assert done.code == 0, done.both
+    assert done.out == "kept\n"
+
+
+def test_an_idle_view_can_take_in_a_main_line_that_gained_files_since(repo):
+    repo.edit("waits", "echo mine > mine.txt")
+    repo.edit("lands", "echo new > added.txt")
+    assert repo.quilt("merge", "lands", "--no-check").code == 0  # main now has added.txt
+    # The file is not an untracked one in the other view, so plain Git can merge it in there.
+    repo.edit("waits", "test ! -e added.txt && git merge -q --no-edit main && test -e added.txt")
+    assert "added.txt" in repo.tracked("waits") and "mine.txt" in repo.tracked("waits")
+    assert repo.sh("waits", "test -e .venv/lib/site.py").code == 0  # ignored files are still there
+
+
+def test_a_branch_is_an_ordinary_branch_that_git_and_its_remotes_understand(repo, tmp_path):
+    remote = tmp_path / "remote.git"
+    subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+    repo.git("remote", "add", "origin", str(remote))
+    script = (
+        'test "$(git branch --show-current)" = t1 && echo more >> notes.txt '
+        "&& git push -q origin t1"
+    )
+    repo.edit("t1", script)
+    assert repo.git("branch", "--list", "t1") != ""
+    assert repo.git("log", "--format=%s", "main..t1") == "Save work from the view"
+    # The push went before the save, so the remote has the branch as it was then.
+    assert repo.git("ls-remote", "--heads", "origin", "t1").split()[0] == repo.git(
+        "rev-parse", "main"
+    )
+    refused = subprocess.run(
+        ["git", "-C", str(repo.path), "switch", "t1"],
+        capture_output=True,
+        text=True,
+        env=repo.env(),
+    )
+    assert refused.returncode != 0  # Git itself keeps the main checkout off a branch in use
+    assert repo.git("symbolic-ref", "HEAD") == "refs/heads/main"

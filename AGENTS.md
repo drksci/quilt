@@ -1,9 +1,9 @@
 # quilt
 
-Git subcommands that let several agents work on one repository at once, each on its own branch in a private view. Python, `src/quilt/`. Alpha: the loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux.
+Git subcommands that let several agents work on one repository at once, each on its own branch in a private view. Rust, `src/`; the tests are black-box, run from Python (`tests/conformance/`), and so are the benchmark and chart scripts in `scripts/`. Alpha: the loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux.
 
 - Read [docs/design.md](docs/design.md) for the model and [docs/status.md](docs/status.md) for what exists and the step marked **next**.
-- Run `scripts/check` before every commit.
+- Run `scripts/check` before every commit. It runs `cargo fmt --check`, `cargo clippy`, `cargo build`, `cargo test`, `ruff check`, `ruff format --check` and the pytest suite, in that order.
 - Enforced behaviour is the code and its passing tests. The design page describes intent.
 - No per-language code. Units come from one rule over tree-sitter grammars.
 - Every capability keeps a coarse fallback that is correct. Build the finer tier only after a measurement shows the need, and record the measurement in status.

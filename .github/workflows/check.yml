@@ -12,6 +12,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@v2
+      # passt gives each view a localhost of its own. Without it the private-ports tests skip.
+      - run: sudo apt-get update && sudo apt-get install -y passt
       # An overlay view is mounted inside a user namespace, which this runner's AppArmor
       # profile forbids to unprivileged users unless told otherwise.
       - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
@@ -26,27 +29,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
+      - uses: Swatinem/rust-cache@v2
       - run: |
           git config --global user.name ci
           git config --global user.email ci@localhost
-      - run: uv run pytest -q -rs -n auto
-  # The Rust build of quilt, held to the same black-box suite as the Python one.
-  rust:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
-      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
-      - run: |
-          git config --global user.name ci
-          git config --global user.email ci@localhost
-      - run: cargo fmt --check
-        working-directory: rust
-      - run: cargo clippy --all-targets -- -D warnings
-        working-directory: rust
       - run: cargo build
-        working-directory: rust
-      - run: QUILT_BIN=$PWD/rust/target/debug/git-quilt uv run pytest -q -n auto tests/conformance
+      - run: uv run pytest -q -rs -n auto tests/conformance
   site:
     runs-on: ubuntu-latest
     steps:

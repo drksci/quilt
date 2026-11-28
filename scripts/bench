@@ -13,7 +13,7 @@
 # needs regenerating except the README's pictures of figures, which this also draws.
 set -e
 here=$(cd "$(dirname "$0")/.." && pwd)
-cd "$here" && uv sync -q
+cd "$here" && uv sync -q && scripts/quilt-bin >/dev/null
 repo=""
 case "$1" in ""|--*) ;; *) repo=$1; shift ;; esac
 if [ -z "$repo" ]; then

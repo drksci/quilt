@@ -186,3 +186,36 @@ def test_quilt_survey_reports_how_history_collides(repo):
     text, failed = call(repo, "quilt_survey", commits="50")
     assert not failed and re.match(r"2 commits, window of 8, 1 pairs", text)
     assert "shape of commits" in text
+
+
+def test_quilt_add_keeps_the_mode_of_a_file_it_replaces(repo):
+    repo.write("go.sh", "#!/bin/sh\necho ran\n", 0o755)
+    repo.commit("add a script")
+    text, failed = call(repo, "quilt_add", task="m", path="go.sh", content="#!/bin/sh\necho two\n")
+    assert not failed, text
+    assert repo.git("ls-tree", "m", "go.sh").startswith("100755")
+    assert repo.show("m", "go.sh") == "#!/bin/sh\necho two"
+
+
+def test_quilt_add_of_content_the_file_already_has_makes_no_commit(repo):
+    text, failed = call(repo, "quilt_add", task="same", path="notes.txt", content="one\n")
+    assert not failed and text.startswith("Committed to 'same'")
+    assert repo.branches() == ["main"]  # nothing was recorded, so no branch was made
+
+
+def test_edits_stack_on_a_branch_and_branches_do_not_see_each_other(repo):
+    call(repo, "quilt_add", task="a", path="notes.txt", content="two\n")
+    call(repo, "quilt_add", task="a", path="new/b.txt", content="b\n")
+    call(repo, "quilt_add", task="b", path="notes.txt", content="other\n")
+    assert repo.git("rev-list", "--count", "main..a") == "2"
+    assert call(repo, "quilt_show", task="a", path="new/b.txt") == ("b\n", False)
+    assert call(repo, "quilt_show", task="b", path="notes.txt") == ("other\n", False)
+    text, failed = call(repo, "quilt_show", task="b", path="new/b.txt")
+    assert failed and "does not exist on branch 'b'" in text
+
+
+def test_quilt_errors_say_what_to_do_next(repo):
+    text, failed = call(repo, "quilt_show", task="one", path="missing.txt")
+    assert failed and "List its files with" in text
+    text, failed = call(repo, "quilt_add", task="one")
+    assert failed and "is missing. Send it and call again." in text

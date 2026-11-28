@@ -1,11 +1,13 @@
 """Black-box fixtures: the tool is only ever run as a command, never imported.
 
 The binary comes from QUILT_BIN (a path to an executable that takes the subcommand as its
-first argument, as `git-quilt` does). It defaults to the repository's own virtual environment.
+first argument, as `git-quilt` does). It defaults to the one `cargo build` makes in this
+repository, which is built here when it is missing.
 """
 
 import json
 import os
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +15,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_BIN = ROOT / ".venv" / "bin" / "git-quilt"
+DEFAULT_BIN = ROOT / "target" / "debug" / "git-quilt"
 
 FILES = {
     "lib.py": (
@@ -70,11 +72,30 @@ def clean_env(home: Path, extra: dict[str, str] | None = None) -> dict[str, str]
     return env
 
 
+def built_binary() -> Path:
+    """The default binary, built with `cargo build` when it is not there yet."""
+    if DEFAULT_BIN.is_file():
+        return DEFAULT_BIN
+    if shutil.which("cargo") is None:
+        pytest.exit(
+            f"{DEFAULT_BIN} is not built and `cargo` is not installed. Install a Rust toolchain "
+            "(https://rustup.rs) and run `cargo build`, or set QUILT_BIN to a git-quilt binary."
+        )
+    done = subprocess.run(["cargo", "build"], cwd=ROOT, capture_output=True, text=True)
+    if done.returncode != 0:
+        pytest.exit(f"`cargo build` failed, so there is no binary to test:\n{done.stderr}")
+    return DEFAULT_BIN
+
+
 @pytest.fixture(scope="session")
 def quilt_bin() -> str:
-    path = Path(os.environ.get("QUILT_BIN") or DEFAULT_BIN)
+    named = os.environ.get("QUILT_BIN")
+    path = Path(named) if named else built_binary()
     if not path.is_file() or not os.access(path, os.X_OK):
-        pytest.exit(f"QUILT_BIN {path} is not an executable file. Set QUILT_BIN to the binary.")
+        pytest.exit(
+            f"QUILT_BIN {path} is not an executable file. Set QUILT_BIN to the binary, "
+            "or unset it to test the one `cargo build` makes."
+        )
     return str(path)
 
 

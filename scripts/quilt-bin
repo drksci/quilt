@@ -1,0 +1,14 @@
+#!/bin/sh
+# Print the path of the release build of git-quilt, building it first when it is missing.
+# The benchmark scripts use this one binary, so they measure what a person installs.
+set -e
+root=$(cd "$(dirname "$0")/.." && pwd)
+bin="$root/target/release/git-quilt"
+if [ ! -x "$bin" ]; then
+  command -v cargo >/dev/null 2>&1 || {
+    echo "git-quilt is not built and cargo is not installed. Install a Rust toolchain (https://rustup.rs), then run cargo build --release." >&2
+    exit 1
+  }
+  cargo build --release --manifest-path "$root/Cargo.toml" >&2
+fi
+echo "$bin"

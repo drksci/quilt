@@ -2,6 +2,10 @@
 # Run every check. Run before each push.
 set -e
 cd "$(dirname "$0")/.."
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo build
+cargo test
 uv run ruff check .
 uv run ruff format --check .
 uv run pytest -q -n auto

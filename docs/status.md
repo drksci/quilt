@@ -1,6 +1,6 @@
 # Status
 
-Alpha. Nothing here is released. The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux.
+Alpha. Nothing here is released. The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository; the tests are black-box and run it as a command. Until a release with ready-made binaries exists, installing it from the repository compiles it and needs a Rust toolchain. The earlier Python build was removed in the move to Rust. Figures below that were taken with it say so.
 
 | Section | Holds |
 |---|---|
@@ -70,10 +70,11 @@ A fill that uses a signature another fill changes is run again with a note, for 
 | `git quilt mcp` | Serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio |
 | `git quilt survey` | Reads history and reports collisions by file, by function and under a rule per kind of file (code, list, derived, opaque), the shape of each commit, the rate of signature changes, and the most contested files and functions. Tested on Python and Rust sources. Its output still labels commit shapes "interiors only" and "changes an edge", which mean bodies only and a changed signature |
 | Function extraction | From any language with a tree-sitter grammar, using one rule |
+| `git quilt units FILE` | Prints each unit of a file as quilt finds it: name, the grammar's kind, first and last line, and the line its body starts on. `--json` gives data. A file with no grammar is one unit, `<file>`; a file with a grammar and no function has none. Tested on Python, Rust and a file with no grammar |
 | [llms.txt](llms.txt) and [usage.md](usage.md) | `llms.txt` is what an agent is pointed at. `usage.md` is the same for a person |
 | `scripts/bench` | Runs four tasks on flask with a worktree per agent and with quilt, with scripted or real agents (`--agent`, `--model`, `--harness`, `--scenario`). It records every turn of every agent with its tokens and tool calls, stamps the results with the versions of quilt, Git, the agent and the model, and writes them as JSON to `docs/pages/`. The page there draws the summary and the replays from that JSON in the browser |
 | Pictures and wording | `scripts/demo_split.py` draws the README's two-console recording from the log, and `scripts/demo_topology.py` its still diagrams. Colours come from one palette, `scripts/tokens.py`. `.claude/skills/explain/` holds the rules for pictures and wording |
-| Measuring scripts | `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view |
+| Measuring scripts | `scripts/bench-setup` compares set-up cost on any repository. `scripts/quilt-bin` prints the path of the release build, building it when it is missing, for the benchmark scripts. The script that timed each kind of view, `scripts/measure-view`, is removed; the figures it took are kept below as history |
 
 ## Measured so far
 
@@ -125,7 +126,7 @@ Same histories:
 
 ### Survey speed
 
-500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetched:
+500 flask commits on a 4-core 2.1 GHz Xeon, grammars already fetched, with the Python build (removed; the Rust build has not been timed on this):
 
 | | Wall time |
 |---|---|
@@ -135,13 +136,13 @@ Same histories:
 
 Of the 7.6 s, 4.3 s is the tree-sitter parse of 1,612 file versions (2.7 ms each) and 1.3 s is the query, both already native code. About 1.5 s is Python.
 
-- A rewrite in another language could remove that last part only.
+- A rewrite in another language could remove that last part only. The Rust build is that rewrite, and has not been timed on this.
 - The parse could be skipped on a repeat run by a cache keyed by blob id, and spread across cores on a first run.
 - Neither is built, because the survey is run rarely and no measurement shows a need.
 
 ### Start-up
 
-`git quilt --version` takes 65 ms, against 15 ms for an empty Python process. This will matter once a hook runs on every tool call, and has to be measured again then.
+With the Python build, `git quilt --version` took 65 ms, against 15 ms for an empty Python process. The Rust release build takes a median of 1.9 ms over 50 runs, against 1.2 ms for `true` (same container as the ports measurements below), and `status` in a repository of one commit takes a median of 18 ms. This will matter once a hook runs on every tool call, and has to be measured again then, on a larger repository.
 
 ### Private ports in a view, measured
 
@@ -157,7 +158,7 @@ Linux 6.18 in a container, root, `passt` 0.0~git20240220 (Ubuntu 24.04's), Rust 
 
 ### Task refs and views
 
-Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository with its dependencies installed, measured by `scripts/measure-view`:
+Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository with its dependencies installed, measured by `scripts/measure-view` (removed with the Python build, and these figures are kept as history):
 
 | | flask `49943b5a` | ripgrep `3e85c6c` | vite `7d0c054` |
 |---|---|---|---|
@@ -229,7 +230,7 @@ Flask at `49943b5a`, same machine, one run each. These isolate the mechanics fro
 
 ### Clone views and hard links
 
-Measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No Btrfs or XFS exists on its disks, so each was made as a 3 GB image file on the ext4 root, mounted through a loop device (`mkfs.xfs -m reflink=1`, `mkfs.btrfs`). Flask at `49943b5a` with `uv sync`, 8,493 files in `.venv`, run through `scripts/measure-view` with `pytest -q -x` as the command. "Disk added" is the change in the filesystem's own used space after `sync`, since `du` counts shared blocks twice.
+Measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No Btrfs or XFS exists on its disks, so each was made as a 3 GB image file on the ext4 root, mounted through a loop device (`mkfs.xfs -m reflink=1`, `mkfs.btrfs`). Flask at `49943b5a` with `uv sync`, 8,493 files in `.venv`, run through `scripts/measure-view` (removed) with `pytest -q -x` as the command, on the Python build. "Disk added" is the change in the filesystem's own used space after `sync`, since `du` counts shared blocks twice.
 
 | | XFS (reflink) | Btrfs | ext4 |
 |---|---|---|---|
@@ -243,14 +244,14 @@ Measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No 
 - Two runs on each of XFS and Btrfs. The clone view is a quarter to a fifth of the disk of a copy and not much quicker to make here, because the loop devices sit on a warm page cache.
 - The tree walk alone is 0.28 s (XFS) and 0.31 s (Btrfs) for a clone, against 0.50 s and 0.64 s for a copy. A real disk would widen the gap in time, which has not been measured.
 - Flask's 494 tests pass in the clone and in the copy on both filesystems, and the main checkout was clean after each run.
-- On XFS and Btrfs, `pytest tests/test_task.py -k view` runs the clone test that skips on ext4, and it passes. The previous `cp --reflink=always` path also passed on both.
+- On XFS and Btrfs, the Python build's `pytest tests/test_task.py -k view` ran the clone test that skips on ext4, and it passed. That file is gone; the black-box tests in `tests/conformance/test_cli_views.py` skip a kind of view the machine cannot make, with the reason. The previous `cp --reflink=always` path also passed on both.
 
 <details markdown="1">
 <summary>Library against `cp` for the clone</summary>
 
 Three runs each, timing the clone of the installed dependencies.
 
-| Source | `cp -Rp --reflink=always` | Python walk with `reflink-copy` |
+| Source | `cp -Rp --reflink=always` | Python walk with `reflink-copy` (the Python build) |
 |---|---|---|
 | `.venv` on XFS | 0.23 to 0.34 s | 0.27 to 0.37 s |
 | 10,141 files of `node_modules` | 0.23 to 0.27 s | 0.31 to 0.35 s |
@@ -316,7 +317,7 @@ Why quilt was slower is in the agents' turn logs, recorded for each step (`turns
 - Two quilt agents, `part-2` (docstrings) and `part-4` (CLI and docs), each lost 120 s to one test command that did not return before the agent's own 120 s limit. Each had run httpx's test suite while another agent was running it. The suite starts a test server on one fixed port, so a second copy running at the same time hangs. Two `pytest tests/client` run at once outside quilt reproduce it: one finished in 5 s with errors and the other did not finish in 60 s. Nothing in quilt waited on them, and every other fill merged on time.
 - That is a clash of two views, and it can equally hit a worktree per agent, where it did not happen in this run because the agents ran their tests at different moments. It is the shared-port gap that `git quilt alone` is for (see the rerun below). One run per arm cannot say how often it happens. The 229 s is therefore not a measure of quilt's own overhead: its merges and checks took 8 s in all.
 - The orchestrator took 42 s, against 17 s without the outline: writing the outline took four more turns.
-- The replan at 208 s re-ran `part-4` for 17 s and $0.09 for nothing. The test that decides whether a fill uses a changed signature counted the words `get` and `request` in the changelog and the documents that `part-4` edited. It now counts only files that hold functions. The identity prototype's `affected()` would have decided the same on that case (it reads the same added words, and reported `get()` and `request()` as mentioned by the branch), so it does not remove this fault on its own.
+- The replan at 208 s re-ran `part-4` for 17 s and $0.09 for nothing. The test that decides whether a fill uses a changed signature counted the words `get` and `request` in the changelog and the documents that `part-4` edited. It now counts only files that hold functions. The identity prototype's `affected()` (`src/quilt/identity.py`, removed with the Python build; nothing called it) would have decided the same on that case (it reads the same added words, and reported `get()` and `request()` as mentioned by the branch), so it does not remove this fault on its own.
 
 **Rerun of the quilt arm with `git quilt alone`, one run.** Only the quilt arm was run again (`bench_real.py httpx-proxy --tool quilt --method outline --reuse`), from the same orchestrator call and outline as above, charged to it as before. The worktree arm was not rerun. Every quilt agent was given `docs/llms.txt` as its instructions (`--append-system-prompt`, with `git-quilt` on its `PATH` so that `git quilt` works as the page says), so the guidance reached it as a real agent gets it. The four agents cost $0.54 (the table's $0.73 counts the orchestrator's $0.19 again).
 
@@ -370,7 +371,7 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | What | State | What to do |
 |---|---|---|
 | `clone` view on macOS and Windows | Run only on Linux | See below, after this table |
-| The Python test suite on macOS | Passes in CI | The `macos` job in `.github/workflows/check.yml` runs the tests on a GitHub-hosted Mac (APFS) on every pull request, and a failure blocks the merge. It first passed on commit `488fad3`. Its earlier runs had 25 failures: BSD `grep` reads `-Z` as "decompress", and BSD `sed` rejects the `sed -i` form the tests used. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. No person has yet used quilt on a Mac, and nothing has been measured there. |
+| The test suite on macOS | Passed in CI with the Python build; not yet seen with the Rust build | The `macos` job in `.github/workflows/check.yml` builds the Rust binary and runs the black-box suite on a GitHub-hosted Mac (APFS) on every pull request. The Rust source type-checks and passes clippy for `aarch64-apple-darwin` (the one Linux-only call, bringing up a private loopback, is behind `cfg(target_os = "linux")`), but the suite has not run there. The Python build first passed on commit `488fad3`; its earlier runs had 25 failures: BSD `grep` reads `-Z` as "decompress", and BSD `sed` rejects the `sed -i` form the tests used. The overlay view is Linux only, so its tests skip there, and the job's log lists each skipped test with its reason. No person has yet used quilt on a Mac, and nothing has been measured there. |
 | Native Windows | Not run | `git quilt` starts commands with `sh` and takes file locks with `fcntl`, so it refuses to run there and says to use WSL 2. No ReFS or Dev Drive was available |
 | WSL 2 | Read from source, not run | See below, after this table |
 | Clone view on very large trees | Measured to 10,141 files | The clone view is made one file at a time. Only 10,141 files (`node_modules`) were measured, and not the 100,000 that some trees hold |
@@ -385,22 +386,24 @@ What is not built, what has not been verified, and where the survey is unreliabl
 | A merge into the main line under running overlay views | Not verified | A plan with no plan branch merges each fill into the main line while others run; in one test the main checkout changing under a running view made the view's save fail (`unable to stat`). A plan with a plan branch does not touch the main checkout until its last merge. Use a plan branch |
 | Locks under real concurrency | Not verified | Creating a ref is atomic; the check for a covering lock is a read before the write |
 | The tool server against a real harness | Not verified | It has answered hand-written requests only |
-| `uvx --from git+https://...` | Not run against the published repository | The same command against a local path was run and took 1.4 s |
+| `uvx --from git+https://...` | Not run against the published repository | The wheel that `uv build --wheel .` makes with maturin (a 3 MB `git-quilt` binary) was run with `uvx --from WHEEL git-quilt --version` and `status` in a scratch repository, and `cargo install --path .` was run. Building from source compiles the release profile, which took about 2 minutes on a 4-core machine, so the first `uvx` run waits that long and later runs reuse the result |
 | Whether an agent given only that page uses quilt correctly | Not verified | |
 | The site as GitHub Pages serves it | Not verified | Pages is switched on for `main` and `/docs`; the replay page and the docs were opened from a local server and a local Jekyll build, not from the live site |
 
-The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see [Clone views and hard links](#clone-views-and-hard-links)), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, run:
+The `clone` view has run only on Linux: XFS and Btrfs images on loop devices in one cloud container (see [Clone views and hard links](#clone-views-and-hard-links)), and its test skips on ext4. It has not run on APFS on macOS, nor on ReFS on Windows. The library's own documentation says its Windows implementation "is currently untested and probably buggy". On a Mac, build the binary and run the view tests, and read the skip reasons:
 
 ```bash
-scripts/measure-view /path/to/repo
-uv run pytest -q tests/test_task.py -k view -rs   # the clone case must pass and not skip
+cargo build
+uv run pytest -q -rs tests/conformance/test_cli_views.py   # the clone case must pass and not skip
 ```
+
+Timing each kind of view on a Mac needs a new script: the one that did it for Linux was removed with the Python build.
 
 WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CONFIG_USER_NS=y` and `CONFIG_OVERLAY_FS=y`, so the overlay view should work as on Linux. That is read from the source, not run.
 
 - The Microsoft documentation advises keeping files in the Linux filesystem and not under `/mnt/c` for speed.
 - quilt prints that advice when the checkout is under `/mnt` in WSL and the view falls to a copy.
-- On a Windows machine, from a repository in the Linux home directory, run `scripts/measure-view ~/repo` and check that the overlay row is present.
+- On a Windows machine, from a repository in the Linux home directory, run `git quilt run probe --tier overlay -- true` and check that it succeeds.
 
 ### Not built
 
@@ -434,7 +437,7 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 
 ## Next
 
-1. **next** Run `scripts/measure-view` and the tests on macOS, so that the clone view has run and has a measurement.
+1. **next** Run the black-box suite on macOS and read the `macos` job's log, so that the clone view has run, then time how long each kind of view takes to make there with `git quilt run BRANCH --timing --tier KIND -- true`.
 2. Widen the benchmark: more agents than Claude Code, methods layered on the agent, other ways of sharing a repository as arms, and a prompt of the user's own on a repository of their own. The agent and the method are tables of adapters with one entry each so far.
 3. Find out what a live overlay view sees when the main checkout changes beneath it, and decide how the main checkout follows a merge.
 4. Replay harness: real commits through views and `merge` in shuffled orders. It measures where Git's merge refuses changes to different functions, which decides whether a finer merge is needed.

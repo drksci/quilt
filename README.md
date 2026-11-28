@@ -31,7 +31,7 @@ Nothing to install. Paste this to your coding agent:
 Use quilt for this repository: https://drksci.github.io/quilt/llms.txt
 ```
 
-The agent reads that page and runs quilt itself through `uvx`. It needs `git` and `uv`.
+The agent reads that page and runs quilt itself through `uvx`. It needs `git`, `uv` and for now a Rust toolchain.
 
 ## Why
 
@@ -159,6 +159,6 @@ Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, rip
 
 ## Status
 
-Alpha, and nothing is released yet. The tests pass on Linux and on macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. A Rust build passes the same black-box suite as the Python one and is not the installed one yet. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha, and nothing is released yet. The tests pass on Linux in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust, and the paste-to-agent line compiles it on first use until a release with ready binaries exists. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

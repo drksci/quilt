@@ -1,4 +1,4 @@
 [env]
 # The grammar pack would otherwise try to download parser sources at build time. quilt loads
-# grammars at run time instead, the way the Python tool does, so none are compiled in.
+# grammars at run time instead, so none are compiled in.
 TSLP_OFFLINE = "1"
