@@ -47,7 +47,7 @@ That clones flask at the pinned commit and runs the scripted agents. With real a
 scripts/bench /path/to/flask sonnet
 ```
 
-Both write JSON to `docs/pages/`. The page needs nothing regenerated. The README's two pictures are redrawn from the same JSON by the same command.
+Both write JSON to `docs/pages/`. The page needs nothing regenerated. The README's summary picture is redrawn from the same JSON by the same command.
 
 ## Set-up cost with heavier dependencies
 

@@ -14,9 +14,9 @@ Agents that work in parallel are usually given a Git worktree each, and they div
 
 <div align="center">
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/topology-dark.svg"><img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of the code and the dependencies, and three of the four conflict when they merge back. With quilt there is one copy of each, every agent sees it through a thin layer holding only its own changes, and all four land." src="docs/img/topology-light.svg" width="860"></picture>
+<img alt="Two shapes side by side. With a worktree per agent, each of four agents has a full copy of the code and the dependencies, and three of the four conflict when they merge back. With quilt there is one copy of each, every agent sees it through a thin layer holding only its own changes, and all four land." src="docs/img/topology.svg" width="100%">
 
-<img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="860">
+<img alt="Terminal recording: a plan file names four holes, git quilt plan runs four agents at once and merges them, git quilt status shows what each is touching, and the tests pass." src="docs/demo.svg" width="100%">
 
 [Replays](https://drksci.github.io/quilt/pages/) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/design.md) · [For agents](docs/agents.md) · [Status](docs/status.md)
 
@@ -28,8 +28,6 @@ Here is one test of the difference. A new module in [flask](https://github.com/p
 
 > In src/flask/demo_helpers.py the function slugify is a stub that raises NotImplementedError. Implement it: turn text into a lower-case slug: words joined by single hyphens, surrounding whitespace ignored. Keep its signature exactly as it is. Add a test for it in a new file tests/test_demo_slugify.py and run that file with .venv/bin/python -m pytest. Add one line about it at the top of the unreleased list in CHANGES.rst. Do not change anything else. When you are done, commit your work with git.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/views-dark.svg"><img alt="What each agent sees. Four agents fill four holes in one file. With a worktree each: four copies of the dependencies and three conflicting merges. With quilt: one set of dependencies, each agent's work lands on the plan, and the plan lands on the main line." src="docs/img/views-light.svg"></picture>
-
 With a worktree each, the four agents finished their functions and then three of the four merges conflicted, because every agent had added its line at the top of the same changelog. An agent was asked to settle each conflict, and the whole run took 59 s. With quilt the same four agents took 23 s and nothing conflicted.
 
 [Replay this run](https://drksci.github.io/quilt/pages/#live/fills), step by step, with every prompt and every agent's report.
@@ -38,7 +36,7 @@ With a worktree each, the four agents finished their functions and then three of
 
 The same comparison was run on four scenarios, from agents that never overlap to one agent changing a function's signature while another writes a test against the old one.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/summary-dark.svg"><img alt="Four scenarios with real agents. Disjoint work takes about the same either way. With shared files a worktree per agent takes about twice as long, because agents have to settle merge conflicts. When a signature changes under another agent's code, a worktree per agent leaves the main line failing and quilt does not." src="docs/img/summary-light.svg"></picture>
+<img alt="Four scenarios with real agents. Disjoint work takes about the same either way. With shared files a worktree per agent takes about twice as long, because agents have to settle merge conflicts. When a signature changes under another agent's code, a worktree per agent leaves the main line failing and quilt does not." src="docs/img/summary.svg" width="100%">
 
 In the last one the worktree run merged both changes without complaint and left the tests failing. quilt merged the signature change, sent the second agent back to fix its test, and the tests passed. It took longer, 36 s against 14 s, because it did that work.
 
@@ -81,6 +79,8 @@ run = "claude -p 'Fill in query in src/search.py. {note}'"
 ```bash
 git quilt plan search.toml
 ```
+
+<img alt="A hole in the code. First the plan declares each function with its signature and a placeholder body; the module still imports and all 494 of flask's tests still pass. Then each agent fills one body in its own view, leaving the signature alone. Then the fills merge as they finish, and the main line receives the module once every hole is filled." src="docs/img/hole.svg" width="100%">
 
 The agents' work is collected on the plan's branch, which is merged into the main line once every function has a real body. If an agent decides its function needs a different signature and changes it, quilt merges that change first and runs the agents that call the function again, with a note describing the change.
 

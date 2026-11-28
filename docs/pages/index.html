@@ -6,16 +6,10 @@
 <title>quilt · replays</title>
 <style>
 :root {
-  color-scheme: light;
-  --surface: #ffffff; --panel: #f6f6f6; --text: #191919; --soft: #666666; --grid: #e7e7e7;
-  --rest: #b9b9b9; --setup: #f47230; --work: #257de0; --merge: #00b894; --bad: #dc3c3d; --good: #0aac23;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --surface: #111317; --panel: #1a1d23; --text: #efefef; --soft: #9c9c9c; --grid: #303030;
-    --rest: #6b6b6b; --setup: #e76624; --work: #338ced; --merge: #00a888; --bad: #dc3c3d; --good: #0aac23;
-  }
+  /* One look, whatever the reader's theme, to match the pictures in the README. */
+  color-scheme: dark;
+  --surface: #0d1117; --panel: #161b22; --text: #efefef; --soft: #9c9c9c; --grid: #303030;
+  --rest: #6b6b6b; --setup: #e76624; --work: #338ced; --merge: #00a888; --bad: #dc3c3d; --good: #0aac23;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--surface); color: var(--text);
