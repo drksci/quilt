@@ -302,10 +302,10 @@ AGENTS = {
     },
 }
 # A method layered on the agent (BMAD, Beads, Spec Kit and the like): a command run once in the
-# repository before any agent starts, and text put in front of every prompt. Only the plain case
-# is defined; others are added here.
-HARNESSES = {"none": {"name": "none", "setup": "", "preface": ""}}
-AGENT, HARNESS = "claude", "none"
+# repository before any agent starts, and text put in front of every prompt. "default" is the agent
+# on its own; others are added here.
+HARNESSES = {"default": {"name": "default", "setup": "", "preface": ""}}
+AGENT, HARNESS = "claude", "default"
 
 
 def ask_agent(scratch: Path, tag: str, prompt: str, note: bool = False) -> str:
@@ -837,8 +837,8 @@ if __name__ == "__main__":
         "--harness",
         dest="harness",
         choices=sorted(HARNESSES),
-        default="none",
-        help="a method layered on the agent (default: none)",
+        default="default",
+        help="a method layered on the agent, such as Spec Kit (default: the agent on its own)",
     )
     parser.add_argument(
         "--tool",

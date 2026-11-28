@@ -48,6 +48,18 @@ TASKS = {
 }
 
 
+# The agent on its own, with no method layered on it, is "default". Older logs say "none".
+METHOD = {"none": "default", "default": "default"}
+
+
+def named(model: str | None) -> str | None:
+    """A model as people say it: `claude-sonnet-5-5` is Sonnet 5.5."""
+    if not model:
+        return None
+    family, *version = model.removeprefix("claude-").split("-")
+    return f"{family.capitalize()} {'.'.join(version)}".strip()
+
+
 def ideal(result: dict) -> float:
     """The time the slowest agent took for its own task, with nothing else in its way."""
     return max((s["seconds"] for s in result["steps"] if s["phase"] == "fill"), default=0.0)
@@ -81,8 +93,9 @@ def row(run: dict, arm: str, live: bool) -> dict:
         "arm": arm,
         "version": (versions.get(arm if arm == "quilt" else "git") or "").split(" ")[0],
         "model": model if live else None,
+        "short": named(model) if live else None,
         "agent": (versions.get("agent") or "").split(" (")[0] if live else None,
-        "method": versions.get("harness") or "none",
+        "method": METHOD.get(versions.get("harness") or "none", versions.get("harness")),
         "tasks": len(each),
         "resolved": sum(m["resolved"] for m in each.values()),
         "interference": mean("interference"),
@@ -138,14 +151,14 @@ def markdown(board: dict) -> str:
     ]
     lines += [
         "",
-        "| Tool | Agent | Method | Model | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |",
+        "| Tool | Agent | Model | Method | Resolved ↑ | Interference ↓ | Slowdown ↓ | Cost ↓ | Score ↑ |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for r in board["rows"]:
         cost = f"${r['dollars']:.2f}" if r["dollars"] is not None else "n/a"
         lines.append(
-            f"| {r['system']} {r['version']} | {r['agent'] or 'script'} | {r['method']} "
-            f"| {r['model'] or 'none'} | {r['resolved']}/{r['tasks']} | {r['interference']:.2f} "
+            f"| {r['system']} | {(r['agent'] or 'script').rsplit(' ', 1)[0] if r['agent'] else 'script'} "
+            f"| {r['short'] or 'none'} | {r['method']} | {r['resolved']}/{r['tasks']} | {r['interference']:.2f} "
             f"| {r['slowdown']:.2f}× | {cost} | {r['score']:.0f} |"
         )
     return "\n".join(lines)
