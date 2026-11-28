@@ -4,9 +4,6 @@
 
 **`git switch` for agents that work at the same time.**
 
-Each branch gets the whole repository to itself, at the same path, with the dependencies already installed.<br>
-There are no worktrees to set up and nothing to configure.
-
 [![status: alpha](https://img.shields.io/badge/status-alpha-f47230)](docs/status.md)
 [![python 3.11+](https://img.shields.io/badge/python-3.11%2B-257de0)](pyproject.toml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-00b894)](LICENSE)
@@ -18,6 +15,8 @@ There are no worktrees to set up and nothing to configure.
 [Replays](https://drksci.github.io/quilt/pages/) · [Benchmarks](docs/benchmarks.md) · [How it works](docs/design.md) · [For agents](docs/agents.md) · [Status](docs/status.md)
 
 </div>
+
+Agents that work in parallel are usually given a Git worktree each, and they divide the work by file. Files are the wrong unit. Two agents that add a line to the same changelog, or write different functions in the same module, will conflict when their worktrees merge, and someone has to stop and untangle it. quilt divides the work by hole instead. A change is laid out as function signatures with placeholder bodies, each hole is given to one agent, and each agent fills its hole in a thin private layer over the one repository. Filling one hole cannot conflict with filling another, so each agent's work merges as soon as it is finished, and the repository's tests only need to run when a signature changes.
 
 ## Four agents, one repository
 
