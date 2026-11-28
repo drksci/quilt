@@ -76,6 +76,7 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <p>Filling in a stand-in cannot break anyone, so it merges at once. Changing a signature can, so the checks run first and the callers are told to update. The main line never carries a stand-in.</p>
 <a href="design#the-merge-rule-a-body-at-once-a-signature-checked">How merging works</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_merge.py">tests</a>
 </div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/bodies-dark.svg"><img alt="A branch that only fills a body merges into the main line at once, with no checks, because no signature changed." src="img/bodies-light.svg" width="100%"></picture>
 <p>The refusal, as run: <a href="scenarios#5-an-agent-changes-a-signature-that-another-agents-branch-calls">scenario 5</a>.</p>
 </section>
 
@@ -83,9 +84,10 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <div>
 <small><svg class="ic" style="color:var(--thread)" aria-hidden="true"><use href="pages/icons.svg#check"/></svg>4 · Alone</small>
 <h2>Tests that do not collide</h2>
-<p><code>git quilt alone -- pytest</code> runs a command with a localhost of its own, and every check quilt runs is run that way.</p>
+<p><code>git quilt alone -- vendor/bin/phpunit</code> runs a command with a localhost of its own, and every check quilt runs is run that way.</p>
 <a href="usage">Usage</a> · <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py">tests</a>
 </div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/ports-dark.svg"><img alt="With a worktree each, two agents share one port and the second run waits or fails. With quilt each command has a localhost of its own." src="img/ports-light.svg" width="100%"></picture>
 <p>Checked by the <a href="https://github.com/drksci/quilt/blob/main/tests/conformance/test_cli_alone.py">tests</a>. Not yet timed on WordPress or shown in a run with agents.</p>
 </section>
 
@@ -93,8 +95,9 @@ function wp_remove_surrounding_empty_script_tags( $contents ) {
 <div>
 <small><svg class="ic" style="color:var(--quilt)" aria-hidden="true"><use href="pages/icons.svg#quilt"/></svg>You will not notice it</small>
 <h2>Nothing added, nothing left behind</h2>
-<p>quilt is meant to stay out of the way, for the agent and for you.</p>
+<p>quilt adds nothing to the repository and changes nothing about how an agent uses Git.</p>
 </div>
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/quiet-dark.svg"><img alt="quilt adds no file, hook or service to the repository. Its state is in refs/quilt and .git/quilt inside .git. Its branches and merges are ordinary Git." src="img/quiet-light.svg" width="100%"></picture>
 <ul class="plain">
 <li><b>Nothing is added to the repository.</b> No config file, no hooks, no service in the background.</li>
 <li><b>Agents use Git as they always do.</b> Ordinary branches, ordinary merge commits.</li>
