@@ -6,43 +6,47 @@
 <title>quilt · replays</title>
 <link rel="stylesheet" href="tokens.css">
 <style>
+:root { --r: 6px; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--surface); color: var(--text);
   font: 14px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 main { max-width: 1180px; margin: 0 auto; padding: 22px 16px 56px; }
 h1 { font-size: 20px; margin: 0; }
-h2 { font-size: 12px; font-weight: 600; color: var(--soft); text-transform: uppercase; letter-spacing: .05em; margin: 30px 0 10px; }
+h2 { font-size: 15px; font-weight: 600; margin: 30px 0 10px; }
 h3 { font-size: 15px; margin: 0 0 6px; }
 p { margin: 4px 0; }
 a { color: var(--edit); }
-code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; } /* deslop-ignore 34: this page replays terminal sessions; mono is kept to commands, code and branch names */
 .soft { color: var(--soft); }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 header nav a { margin-left: 14px; font-size: 13px; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0 0; }
 button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--grid);
-  border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+  border-radius: var(--r); padding: 5px 11px; cursor: pointer; }
 button[aria-pressed="true"] { border-color: var(--edit); box-shadow: inset 0 0 0 1px var(--edit); }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; }
 .small button { font-size: 12px; padding: 3px 9px; }
+.menu { gap: 6px 10px; } .menu .group { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: 12px; }
+.menu button { font-size: 13px; padding: 4px 10px; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 13px; }
 .facts b { font-weight: 600; }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; }
-.card { background: var(--panel); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; }
+.card { background: var(--panel); border-radius: var(--r); padding: 14px 16px; min-width: 0; }
 .card pre { margin: 6px 0 0; font-size: 12px; white-space: pre-wrap; color: var(--soft); }
 details summary { cursor: pointer; font-size: 13px; }
 .asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; margin-top: 8px; }
-.asks div { border: 1px solid var(--grid); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; }
+.asks div { border: 1px solid var(--grid); border-radius: var(--r); padding: 8px 10px; font-size: 12.5px; }
 .asks b { display: block; font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); }
-#clock { font-variant-numeric: tabular-nums; min-width: 60px; }
-input[type=range] { width: 100%; accent-color: var(--edit); margin: 6px 0 12px; }
+.playback { display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px; align-items: center; margin: 12px 0; }
+#clock { font-variant-numeric: tabular-nums; min-width: 52px; text-align: right; }
+input[type=range] { width: 100%; accent-color: var(--edit); margin: 0; }
 .out { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12.5px; color: var(--soft); margin: 2px 0 12px; font-variant-numeric: tabular-nums; }
 .out b { color: var(--text); font-weight: 600; }
 .out .bad b { color: var(--bad); }
 .tabs { display: flex; gap: 2px; margin-top: 4px; }
-.tabs button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; border-radius: 6px 6px 0 0; border-bottom: none; padding: 3px 9px; background: transparent; color: var(--soft); }
+.tabs button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; border-radius: var(--r) 6px 0 0; border-bottom: none; padding: 3px 9px; background: transparent; color: var(--soft); }
 .tabs button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: none; border-color: var(--grid); }
-.src { background: var(--surface); border: 1px solid var(--grid); border-radius: 0 8px 8px 8px; padding: 6px 0; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
+.src { background: var(--surface); border: 1px solid var(--grid); border-radius: 0 var(--r) var(--r) var(--r); padding: 6px 0; font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace;
   height: 246px; overflow: auto; }
 .src div { padding: 0 10px 0 0; white-space: pre; display: flex; }
 .src i { flex: 0 0 34px; text-align: right; padding-right: 10px; color: var(--soft); font-style: normal; opacity: .6; user-select: none; }
@@ -51,7 +55,15 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 6px 0 12px; 
 .src .new span { border-left-color: var(--merge); background: color-mix(in srgb, var(--merge) 13%, transparent); }
 .src .clash span { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 16%, transparent); }
 .src .empty { color: var(--soft); padding: 10px; display: block; white-space: normal; font-family: inherit; }
-.term { background: var(--surface); border: 1px solid var(--grid); border-radius: 8px 8px 0 0; height: 430px; overflow: auto;
+.start { display: grid; grid-template-columns: 70px 1fr; gap: 3px 10px; margin: 2px 0 12px; font-size: 12.5px; }
+.start dt { color: var(--soft); }
+.start dd { margin: 0; min-width: 0; }
+.start code { font-size: 12px; }
+.start details summary { color: var(--soft); font-size: 12px; margin-top: 4px; }
+.start .ask { font-size: 12.5px; }
+.start ul { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.start li b { font: 600 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); display: block; }
+.term { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r) 8px 0 0; height: 430px; overflow: auto;
   font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 10px 12px; }
 .term .e { margin: 0 0 6px; display: grid; grid-template-columns: 14px 1fr; gap: 0 4px; }
 .term .e.later { display: none; }
@@ -62,14 +74,15 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 6px 0 12px; 
 .term .tool.now .dot { color: var(--run); }
 .term .tool b { font-weight: 600; }
 .term .sub { grid-column: 2; color: var(--soft); }
-.term .user { background: var(--panel); border-radius: 6px; padding: 4px 6px; color: var(--soft); }
+.term .user { background: var(--panel); border-radius: var(--r); padding: 4px 6px; color: var(--soft); }
 .term .user .dot { color: var(--soft); }
 .term .cmd { color: var(--text); font-weight: 600; margin-top: 8px; }
 .term .cmd .dot { color: var(--soft); font-weight: 400; }
 .term .good { color: var(--good); } .term .bad { color: var(--bad); font-weight: 600; }
+.term .say .clip, .term .user .clip { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12.5px; }
 .term .clip { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.status { display: flex; flex-wrap: wrap; gap: 2px 0; background: var(--panel); border: 1px solid var(--grid); border-top: none; border-radius: 0 0 8px 8px;
-  font: 11.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 5px 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.status { display: flex; flex-wrap: wrap; gap: 2px 0; background: var(--panel); border: 1px solid var(--grid); border-top: none; border-radius: 0 0 var(--r) var(--r);
+  font-size: 12px; padding: 5px 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
 .status span + span::before { content: "│"; margin: 0 9px; opacity: .5; }
 .status b { color: var(--text); font-weight: 600; }
 .status .bad b { color: var(--bad); } .status .good b { color: var(--good); }
@@ -77,7 +90,7 @@ input[type=range] { width: 100%; accent-color: var(--edit); margin: 6px 0 12px; 
 .pick button { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 8px; }
 .flame { width: 100%; height: auto; display: block; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11.5px; color: var(--soft); margin-top: 14px; }
-.key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; border: 1px solid transparent; }
 table { width: 100%; border-collapse: collapse; }
 th { text-align: left; font-size: 11px; font-weight: 400; color: var(--soft); padding: 4px 10px 6px 0; }
 td { padding: 7px 10px 7px 0; border-top: 1px solid var(--grid); vertical-align: middle; }
@@ -86,7 +99,7 @@ tr.row:hover td, tr.on td { background: var(--panel); }
 td:first-child { font-weight: 600; padding-left: 8px; }
 .pair { display: grid; gap: 3px; min-width: 110px; }
 .pair div { display: flex; align-items: center; gap: 6px; font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.pair i { display: block; height: 9px; border-radius: 3px; min-width: 2px; }
+.pair i { display: block; height: 9px; border-radius: var(--r); min-width: 2px; }
 .pair .q i { background: var(--edit); } .pair .w i { background: var(--run); }
 .ok { color: var(--good); font-weight: 700; } .no { color: var(--bad); font-weight: 700; }
 </style>
@@ -95,32 +108,18 @@ td:first-child { font-weight: 600; padding-left: 8px; }
 <main>
   <header>
     <h1>quilt · replays</h1>
-    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a><a href="https://github.com/drksci/quilt/blob/main/docs/design.md">Design</a></nav>
+    <nav><a href="https://github.com/drksci/quilt">Repository</a><a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method</a></nav>
   </header>
-  <p class="soft">The same job, given to the same agents, run two ways. Everything here is drawn from the log of a real run.</p>
-  <div class="bar" id="tabs" role="group" aria-label="Scenario"></div>
-
-  <h2>The set-up</h2>
-  <h3 id="title"></h3>
-  <p id="about" class="soft"></p>
-  <div class="facts" id="facts" style="margin-top:10px"></div>
-  <details open style="margin-top:12px">
-    <summary>What each agent was told</summary>
-    <div class="asks" id="asks"></div>
-  </details>
-  <div class="two" style="margin-top:14px">
-    <div class="card"><h3>quilt</h3><p class="soft">One repository. Each agent works on its own branch, in a view of the repository that borrows the installed dependencies.</p><pre id="how-quilt"></pre></div>
-    <div class="card"><h3>A worktree per agent</h3><p class="soft">A separate checkout for each agent, with its own install of the dependencies. Branches are merged into the main checkout.</p><pre id="how-worktree"></pre></div>
+  <div class="bar menu">
+    <span class="soft">Scenario</span><span class="group" id="tabs" role="group" aria-label="Scenario"></span>
+    <span class="soft">Benchmark</span><span class="group" id="sets" role="group" aria-label="Benchmark run"></span>
   </div>
-
-  <h2>The sequence</h2>
-  <div class="bar">
+  <div class="playback">
     <button id="play" aria-label="Play or pause">Pause</button>
+    <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
     <span id="clock">0.0 s</span>
-    <span class="small" role="group" aria-label="Speed" id="speeds"></span>
-    <button id="link">Copy link to this moment</button>
+    <button id="speed" aria-label="Playback speed">4×</button>
   </div>
-  <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
   <div class="two" id="arms"></div>
 
   <h2>The files, as merged so far</h2>
@@ -135,20 +134,19 @@ td:first-child { font-weight: 600; padding-left: 8px; }
   <div class="two" id="flames"></div>
   <p class="soft" style="font-size:12px;margin-top:6px">Each chart reads from the bottom: all agent time, then the phase, the agent, what it was doing, and the tool. Both are on one scale.</p>
 
-  <h2>All four scenarios</h2>
-  <table id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table>
+  <h2 id="sum-title">All four scenarios</h2>
+  <div style="overflow-x:auto"><table id="sum" aria-label="Summary of every scenario. Choose a row to replay it."></table></div>
 
-  <h2>Which agents</h2>
-  <div class="bar small" id="sets" role="group" aria-label="Who the agents are" style="margin-top:0"></div>
-  <p class="soft" id="note" style="font-size:12.5px;margin-top:8px"></p>
+  <p class="soft" id="note" style="font-size:12.5px;margin-top:18px"></p>
 </main>
 <script>
 const ARMS = [["quilt", "quilt"], ["worktree", "A worktree per agent"]];
+const SHORT = { disjoint: "Disjoint files", fills: "Four holes, one file", collision: "Two agents, one function", signature: "A signature changes" };
 const TOOL = { Read: "read", Grep: "read", Glob: "read", Edit: "edit", Write: "edit", NotebookEdit: "edit" };
 const $ = (tag, attrs = {}, ...kids) => {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs)) k === "class" ? (el.className = v) : el.setAttribute(k, v);
-  el.append(...kids.filter((k) => k !== null && k !== undefined));
+  el.append(...kids.filter((k) => k !== null && k !== undefined && k !== false));
   return el;
 };
 let sets = {}, set = "scripted", data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
@@ -227,19 +225,6 @@ function pick(key, at) {
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
   t = Math.min(at ?? 0, span);
   document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
-  document.getElementById("title").textContent = scenario.title;
-  document.getElementById("about").textContent = scenario.about;
-  const v = data.versions || {};
-  const model = (scenario.quilt.steps.find((s) => s.model) || {}).model || v.model;
-  const facts = [["Repository", `${data.repository} at ${data.commit}`], ["Agents", `${scenario.agents.length} × ${set === "live" ? (v.agent || data.agents) : "a script"}`],
-    ...(set === "live" && model ? [["Model", model]] : []), ...(v.quilt ? [["quilt", v.quilt]] : []), ...(v.date ? [["Run on", v.date]] : [])];
-  document.getElementById("facts").replaceChildren(...facts.map(([k, val]) => $("span", {}, $("b", {}, k + " "), val)));
-  document.getElementById("asks").replaceChildren(...scenario.agents.map((a) => $("div", {}, $("b", {}, a.branch), a.told)));
-  const plan = scenario.plan;
-  document.getElementById("how-quilt").textContent = plan
-    ? `git quilt plan ${plan}.toml\n  declares the holes on branch ${plan}, runs the ${scenario.agents.length} agents,\n  merges each into ${plan}, then ${plan} into main`
-    : `git quilt plan work.toml\n  runs the ${scenario.agents.length} agents, then merges each into main`;
-  document.getElementById("how-worktree").textContent = `git worktree add wt/AGENT -b AGENT && uv sync    # for each agent\n(the agent works in wt/AGENT)\ngit merge AGENT                                # for each, in the main checkout`;
   build();
   draw();
 }
@@ -274,7 +259,23 @@ function build() {
       b.onclick = () => { only[arm] = name; choose.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); draw(); };
       return b;
     }));
-    arms.append($("section", { class: "card", id: arm, "aria-label": title }, $("h3", {}, title), choose, term, $("div", { class: "status", id: `${arm}-out` })));
+    const v = data.versions || {};
+    const model = (steps(arm).find((s) => s.model) || {}).model || v.model || "";
+    const agent = set === "live" ? `${v.agent || "Claude Code"}${model ? " · " + model : ""}` : "a script that makes a fixed edit";
+    const plan = scenario.plan;
+    const tool = arm === "quilt"
+      ? [`quilt ${v.quilt || ""}`.trim(), plan ? `git quilt plan ${plan}.toml` : "git quilt plan work.toml"]
+      : [`git ${v.git || ""} worktrees`.trim(), "git worktree add wt/AGENT && uv sync, then git merge AGENT"];
+    const asks = scenario.agents;
+    const start = $("dl", { class: "start" },
+      $("dt", {}, "repo"), $("dd", {}, $("code", {}, `${data.repository} @ ${data.commit}`)),
+      $("dt", {}, "tool"), $("dd", {}, tool[0], $("br"), $("code", {}, tool[1])),
+      $("dt", {}, "agents"), $("dd", {}, `${asks.length} × ${agent}`),
+      $("dt", {}, "harness"), $("dd", {}, v.harness || "none"),
+      $("dt", {}, "prompt"), $("dd", {}, $("div", { class: "ask" }, asks[0].told),
+        asks.length > 1 ? $("details", {}, $("summary", {}, `one prompt for each of the ${asks.length} agents`),
+          $("ul", {}, ...asks.map((a) => $("li", {}, $("b", {}, a.branch), a.told)))) : null));
+    arms.append($("section", { class: "card", id: arm, "aria-label": title }, $("h3", {}, title), start, choose, term, $("div", { class: "status", id: `${arm}-out` })));
 
     // the files
     const files = scenario.focus || [];
@@ -396,7 +397,7 @@ function summary() {
     return row;
   });
   document.getElementById("sum").replaceChildren(head, ...rows);
-  document.querySelector("#sum").previousElementSibling.textContent = "All four scenarios · blue is quilt, orange is a worktree per agent";
+  document.getElementById("sum-title").textContent = "All four scenarios · blue is quilt, orange is a worktree per agent";
 }
 
 function choose(name, key, at) {
@@ -404,7 +405,7 @@ function choose(name, key, at) {
   data = sets[set];
   document.querySelectorAll("#sets button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.set === set));
   document.getElementById("tabs").replaceChildren(...data.scenarios.map((s) => {
-    const b = $("button", { "data-key": s.key }, s.title);
+    const b = $("button", { "data-key": s.key, title: s.title }, SHORT[s.key] || s.title);
     b.onclick = () => { pick(s.key); history.replaceState(null, "", link()); summary(); };
     return b;
   }));
@@ -434,29 +435,18 @@ const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch((
 Promise.all([load("results-live.json"), load("results.json")]).then(([live, scripted]) => {
   if (live) sets.live = live;
   if (scripted) sets.scripted = scripted;
-  const names = { live: "Real agents", scripted: "Scripted agents" };
+  const names = { live: "Real agents", scripted: "Scripted" };
   const bar = document.getElementById("sets");
   for (const name of Object.keys(sets)) {
     const b = $("button", { "data-set": name }, names[name]);
     b.onclick = () => { choose(name); history.replaceState(null, "", link()); };
     bar.append(b);
   }
-  const speeds = document.getElementById("speeds");
-  for (const value of [1, 2, 4, 8]) {
-    const b = $("button", { "aria-pressed": value === 4 }, `${value}×`);
-    b.onclick = () => { speed = value; speeds.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
-    speeds.append(b, " ");
-  }
+  const faster = document.getElementById("speed");
   speed = 4;
+  faster.onclick = () => { speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[speed]; faster.textContent = `${speed}×`; };
   document.getElementById("play").onclick = () => setPlaying(!playing);
   document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
-  document.getElementById("link").onclick = (e) => {
-    const url = `${location.origin}${location.pathname}${link()}/${t.toFixed(1)}`;
-    history.replaceState(null, "", url);
-    if (navigator.clipboard) navigator.clipboard.writeText(url);
-    e.target.textContent = "Link copied";
-    setTimeout(() => (e.target.textContent = "Copy link to this moment"), 1500);
-  };
   // A link names the agents, a scenario and optionally a moment: #live/fills/12.5 or #fills
   const parts = location.hash.slice(1).split("/").filter(Boolean);
   const name = parts[0] === "live" || parts[0] === "scripted" ? parts.shift() : (sets.live ? "live" : "scripted");

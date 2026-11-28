@@ -80,6 +80,17 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 The page draws from the JSON when it loads, so new results need no regeneration there. Only the README's pictures are files, because a README cannot run a script.
 
+## Check for stock design tells
+
+Machine-made pages share a look: tracked capitals above every heading, pill shapes, monospace on everything, gradients, a stat banner. Two outside checkers catch these. Neither is vendored here; fetch them into a scratch directory and read them before running.
+
+```bash
+node kill-ai-slop/skill/scripts/scan.mjs docs/pages        # yetone/kill-ai-slop: reads the source, edits nothing
+node design-slop-cop/check.js http://localhost:8000/        # AdrianKrebs/design-slop-cop: loads the served page
+```
+
+Treat each hit as a lead to confirm by looking, as the first tool itself says. Fix what is real. Where a flagged choice is deliberate (this page replays terminal sessions, so commands and code are in monospace), mark the line `deslop-ignore` with the reason. The page currently has no hits from the first and scores 0 of 14 on the second.
+
 ## Before you commit
 
 Look at it. Render every picture you touched in light and in dark, and the page at a phone's width, and read what a stranger would read.
