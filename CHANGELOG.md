@@ -40,3 +40,4 @@
 - The replay page calls the workers Agent 1 to Agent 4 and the plan branch "the plan", and says in a few words what each agent was asked. Branch names stay in tooltips.
 - Flame graphs are coloured by depth, from violet embers at the base to yellow at the tips, with one ramp in `scripts/tokens.py`.
 - Each column of the replay page has a two-line header: its name with the repository on the right, then the screen being shown (who, orchestrator or subagent, and its branch) with the others as small chips on the right.
+- The replay player marks each key moment with a dash on the timeline, says in one sentence what it shows on a row beneath, and pauses there for a few seconds while playing. Selecting a dash jumps to it.
