@@ -4,7 +4,7 @@ quilt is a set of Git subcommands. Each agent works on its own branch in a view:
 
 ## Install
 
-quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.1 has ready-built binaries for Linux x86-64 and for macOS on Apple silicon and Intel.
+quilt is one binary, `git-quilt`, written in Rust. It needs Git. Version 0.1.1 has ready-built binaries for Linux and macOS, on x86-64 and ARM.
 
 ```bash
 curl -fsSL https://drksci.github.io/quilt/install.sh | sh
@@ -12,7 +12,7 @@ curl -fsSL https://drksci.github.io/quilt/install.sh | sh
 
 That puts `git-quilt` in `~/.local/bin`, and Git finds it as `git quilt`. To run it without installing, use `npx -y github:drksci/quilt` (or `bunx`) in place of `git quilt`: it fetches the same binary on first use and keeps it in `~/.cache/quilt`.
 
-On any other machine, including Linux on ARM, build it from source. `cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
+On any other machine, build it from source. `cargo install --git https://github.com/drksci/quilt` gives the same `git-quilt` binary with no Python involved. Put it on your `PATH` and Git finds it as `git quilt`.
 
 ## A first run
 

@@ -174,6 +174,6 @@ Thirteen tasks from the history of httpx, click, attrs, commander.js, cobra, rip
 
 ## Status
 
-Alpha. [Version 0.1.1](https://github.com/drksci/quilt/releases/tag/v0.1.1) has ready-built binaries for Linux x86-64 and for macOS; Linux on ARM builds from source. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
+Alpha. [Version 0.1.1](https://github.com/drksci/quilt/releases/tag/v0.1.1) has ready-built binaries for Linux and macOS, on x86-64 and ARM. Only the Linux x86-64 one has been run. The tests pass on Linux and macOS in CI. The thin overlay view is Linux only: on macOS a view is a clone or a copy, the overlay tests are skipped there, and nobody has used it on a Mac yet. quilt is written in Rust. [Status](https://drksci.github.io/quilt/status) lists what is built, what is measured and what is not verified.
 
 [Usage](https://drksci.github.io/quilt/usage) · [How it works](https://drksci.github.io/quilt/design) · [Scenarios](https://drksci.github.io/quilt/scenarios) · [Benchmarks](https://drksci.github.io/quilt/benchmarks) · [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)

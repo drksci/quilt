@@ -5,7 +5,7 @@
 - Fixed: when quilt itself was killed during a branch's first command, the next command on that branch could not save the work. On an overlay view it stopped with `... is not a Git repository`, because the view's `.git` file still named a path that only existed inside the dead command's mount; it is now pointed back at the repository. On any view it then said `the branch has since moved`, because the branch's commit was only recorded when a command ended; it is now recorded on the way in as well. The work was never lost, only stuck in the view.
 - `git quilt status` names a branch that has no commit of its own yet and a command in its view: `NAME  nothing saved yet: a command is running in its view, or was cut off.`, with the command that saves a cut-off command's work. `status --json` has it as `unsaved`.
 - The Scenarios page is run again with this build. Case 11 now kills `git-quilt` itself, not the `git` that started it.
-- The release builds Linux on ARM on a newer base image.
+- The release builds Linux on ARM on a newer base image, so 0.1.1 has a ready-built binary for it.
 
 ## 0.1.0, 28 November 2026
 
