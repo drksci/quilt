@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from . import __version__, task, view
@@ -40,7 +41,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("task")
     r.add_argument("path")
 
-    x = commands.add_parser("run", help="prototype: run a command in a view of a task")
+    x = commands.add_parser(
+        "run", help="prototype: run a command, or with none a shell, in a view of a task"
+    )
     x.add_argument("task")
     x.add_argument(
         "--tier", choices=view.TIERS, help="kind of view (default: the finest that works)"
@@ -71,14 +74,8 @@ def _dispatch(args: argparse.Namespace) -> int:
         view.remove(args.repo, args.task)
         return 0
     if args.command == "run":
-        argv = args.argv
-        if not argv:
-            print(
-                "git quilt: no command given. Put it after `--`, as in "
-                "`git quilt run TASK -- make test`.",
-                file=sys.stderr,
-            )
-            return 1
+        # With no command it is a subshell: the task's view until the shell exits.
+        argv = args.argv or [os.environ.get("SHELL", "sh")]
         if args.timing:
             made = view.materialise(args.repo, args.task, args.tier)
             took = "reused" if made.made_in is None else f"made in {made.made_in:.3f} s"

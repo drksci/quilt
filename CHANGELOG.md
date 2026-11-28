@@ -9,3 +9,5 @@
 - Added a prototype of task refs: `git quilt write` and `git quilt read` keep a task's edits as commits under `refs/quilt/tasks/` without touching the checkout.
 - Added a prototype of views: `git quilt run` runs a command in an overlay mount, a copy-on-write clone or a plain checkout of a task, and `git quilt drop-view` deletes it.
 - Added `scripts/measure-view`, which times task writes and each kind of view on a repository.
+- `git quilt run` with no command opens a shell in the task's view.
+- Rewrote the design around Git's object store as the layered filesystem, with the platform facts and related work checked against their sources.
