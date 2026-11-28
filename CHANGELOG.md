@@ -73,3 +73,6 @@
 - At a key moment the row it is about is marked in the transcript, as with a highlighter, and the caption links to it. Both outside checkers for stock design tells were run again on the page: no signals from one, 0 of 14 from the other.
 - After the opening request each replay waits a moment, showing that the request is being worked on, before anything else appears.
 - Icons beside text take their size from the text and sit on its middle; chips, badges and the header's tabs share one height and one text size.
+- The replay waits only while the pointer is moving over a transcript or the caption, and carries on about two seconds after it stops.
+- The words on the replay page are the ones GitHub shows on a pull request: assign, merge, out of date, update, checks, conflicts. The coined words (split, claim, land, stale) are gone, and the only command alias is `git quilt assign` for `lock`.
+- The benchmark's prompts, and the instructions for agents in `docs/llms.txt`, ask for a report of one or two short lines. The recorded run predates this, so its replies are longer and the page cuts them to a line.

@@ -18,8 +18,8 @@ from . import status as statuses
 from .git import GitError
 from .survey import KINDS, SHAPES, Report, survey
 
-# The words a team already uses for the same things: split the work, claim a piece, land it.
-ALSO = {"split": "plan", "claim": "lock", "land": "merge"}
+# GitHub's word for giving a piece of work to someone: `git quilt assign` is `lock`.
+ALSO = {"assign": "lock"}
 
 
 def main(argv: list[str] | None = None) -> int:
