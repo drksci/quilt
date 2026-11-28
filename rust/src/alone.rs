@@ -122,6 +122,22 @@ pub fn needed_outside(output: &str) -> bool {
     isolated() && outside_hit(pattern, output)
 }
 
+/// Whether a failed command's output suggests that a package it needs is not installed.
+pub fn missing_dependency(output: &str) -> bool {
+    static MISSING: OnceLock<Regex> = OnceLock::new();
+    MISSING
+        .get_or_init(|| {
+            Regex::new(concat!(
+                r"(?i)no module named|modulenotfounderror|importerror: cannot import",
+                r"|cannot find module|cannot find package|can't find crate|unresolved import",
+                r"|package [\w./@-]+ is not in (?:the )?(?:go\.mod|std)|: command not found",
+                r"|error: no matching package named",
+            ))
+            .expect("the pattern is fixed")
+        })
+        .is_match(output)
+}
+
 /// A match that is not about this machine's own address.
 fn outside_hit(pattern: &Regex, output: &str) -> bool {
     pattern.find_iter(output).any(|found| {

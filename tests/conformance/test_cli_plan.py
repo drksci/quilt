@@ -163,7 +163,8 @@ def test_a_fill_that_leaves_its_patch_open_stops_the_plan_before_the_main_line(r
     assert done.code == 1
     assert (True, "merge", "search-index") in rows(done)
     assert "was to fill the patch search.index" in done.out
-    assert "1 step(s) did not succeed. Each says what to do. Fix, then run it again." in done.out
+    assert "Stopped at the merge step for 'search-index'." in done.out
+    assert "To resume, fix what it says, then run `git quilt plan " in done.out
     assert ("merge", "search") not in phases(rows(done))
     assert repo.git("rev-parse", "main") == head and "search" in repo.branches()
     refused = repo.quilt("merge", "search")
@@ -743,3 +744,44 @@ def test_a_word_in_a_changelog_does_not_send_a_fill_back(repo, tmp_path):
     assert done.code == 0, done.both
     assert "replan" not in {phase for phase, _ in phases(rows(done))}
     assert "Call scale with a factor." in repo.blob("main", "CHANGES.md")
+
+
+def test_a_stopped_plan_names_the_step_and_how_to_resume_and_a_rerun_skips_merged_fills(
+    repo, tmp_path
+):
+    once = tmp_path / "failed-once"
+    slow = (
+        waits_for(repo, "plan", "fast.txt", "fast")
+        + f"if [ ! -e {once} ]; then touch {once}; echo 'model API limit' >&2; exit 3; fi\n"
+        + "echo slow > slow.txt\n"
+    )
+    fills = [fill("slow", slow), fill("fast", "echo fast > fast.txt\n")]
+    path = write_plan(tmp_path, fills, name="plan", declare="echo plan > plan.txt\n")
+    first = repo.quilt("plan", path)
+    assert first.code == 1 and (True, "fill", "slow") in rows(first)
+    assert "Stopped at the fill step for 'slow'." in first.out
+    assert f"run `git quilt plan {path}` again" in first.out
+    assert "Fills already merged into 'plan' (fast) are not run again" in first.out
+    assert "main" in repo.branches() and "fast" not in repo.branches()
+
+    second = repo.quilt("plan", path)
+    assert second.code == 0, second.both
+    steps = phases(rows(second))
+    assert ("resume", "plan") in steps and "fast already merged into 'plan'" in second.out
+    assert ("fill", "fast") not in steps and ("declare", "plan") not in steps
+    assert ("fill", "slow") in steps and ("merge", "plan") in steps
+    assert [repo.blob("main", n) for n in ("plan.txt", "fast.txt", "slow.txt")] == [
+        "plan\n",
+        "fast\n",
+        "slow\n",
+    ]
+
+
+def test_a_rerun_with_every_fill_already_merged_only_merges_the_plans_branch(repo, tmp_path):
+    fills = [fill("one", "echo one > one.txt\n")]
+    path = write_plan(tmp_path, fills, name="plan", declare="echo plan > plan.txt\n")
+    assert repo.quilt("plan", path, "--keep").code == 0
+    again = repo.quilt("plan", path)
+    assert again.code == 0, again.both
+    assert ("fill", "one") not in phases(rows(again)) and ("merge", "plan") in phases(rows(again))
+    assert repo.blob("main", "one.txt") == "one\n"

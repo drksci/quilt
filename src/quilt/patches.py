@@ -153,6 +153,37 @@ def _function(repo: str, rev: str, mark: Mark) -> str | None:
         return None
 
 
+def removed_from_others(repo: str, task: str, head: str, tip: str) -> list[str]:
+    """What a branch did to patches that belong to other branches, one message each.
+
+    `head` is the branch it merges into and `tip` is its own last commit. A marker that the
+    target also dropped is not this branch's doing.
+    """
+    from . import locks  # locks imports PATCH from here
+
+    given = owners(locks.held(repo))
+    start = git(repo, "merge-base", head, tip).strip()
+    was = find(repo, start)
+    if not was:
+        return []
+    at_tip = {m.id for m in find(repo, tip)}
+    gone = {m.id: m for m in was if m.id not in at_tip}
+    if gone:
+        on_head = {m.id for m in find(repo, head)}
+        gone = {i: m for i, m in gone.items() if i in on_head}
+    out = []
+    for patch_id, mark in sorted(gone.items()):
+        who = owner(mark, given)
+        if who and who != task:
+            out.append(
+                f"'{task}' removed the patch {patch_id} ({where(repo, start, mark)}), "
+                f"which belongs to '{who}'. Put its `{WORD} {patch_id}` line back, or "
+                "ask whoever "
+                f"started the plan to release it with `git quilt unlock --for {who}`."
+            )
+    return out
+
+
 def release_marked(repo: str, branch: str) -> list[str]:
     """Release every patch whose marker says `for BRANCH`, on any branch. Returns their IDs.
 

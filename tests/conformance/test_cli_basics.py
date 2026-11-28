@@ -86,12 +86,11 @@ def test_a_repository_with_no_commit_is_told_to_make_one(empty_repo):
     assert done.code == 1 and "no commit yet" in done.err and "Make a first commit" in done.err
 
 
-def test_status_in_a_repository_with_no_commit_fails_with_git_text(empty_repo):
-    # QUESTION: `status` and `init` in a repository with no commit print Git's own
-    # "ambiguous argument 'HEAD'" text, where `run` says "no commit yet. Make a first commit".
-    for command in ("status", "init"):
+def test_status_init_and_brief_in_a_repository_with_no_commit_say_so_as_run_does(empty_repo):
+    for command in ("status", "init", "brief"):
         done = empty_repo.quilt(command)
-        assert done.code == 1 and "Git does not know that revision" in done.err
+        assert done.code == 1 and "no commit yet" in done.err and "Make a first commit" in done.err
+        assert "ambiguous argument" not in done.err and "Git does not know" not in done.err
 
 
 def test_init_reports_what_it_found_and_writes_nothing(repo):

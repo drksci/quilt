@@ -33,19 +33,21 @@ Everything in these tables is built and tested on Linux unless a note says other
 | Patches | A patch is a piece of a change marked in the source with a `quilt:patch ID` comment. It is tracked by its marker, so renaming or moving its function does not lose it. A branch cannot merge with its own patch still open, a branch that removes another branch's marker is refused, and the main line never carries one. Tested in Python, in one other language and in a file with no grammar. Not tested: a formatter that breaks the marker across lines, and Git older than 2.38 |
 | `git quilt merge BRANCH` | Merges a branch into the branch it was started from (`--from`), or the main line. See the list below |
 | `git quilt plan FILE` | Runs a plan as a fixed procedure. See the list below |
-| `git quilt status` | Draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data |
-| `git quilt lock`, `locks`, `unlock` | A person's lock on a function, file or directory stops any branch that changes it from merging. `--for` assigns files or functions to a branch, all or none, whether or not they exist yet. `git quilt assign` is the same command as `lock` |
+| `git quilt status` | Draws the branches in flight, the files and functions each changes, by kind, the overlaps marked as colliding or as able to stand, the patches and their state, and what a person has locked. `--json` gives the same as data. For loose text in a code file, and for a file one branch renames while another edits it, an overlap's verdict comes from `git merge-tree` on the two branches, so it matches what the merge will do. A branch an agent makes inside its view at or behind its own branch is not counted as another agent |
+| `git quilt lock`, `locks`, `unlock` | A person's lock on a function, file or directory stops any branch that changes it from merging. `--for` assigns files or functions to a branch, all or none, whether or not they exist yet. A file and a function in it cannot be held by different holders, in either order. An assignment lapses when its branch has been idle eight hours: `locks` marks it, it still stops a merge until another branch takes it over with `assign`, and the refusal says so. `git quilt assign` is the same command as `lock` |
 
 What `merge` does, in order:
 
 1. Uses `git merge-tree`.
-2. Merges a conflicting list file as the union of both sides.
-3. Runs the repository's check in a fresh view when a signature changed on either side.
-4. Moves the target with a compare-and-swap.
-5. Updates the main checkout's files when the target is the main line.
-6. Removes the branch, its view and its locks.
+2. Merges a conflicting list file as the union of both sides. A conflict in a derived file (a lockfile) is refused with the advice to regenerate it with the project's own tool and name the file.
+3. When the target is the main line, refuses with nothing changed if the main checkout has local edits to a file the merge changes, or an untracked file the merge adds.
+4. Runs the repository's check in a fresh view when a signature changed on either side. The message says that a change of layout alone counts as a change, since the signature is compared as text.
+5. Moves the target with a compare-and-swap.
+6. Updates the main checkout's files when the target is the main line, and takes step 5 back if that fails, so the checkout and the branch never differ.
+7. Moves the assignment of a function that the branch only renamed (same body) to its new name.
+8. Removes the branch, its view and its locks.
 
-A branch with patches still assigned beneath it is refused.
+A branch with patches still assigned beneath it is refused. A file or directory assigned to a branch counts as filled by a change anywhere inside it.
 
 What `plan` does, in order:
 
@@ -56,7 +58,7 @@ What `plan` does, in order:
 5. Runs every fill at once.
 6. Merges each fill into the plan branch as soon as it is done, then merges the plan branch with the plan's check.
 
-A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`, and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/`, in `declare*` files and in `*.plan.toml` is not a patch.
+A fill that uses a signature another fill changes is run again with a note, for up to three rounds: before it merges if it finishes after the change, and from the plan branch as it then is if it had already merged. A check that fails after a clean merge parks the fill until the other fills have merged, and only then refuses it. A fill that fails or leaves its patch unfilled stops the plan, and the table ends by naming the step and the command to resume. Running the plan again skips each fill already merged into the plan's branch, and does not run `declare` again. In the plan file the key for the patches is `patches` (IDs) or a marker that says `for BRANCH`, a prompt can come from `prompt_file`, and the older `holes` (`PATH::NAME`) is still accepted. `--log` writes each step as a line of JSON. `git quilt unlock --for BRANCH` releases patches by marker too, and marker text under `plans/`, in `declare*` files and in `*.plan.toml` is not a patch.
 
 ### Reports, tool server and benchmarks
 
@@ -388,11 +390,13 @@ WSL 2: the Microsoft kernel configuration for the 6.6 and 6.18 branches sets `CO
 
 ### Not built
 
-- Regenerating a derived file at merge. A lockfile that conflicts is reported as a conflict.
-- Merging the loose text of a code file (an import block) as a set. Only whole list files are.
+- Regenerating a derived file at merge. A lockfile that conflicts is refused with the advice to regenerate it with the project's own tool and name the file; quilt does not run the tool.
+- A rule for formatting. A signature is compared as text, so a formatter that only re-indents or re-wraps signatures counts as a signature change: the check runs, a plan sends fills back, and the overlap is marked as a collision where two branches both reformat. The merge message says that layout counts. Nothing was measured to say how often this happens, so no format rule is built (scenario 15).
+- Packages a branch installed in its own view. The merge check runs in a fresh view of the merged result, which has the main checkout's installed packages and not the branch's, so a branch that added a dependency fails the check with `--always` or after a signature change; the message says to install it in the main checkout and merge again. A real fix needs quilt to know the install step: a `setup` command in the repository or the plan, run in the check's view (and in the main checkout after the merge), or the branch's installed files carried over, which would put its ignored files in the main checkout. Neither is built (scenario 13).
+- Merging the loose text of a code file (an import block) as a set. Only whole list files are. `status` no longer says such additions commute: it asks Git what the merge will do.
 - Saving at intervals during a long session. Work is saved when the command ends.
 - A check that a branch filling a patch changed only what was assigned to it.
-- Resuming a plan part-way, and adding or dropping patches while a plan runs.
+- Adding or dropping patches while a plan runs. A stopped plan is resumed by running it again, which skips fills already merged into the plan's branch; a fill that finished but had not merged when the plan stopped is run again.
 - A way for a planning loop to wait for a merge or a released lock without polling.
 - Replay and live-run benchmarks.
 - Anything for more than one repository.

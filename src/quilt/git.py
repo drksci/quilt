@@ -44,6 +44,14 @@ def raw(
         why = done.stderr.decode("utf-8", "replace").strip()
         if "not a git repository" in why:
             raise GitError(f"{repo} is not a Git repository. Run this inside one, or pass -C.")
+        if (
+            "ambiguous argument 'HEAD'" in why
+            or "bad revision 'HEAD'" in why
+            or "does not have any commits yet" in why
+        ):
+            raise GitError(
+                "This repository has no commit yet. Make a first commit, then run this again."
+            )
         if "unknown revision" in why or "bad revision" in why:
             raise GitError(f"Git does not know that revision. Check it with `git log`.\n{why}")
         raise GitError(why)

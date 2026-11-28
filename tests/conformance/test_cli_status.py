@@ -139,7 +139,7 @@ def test_a_person_lock_is_listed_under_its_own_heading(repo):
     assert repo.json("status", "--json")["locks"][0]["surface"] == "tests"
 
 
-def test_a_function_assigned_to_a_branch_is_a_stub_that_goes_from_not_declared_to_open(repo):
+def test_a_function_assigned_to_a_branch_is_a_patch_that_goes_from_not_declared_to_open(repo):
     repo.quilt("assign", "--for", "filler", "lib.py::gamma")
     assert "lib.py::gamma  not declared yet, for filler" in repo.quilt("status").out
     assert repo.json("status", "--json")["holes"] == {"lib.py::gamma": "not declared yet"}
@@ -174,3 +174,74 @@ def test_a_command_in_a_view_warns_when_it_changed_something_locked(repo):
     assert done.code == 0
     assert "locked by Pat, so this branch cannot merge with that change" in done.err
     assert "`git quilt unlock lib.py`" in done.err
+
+
+def test_status_and_help_call_an_assigned_function_a_patch_not_a_stub(repo):
+    repo.quilt("assign", "--for", "filler", "lib.py::gamma")
+    shown = repo.quilt("status").out
+    assert "\npatches\n  lib.py::gamma  not declared yet, for filler" in shown
+    assert "stub" not in shown.lower()
+    for command in ("status", "plan", "init"):
+        assert "stub" not in repo.quilt(command, "--help").out.lower()
+    assert "stub" not in repo.quilt("--help").out.lower()
+
+
+def test_loose_text_two_branches_add_to_the_end_of_a_code_file_is_said_to_collide(repo):
+    for name in ("one", "two"):
+        more = f"\n\ndef extra_{name}(x):\n    return x\n"
+        repo.edit(name, f"printf '{more}' >> lib.py")
+    found = repo.overlaps()["lib.py::<top>"]
+    assert found["collides"] is True and found["verdict"] == "collide"
+    out = repo.quilt("status").out
+    assert "! lib.py::<top>  one, two  collide" in out and "commute" not in out
+    assert repo.quilt("merge", "one").code == 0
+    assert repo.quilt("merge", "two").code == 1  # as status said
+
+
+def test_loose_text_changed_in_two_places_of_a_code_file_is_said_to_merge_cleanly(repo):
+    repo.change("one", "lib.py", "import os\n", "import os\nimport sys\n")
+    repo.edit("two", "printf '\\n\\ndef extra(x):\\n    return x\\n' >> lib.py")
+    found = repo.overlaps()["lib.py::<top>"]
+    assert found["collides"] is False and "clean" in found["verdict"]
+    assert re.search(r"~ lib.py::<top>  one, two  merge is clean", repo.quilt("status").out)
+    assert repo.quilt("merge", "one").code == 0 and repo.quilt("merge", "two").code == 0
+    assert "import sys" in repo.blob("main", "lib.py") and "def extra" in repo.blob(
+        "main", "lib.py"
+    )
+
+
+def test_a_branch_made_inside_a_view_is_not_another_agent(repo):
+    repo.edit(
+        "agent", "echo more >> notes.txt && git add -A && git commit -qm more && git branch spare"
+    )
+    repo.edit("agent", "echo again >> notes.txt && git add -A && git commit -qm again")
+    assert "spare" in repo.branches() and repo.overlaps() == {}
+    assert "no two branches change the same file or function" in repo.quilt("status").out
+    done = repo.sh("agent", "git branch other && echo third >> notes.txt")
+    assert done.err == "" and repo.overlaps() == {}
+
+
+def test_two_separate_agents_on_one_file_are_still_flagged_beside_a_side_branch(repo):
+    repo.edit("one", "echo a >> lib.py && git add -A && git commit -qm a && git branch spare")
+    repo.edit("two", "echo b >> lib.py")
+    assert repo.overlaps()["lib.py::<top>"]["tasks"] == ["one", "two"]
+
+
+def test_a_rename_and_an_edit_of_one_file_are_said_to_merge_not_to_collide(repo):
+    repo.edit("rename", "git mv lib.py util.py && git commit -qm rename")
+    repo.change("edit", "lib.py", "x * 2", "x * 22")
+    found = repo.overlaps()
+    assert found and all(not o["collides"] for o in found.values())
+    assert any(o["verdict"] == "merge follows the rename" for o in found.values())
+    assert "merge follows the rename" in repo.quilt("status").out
+    assert repo.quilt("merge", "rename").code == 0
+    done = repo.quilt("merge", "edit")
+    assert done.code == 0 and "x * 22" in repo.blob("main", "util.py")
+
+
+def test_a_deleted_file_that_another_branch_edits_is_still_said_to_collide(repo):
+    repo.edit("delete", "git rm -q lib.py && git commit -qm delete")
+    repo.change("edit", "lib.py", "x * 2", "x * 22")
+    found = repo.overlaps()
+    assert found and all(o["collides"] for o in found.values())
+    assert repo.quilt("merge", "delete").code == 0 and repo.quilt("merge", "edit").code == 1

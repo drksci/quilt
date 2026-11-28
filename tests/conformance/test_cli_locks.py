@@ -109,7 +109,9 @@ def test_assigning_what_another_branch_holds_is_refused_with_how_to_see_its_vers
 def test_locking_a_file_that_has_a_function_assigned_inside_it_is_refused(repo):
     repo.quilt("assign", "--for", "owner", "lib.py::alpha")
     done = repo.quilt("lock", "lib.py")
-    assert done.code == 1 and "lib.py (inside lib.py::alpha) is assigned to 'owner'" in done.err
+    assert done.code == 1
+    assert "lib.py cannot be locked as a whole: lib.py::alpha in it is assigned to" in done.err
+    assert "'owner'" in done.err and "`git quilt unlock lib.py::alpha`" in done.err
 
 
 def test_a_lock_on_a_directory_covers_the_files_under_it(repo):
@@ -211,7 +213,7 @@ def test_a_branch_started_from_another_may_not_merge_while_a_function_for_a_fill
     assert "lib.py::gamma  open, for filler" in repo.quilt("status").out
     done = repo.quilt("merge", "base")
     assert done.code == 1
-    assert "'base' still has stubs that are not filled: lib.py::gamma (for filler)" in done.err
+    assert "'base' still has patches that are not filled: lib.py::gamma (for filler)" in done.err
     assert "`git quilt unlock --for BRANCH`" in done.err
     repo.change("filler", "lib.py", "return x\n", "return x + 1\n", base="base")
     assert repo.quilt("merge", "filler").code == 0
@@ -224,3 +226,69 @@ def test_merging_a_branch_releases_the_assignments_it_held(repo):
     repo.change_all("owner", [("lib.py", "x + 1", "x + 2"), ("app.js", "'hi '", "'yo '")])
     repo.quilt("merge", "owner")
     assert repo.lock_refs() == []
+
+
+def test_a_whole_file_assigned_to_a_branch_is_filled_by_a_change_anywhere_in_it(repo):
+    repo.quilt("assign", "--for", "owner", "lib.py")
+    repo.change("owner", "lib.py", "x * 2", "x * 22")
+    done = repo.quilt("merge", "owner")
+    assert done.code == 0 and "has not changed" not in done.err, done.both
+    assert "x * 22" in repo.blob("main", "lib.py") and repo.lock_refs() == []
+
+
+def test_a_directory_assigned_to_a_branch_is_filled_by_a_change_in_a_file_under_it(repo):
+    repo.quilt("assign", "--for", "owner", "src")
+    repo.edit("owner", "echo x >> notes.txt")
+    refused = repo.quilt("merge", "owner")
+    assert refused.code == 1 and "'owner' was to fill src and has not changed it" in refused.err
+    repo.change("owner", "src/lib.rs", "a - b", "a - b - 0")
+    assert repo.quilt("merge", "owner").code == 0
+
+
+def test_a_file_assigned_and_a_function_in_it_are_refused_whichever_comes_first(repo):
+    repo.quilt("assign", "--for", "one", "lib.py")
+    inside = repo.quilt("assign", "--for", "two", "lib.py::beta")
+    assert inside.code == 1 and "lib.py::beta (inside lib.py) is assigned to 'one'" in inside.err
+    repo.quilt("unlock", "--for", "one")
+    repo.quilt("assign", "--for", "two", "lib.py::beta")
+    whole = repo.quilt("assign", "--for", "one", "lib.py")
+    assert whole.code == 1
+    assert "lib.py cannot be assigned as a whole: lib.py::beta in it is assigned to 'two'" in (
+        whole.err
+    )
+    assert "`git quilt unlock lib.py::beta`" in whole.err and "assign lib.py" in whole.err
+    assert [lock["surface"] for lock in repo.json("locks", "--json")] == ["lib.py::beta"]
+
+
+LAPSED = {"QUILT_LOCK_IDLE": "-1"}  # every assignment has been idle for longer than this
+
+
+def test_locks_marks_an_assignment_that_has_lapsed_and_says_what_takes_it_over(repo):
+    repo.quilt("assign", "--for", "gone", "lib.py::alpha")
+    assert "lapsed" not in repo.quilt("locks").out
+    shown = repo.quilt("locks", env=LAPSED).out
+    assert re.search(r"lib.py::alpha  for gone, \d+ s, lapsed", shown)
+    assert "`git quilt assign --for BRANCH lib.py::alpha` takes it over" in shown
+    repo.quilt("lock", "tests/")  # a person's lock does not lapse
+    line = next(x for x in repo.quilt("locks", env=LAPSED).out.splitlines() if "  tests" in x)
+    assert "lapsed" not in line
+
+
+def test_a_lapsed_assignment_still_blocks_a_merge_and_the_refusal_says_to_take_it_over(repo):
+    repo.quilt("assign", "--for", "gone", "lib.py::alpha")
+    repo.change("heir", "lib.py", "x + 1", "x + 5")
+    done = repo.quilt("merge", "heir", env=LAPSED)
+    assert done.code == 1 and "lib.py::alpha is assigned to 'gone'" in done.err
+    assert "The assignment has lapsed" in done.err
+    assert "`git quilt assign --for heir lib.py::alpha`" in done.err
+    assert "x + 5" not in repo.blob("main", "lib.py")
+    assert repo.quilt("assign", "--for", "heir", "lib.py::alpha", env=LAPSED).code == 0
+    assert repo.quilt("merge", "heir", env=LAPSED).code == 0
+    assert "x + 5" in repo.blob("main", "lib.py")
+
+
+def test_a_refusal_for_an_assignment_that_has_not_lapsed_does_not_offer_a_takeover(repo):
+    repo.quilt("assign", "--for", "owner", "lib.py::alpha")
+    repo.change("intruder", "lib.py", "x + 1", "x + 5")
+    done = repo.quilt("merge", "intruder")
+    assert done.code == 1 and "lapsed" not in done.err

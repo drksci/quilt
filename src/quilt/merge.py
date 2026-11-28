@@ -24,7 +24,7 @@ from . import alone, locks, patches, view
 from . import status as statuses
 from . import task as tasks
 from .git import GitError, attempt, git, raw
-from .survey import LIST, file_kind
+from .survey import DERIVED, LIST, file_kind
 
 
 class CheckFailed(GitError):
@@ -66,14 +66,15 @@ def merge(
         raise GitError(
             f"There is no branch '{task}'. See what is in flight with `git quilt status`."
         )
-    # A stub assigned to this branch that the branch has not changed is still a stub.
+    # A function or file assigned to this branch that it has not changed is still open. A change
+    # anywhere inside an assigned file or directory counts.
     changed = next((t.surfaces for t in statuses.status(repo, only=task).tasks), {})
     unfilled = sorted(
         lock.surface
         for lock, _ in locks.held(repo).values()
         if lock.by == locks.TASK
         and lock.holder == task
-        and lock.surface not in changed
+        and not any(lock.covers(surface) for surface in changed)
         and not lock.surface.startswith(patches.PATCH)
     )
     if unfilled:
@@ -96,7 +97,7 @@ def merge(
     )
     if open_:
         raise GitError(
-            f"'{task}' still has stubs that are not filled: {', '.join(open_)}. Merge the "
+            f"'{task}' still has patches that are not filled: {', '.join(open_)}. Merge the "
             "branches that fill them first, or release each with `git quilt unlock --for BRANCH`."
         )
     mine = statuses.status(repo, only=task)
@@ -104,17 +105,36 @@ def merge(
     blocked = [c for c in said if "cannot merge with that change" in c]
     if blocked:
         raise GitError("\n".join(blocked))
+    renamed = statuses.followed(repo, task, mine)
 
-    tree, unsettled = _merged_tree(repo, head, tip)
+    tree, unsettled, derived = _merged_tree(repo, head, tip)
     if unsettled:
-        raise GitError(
-            f"'{task}' and {_short(branch)} both changed: {', '.join(unsettled)}.\n"
-            f"Bring the branch up to date with `git quilt run {task} -- git merge "
-            f"{_short(branch)}`, settle the conflicts there as in any Git merge and commit, "
-            "then merge again."
-        )
+        update = f"`git quilt run {task} -- git merge {_short(branch)}`"
+        said = f"'{task}' and {_short(branch)} both changed: {', '.join(unsettled)}.\n"
+        rest = [p for p in unsettled if p not in derived]
+        if derived:
+            names = ", ".join(derived)
+            said += (
+                f"{names} {_generated(derived)}, so a merge cannot settle "
+                f"{'it' if len(derived) == 1 else 'them'}. Bring the branch up to date with "
+                f"{update}, regenerate {names} there with the project's own tool (the one that "
+                "wrote it), `git add` the result"
+            )
+            said += (
+                f", settle {', '.join(rest)} as in any Git merge, commit, then merge again."
+                if rest
+                else ", commit, then merge again."
+            )
+        else:
+            said += (
+                f"Bring the branch up to date with {update}, settle the conflicts there as in "
+                "any Git merge and commit, then merge again."
+            )
+        raise GitError(said)
     if into is None:
         _no_patch_left(repo, task, tree, branch)
+    if branch == line.strip():
+        _local_changes(repo, task, main, head, tree)
     identity = {} if tasks._has_identity(repo) else view.IDENTITY
     message = f"Merge branch '{task}'"
     commit = git(
@@ -134,6 +154,13 @@ def merge(
         if moved
         else "asked for"
     )
+    # The signature is compared as text, so a change of layout alone counts as a change.
+    layout = (
+        " A signature is compared as text, so a change of layout alone counts too (no format "
+        "rule is built)."
+        if edges or moved
+        else ""
+    )
     if not checked:
         note = "Tests skipped, as asked."
     elif into and not always and not within:
@@ -146,7 +173,7 @@ def merge(
         check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
         if check:
             _check(repo, task, commit, check, _short(branch), shared)
-            note = f"Tests passed first (`{check}`): {reason}."
+            note = f"Tests passed first (`{check}`): {reason}.{layout}"
         else:
             note = (
                 f"Tests NOT run, though {reason}: no check command was found. "
@@ -160,15 +187,32 @@ def merge(
             f"{_short(branch)} moved while '{task}' was being checked. Nothing was merged. "
             "Run the merge again."
         ) from None
-    behind = ""
     attempt(main, "update-index", "-q", "--refresh")  # or unchanged files look changed
     if branch == line.strip() and attempt(main, "read-tree", "-m", "-u", head, commit)[0] != 0:
-        behind = (
-            f"\nThe files in {main} could not be updated because some have local changes. "
-            "See them with `git status` there."
+        # The files changed after the check above. The merge is taken back, so that the
+        # checkout and the branch are never left out of step.
+        attempt(repo, "update-ref", "-m", f"quilt: undo merge {task}", branch, head, commit)
+        raise GitError(
+            f"'{task}' was not merged: files in {main} changed while the merge was being made, "
+            f"so the checkout could not be brought up to date. Nothing was merged. In {main}, "
+            f"see them with `git status`, commit them or put them aside with `git stash`, then "
+            f"run `git quilt merge {task}` again."
         )
     _finish(repo, task)
-    return f"Merged '{task}' into {_short(branch)} as {commit[:8]}. {note}{behind}"
+    moved = ""
+    for old, new in renamed.items():
+        for lock, _ in list(locks.held(repo).values()):
+            if lock.surface == old and lock.by == locks.TASK:
+                try:
+                    locks.take(repo, lock.holder, [new])
+                    locks.release(repo, lock.holder, old)
+                    moved += f" {old} is now {new}; its assignment to '{lock.holder}' follows it."
+                except GitError:
+                    moved += (
+                        f" {old} is now {new}. Assign it again with "
+                        f"`git quilt assign --for {lock.holder} {new}`."
+                    )
+    return f"Merged '{task}' into {_short(branch)} as {commit[:8]}. {note}{moved}"
 
 
 def _patch_rules(repo: str, task: str, head: str, tip: str) -> None:
@@ -186,20 +230,31 @@ def _patch_rules(repo: str, task: str, head: str, tip: str) -> None:
             f"not filled. Replace the stand-in body and delete the `{patches.WORD} ...` line, or "
             f"release it with `git quilt unlock --for {task}` if it is no longer wanted."
         )
-    start = git(repo, "merge-base", head, tip).strip()
-    was = patches.find(repo, start)
-    gone = {m.id: m for m in was if m.id not in {k.id for k in at_tip}}
-    if gone:  # a marker that the main line also dropped is not this branch's doing
-        gone = {i: m for i, m in gone.items() if i in {k.id for k in patches.find(repo, head)}}
-    for patch_id, mark in sorted(gone.items()):
-        who = patches.owner(mark, given)
-        if who and who != task:
-            raise GitError(
-                f"'{task}' removed the patch {patch_id} ({patches.where(repo, start, mark)}), "
-                f"which belongs to '{who}'. Put its `{patches.WORD} {patch_id}` line back, or "
-                "ask whoever "
-                f"started the plan to release it with `git quilt unlock --for {who}`."
-            )
+    for said in patches.removed_from_others(repo, task, head, tip):
+        raise GitError(said)
+
+
+def _generated(paths: list[str]) -> str:
+    return "is a generated file" if len(paths) == 1 else "are generated files"
+
+
+def _local_changes(repo: str, task: str, main: str, head: str, tree: str) -> None:
+    """Refuse, before merging, when the main checkout has edits to files the merge changes."""
+    attempt(main, "update-index", "-q", "--refresh")
+    changed = set(attempt(repo, "diff-tree", "-r", "-z", "--name-only", head, tree)[1].split("\0"))
+    changed -= {""}
+    edited = set(attempt(main, "diff-index", "-z", "--name-only", head)[1].split("\0"))
+    fresh = set(attempt(main, "ls-files", "-z", "--others", "--exclude-standard")[1].split("\0"))
+    clash = sorted(changed & (edited | fresh))
+    if clash:
+        stash = "git stash --include-untracked" if changed & fresh else "git stash"
+        listed = ", ".join(clash[:5]) + (f" and {len(clash) - 5} more" if len(clash) > 5 else "")
+        raise GitError(
+            f"'{task}' was not merged: {main} has local changes to {listed}, which the merge "
+            f"also changes. Nothing was merged. In {main}, commit them or put them aside with "
+            f"`{stash}`, then run `git quilt merge {task}` again. `git stash pop` brings put-aside "
+            "changes back."
+        )
 
 
 def _no_patch_left(repo: str, task: str, tree: str, branch: str) -> None:
@@ -255,16 +310,29 @@ def _check(
         hint = ""
         if not shared and alone.needed_outside(output):
             hint = " " + alone.NEEDS_NETWORK.format(run=f"`git quilt merge {task} --shared`")
+        fix = (
+            f"Fix it on the branch: bring it up to date with `git quilt run {task} -- git merge "
+            f"{branch}`, run the check there, and merge again."
+        )
+        if alone.missing_dependency(output):
+            # The check runs on a fresh view of the merged result. That view shares the main
+            # checkout's installed packages, not those the branch installed in its own view.
+            fix = (
+                "The output suggests a package that is not installed. The check runs in a fresh "
+                "view of the merged result, which has the packages installed in "
+                f"{view.main_checkout(repo)} and not those the branch installed in its own view. "
+                "If the branch added a dependency, install it there with the project's own "
+                f"install command, then merge again. Otherwise {fix[0].lower()}{fix[1:]}"
+            )
         raise CheckFailed(
             f"'{task}' merges cleanly, and the check `{check}` then fails, so nothing was "
-            f"merged.\n{tail}\nFix it on the branch: bring it up to date with "
-            f"`git quilt run {task} -- git merge {branch}`, run the check there, and merge "
-            f"again.{hint}"
+            f"merged.\n{tail}\n{fix}{hint}"
         )
 
 
-def _merged_tree(repo: str, head: str, tip: str) -> tuple[str, list[str]]:
-    """The merged tree, and the paths that neither Git nor a kind rule could settle."""
+def _merged_tree(repo: str, head: str, tip: str) -> tuple[str, list[str], list[str]]:
+    """The merged tree, the paths that neither Git nor a kind rule could settle, and which of
+    those are generated files."""
     code, out = attempt(
         repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", head, tip
     )
@@ -275,12 +343,12 @@ def _merged_tree(repo: str, head: str, tip: str) -> tuple[str, list[str]]:
         )
     tree, *conflicted = out.strip().splitlines()
     if code == 0:
-        return tree, []
+        return tree, [], []
     start = git(repo, "merge-base", head, tip).strip()
     fd, index = tempfile.mkstemp(prefix="quilt-index-")
     os.close(fd)
     os.unlink(index)
-    env, unsettled = {"GIT_INDEX_FILE": index}, []
+    env, unsettled, derived = {"GIT_INDEX_FILE": index}, [], []
     try:
         git(repo, "read-tree", tree, env=env)
         for path in conflicted:
@@ -288,10 +356,12 @@ def _merged_tree(repo: str, head: str, tip: str) -> tuple[str, list[str]]:
             united = _union(repo, path, sides)
             if united is None:
                 unsettled.append(path)
+                if file_kind(path, [side for side in sides if side is not None]) == DERIVED:
+                    derived.append(path)
                 continue
             mode = git(repo, "ls-tree", head, "--", path).split()[0]
             git(repo, "update-index", "--cacheinfo", f"{mode},{united},{path}", env=env)
-        return git(repo, "write-tree", env=env).strip(), unsettled
+        return git(repo, "write-tree", env=env).strip(), unsettled, derived
     finally:
         if os.path.exists(index):
             os.unlink(index)

@@ -22,6 +22,7 @@ use sha1::{Digest, Sha1};
 use crate::error::{Error, Result};
 use crate::git::{Blobs, NULL, git, git_with};
 use crate::patches::PATCH;
+use crate::task;
 
 pub const REFS: &str = "refs/quilt/locks/";
 pub const TASK: &str = "task";
@@ -48,7 +49,7 @@ pub fn now() -> i64 {
 }
 
 /// Seconds before a task's lock lapses.
-fn idle() -> i64 {
+pub fn idle() -> i64 {
     std::env::var("QUILT_LOCK_IDLE")
         .ok()
         .and_then(|v| v.trim().parse().ok())
@@ -67,6 +68,33 @@ impl Lock {
     pub fn lapsed(&self, last_seen: i64) -> bool {
         self.by == TASK && now() - self.since.max(last_seen) > idle()
     }
+}
+
+/// A function from a branch's name to when it last committed, in Unix seconds (0: never).
+pub fn last_seen(repo: &str) -> impl Fn(&str) -> i64 + '_ {
+    move |holder: &str| {
+        let tip = if holder.is_empty() {
+            None
+        } else {
+            task::tip(repo, holder).ok().flatten()
+        };
+        tip.and_then(|tip| {
+            git(repo, &["log", "-1", "--format=%ct", &tip])
+                .ok()
+                .and_then(|said| said.trim().parse().ok())
+        })
+        .unwrap_or(0)
+    }
+}
+
+/// A length of time as a person says it: `8 h`, `3 s`.
+pub fn span(seconds: i64) -> String {
+    for (size, unit) in [(86400, "d"), (3600, "h"), (60, "min")] {
+        if seconds >= size {
+            return format!("{} {unit}", seconds / size);
+        }
+    }
+    format!("{seconds} s")
 }
 
 pub fn reference(surface: &str) -> String {
@@ -110,7 +138,7 @@ pub fn take(
                     by: by.into(),
                     since: 0,
                 };
-                (lock.covers(surface) || (by == PERSON && mine.covers(&lock.surface)))
+                (lock.covers(surface) || mine.covers(&lock.surface))
                     && (lock.holder.as_str(), lock.by.as_str()) != (holder, by)
                     && lock.by != RELEASED
             });
@@ -127,7 +155,7 @@ pub fn take(
                     _ => 0,
                 };
                 if !lock.lapsed(seen) || &lock.surface != surface {
-                    return Err(refusal(surface, lock));
+                    return Err(refusal(surface, lock, lock.lapsed(seen), by));
                 }
                 old = sha.clone(); // a lapsed lock on this very surface is taken over
             }
@@ -155,7 +183,7 @@ pub fn take(
             .to_string();
             if git(repo, &["update-ref", &reference(surface), &blob, &old]).is_err() {
                 return Err(match held(repo)?.get(surface) {
-                    Some((now, _)) => refusal(surface, now),
+                    Some((now, _)) => refusal(surface, now, false, TASK),
                     None => Error::new(format!(
                         "{surface} could not be locked. Run the command again."
                     )),
@@ -199,7 +227,7 @@ pub fn person(repo: &str) -> String {
     }
 }
 
-fn refusal(surface: &str, lock: &Lock) -> Error {
+fn refusal(surface: &str, lock: &Lock, lapsed: bool, by: &str) -> Error {
     if let Some(id) = surface.strip_prefix(PATCH)
         && lock.by == TASK
     {
@@ -209,6 +237,37 @@ fn refusal(surface: &str, lock: &Lock) -> Error {
         ));
     }
     let surface = surface.strip_suffix("::<top>").unwrap_or(surface); // a file's loose text is shown as the file
+    let whole = Lock {
+        surface: surface.to_string(),
+        holder: String::new(),
+        by: lock.by.clone(),
+        since: 0,
+    };
+    if !lock.covers(surface) && whole.covers(&lock.surface) {
+        // The new surface holds one that is already taken: the same overlap, the other way round.
+        let held = if lock.by == PERSON {
+            format!("locked by {}", lock.holder)
+        } else {
+            format!("assigned to '{}'", lock.holder)
+        };
+        let free = if lock.by == PERSON {
+            format!(
+                "ask {} to run `git quilt unlock {}`",
+                lock.holder, lock.surface
+            )
+        } else {
+            format!("release it with `git quilt unlock {}`", lock.surface)
+        };
+        let (verb, name) = if by == PERSON {
+            ("lock", "Lock")
+        } else {
+            ("assign", "Assign")
+        };
+        return Error::new(format!(
+            "{surface} cannot be {verb}ed as a whole: {} in it is {held}. {name} the other functions in it one at a time, or {free} and then {verb} {surface}.",
+            lock.surface
+        ));
+    }
     let place = if lock.surface == surface {
         surface.to_string()
     } else {
@@ -218,6 +277,14 @@ fn refusal(surface: &str, lock: &Lock) -> Error {
         return Error::new(format!(
             "{place} is locked by {} and is not to be changed by any branch. Leave it as it is and say what change you wanted, or ask {} to run `git quilt unlock {}`.",
             lock.holder, lock.holder, lock.surface
+        ));
+    }
+    if lapsed {
+        return Error::new(format!(
+            "{place} is assigned to '{}', which has been idle for over {}, so the assignment has lapsed. Release it with `git quilt unlock {}` and assign it again.",
+            lock.holder,
+            span(idle()),
+            lock.surface
         ));
     }
     let file = surface.split("::").next().unwrap_or(surface);

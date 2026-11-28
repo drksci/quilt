@@ -23,7 +23,11 @@ Repository = "https://github.com/drksci/quilt"
 git-quilt = "quilt.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = [
+    "pytest>=8",
+    "pytest-xdist>=3.8.0",
+    "ruff>=0.6",
+]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/quilt"]

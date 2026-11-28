@@ -185,6 +185,44 @@ fn function(repo: &str, rev: &str, mark: &Mark) -> Option<String> {
     best.map(|(_, name)| name)
 }
 
+/// What a branch did to patches that belong to other branches, one message each.
+///
+/// `head` is the branch it merges into and `tip` is its own last commit. A marker that the target
+/// also dropped is not this branch's doing.
+pub fn removed_from_others(repo: &str, name: &str, head: &str, tip: &str) -> Result<Vec<String>> {
+    let given = owners(&crate::locks::held(repo)?);
+    let start = crate::git::git(repo, &["merge-base", head, tip])?
+        .trim()
+        .to_string();
+    let was = find(repo, &start)?;
+    if was.is_empty() {
+        return Ok(vec![]);
+    }
+    let tip_ids: BTreeSet<String> = find(repo, tip)?.into_iter().map(|m| m.id).collect();
+    let mut gone: BTreeMap<String, Mark> = BTreeMap::new();
+    for m in &was {
+        if !tip_ids.contains(&m.id) {
+            gone.insert(m.id.clone(), m.clone());
+        }
+    }
+    if !gone.is_empty() {
+        let on_head: BTreeSet<String> = find(repo, head)?.into_iter().map(|m| m.id).collect();
+        gone.retain(|id, _| on_head.contains(id));
+    }
+    let mut out = Vec::new();
+    for (id, mark) in &gone {
+        if let Some(who) = owner(mark, &given)
+            && who != name
+        {
+            out.push(format!(
+                "'{name}' removed the patch {id} ({}), which belongs to '{who}'. Put its `{WORD} {id}` line back, or ask whoever started the plan to release it with `git quilt unlock --for {who}`.",
+                place(repo, &start, mark)
+            ));
+        }
+    }
+    Ok(out)
+}
+
 /// Release every patch whose marker says `for BRANCH`, on any branch. Returns their IDs.
 ///
 /// The marker is text in the source, so it is not edited. A lock held by no one is recorded

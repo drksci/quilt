@@ -125,6 +125,21 @@ def needed_outside(output: str) -> bool:
     return False
 
 
+# What a command prints when a package it needs is not installed.
+_MISSING = re.compile(
+    r"no module named|modulenotfounderror|importerror: cannot import"
+    r"|cannot find module|cannot find package|can't find crate|unresolved import"
+    r"|package [\w./@-]+ is not in (?:the )?(?:go\.mod|std)|: command not found"
+    r"|error: no matching package named",
+    re.IGNORECASE,
+)
+
+
+def missing_dependency(output: str) -> bool:
+    """Whether a failed command's output suggests that a package it needs is not installed."""
+    return _MISSING.search(output) is not None
+
+
 def run(argv: list[str]) -> int:
     """`git quilt alone -- COMMAND`: run it here, with a private localhost."""
     try:

@@ -61,6 +61,8 @@ const ROUNDS: usize = 3;
 
 pub struct Log {
     pub steps: Vec<Value>,
+    /// The plan file and its branch, to say how to resume.
+    pub plan: (String, Option<String>),
 }
 
 /// What a step's action said: text, or an exit status with what the command printed, and maybe a
@@ -649,6 +651,7 @@ pub fn run(repo: &str, path: &str, log_path: Option<&str>, merge_plan: bool) -> 
     let log = Recorder::new(log_path, repo)?;
     let finished = |log: Recorder| Log {
         steps: held(&log.steps).clone(),
+        plan: (path.to_string(), plan.name.clone()),
     };
     execute(repo, &plan, &log, merge_plan)?;
     Ok(finished(log))
@@ -656,7 +659,37 @@ pub fn run(repo: &str, path: &str, log_path: Option<&str>, merge_plan: bool) -> 
 
 fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<()> {
     let (name, check) = (plan.name.as_deref(), plan.check.as_deref());
-    let declared = plan.declare.as_deref();
+    let mut declared = plan.declare.as_deref();
+    // A fill that already merged into the plan's branch is not run again: its branch is gone and
+    // its merge is in the plan's history. The outline is there already too, and running `declare`
+    // again could write the stand-ins over what the fills put in.
+    let mut done_before: Vec<String> = Vec::new();
+    if let Some(name) = name {
+        for fill in &plan.fills {
+            if was_merged(repo, name, &fill.branch)? {
+                done_before.push(fill.branch.clone());
+            }
+        }
+    }
+    let fills: Vec<Fill> = plan
+        .fills
+        .iter()
+        .filter(|f| !done_before.contains(&f.branch))
+        .cloned()
+        .collect();
+    if let (Some(name), false) = (name, done_before.is_empty()) {
+        declared = None;
+        let said = format!(
+            "{} already merged into '{name}', so {} not run again.",
+            done_before.join(", "),
+            if done_before.len() == 1 {
+                "it is"
+            } else {
+                "they are"
+            }
+        );
+        log.step("resume", name, || Ok(Said::Text(said)), None)?;
+    }
 
     if let Some(name) = name
         && behind(repo, name)?
@@ -675,13 +708,13 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
             return Ok(());
         }
     }
-    let wanted: Vec<&String> = plan.fills.iter().flat_map(|f| f.patches.iter()).collect();
+    let wanted: Vec<&String> = fills.iter().flat_map(|f| f.patches.iter()).collect();
     if let (Some(name), None) = (name, declared) {
         // the outline was committed beforehand, so it is read, not trusted
         if !log.step(
             "outline",
             name,
-            || outlined(repo, name, &plan.fills).map(Said::Text),
+            || outlined(repo, name, &fills).map(Said::Text),
             None,
         )? {
             return Ok(());
@@ -704,7 +737,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
     {
         return Ok(());
     }
-    for fill in &plan.fills {
+    for fill in &fills {
         let mut take = fill.holes.clone();
         take.extend(
             fill.patches
@@ -742,7 +775,7 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         errors: Mutex::new(Vec::new()),
     };
     std::thread::scope(|scope| {
-        for fill in &plan.fills {
+        for fill in &fills {
             context.start(scope, &gate, fill.clone(), String::new(), 0, 0);
         }
     });
@@ -772,6 +805,27 @@ fn execute(repo: &str, plan: &Plan, log: &Recorder, merge_plan: bool) -> Result<
         )?;
     }
     Ok(())
+}
+
+/// Whether a fill's branch is gone because it was merged into the plan's branch.
+fn was_merged(repo: &str, name: &str, branch: &str) -> Result<bool> {
+    let Some(tip) = task::tip(repo, name)? else {
+        return Ok(false);
+    };
+    if task::tip(repo, branch)?.is_some() {
+        return Ok(false);
+    }
+    let into = task::parent(repo, name)?.unwrap_or_else(|| status::branch_of(repo));
+    let Some(start) = task::tip(repo, &into)? else {
+        return Ok(false);
+    };
+    let (code, said) = attempt(
+        repo,
+        &["log", "--merges", "--format=%s", &format!("{start}..{tip}")],
+        &[],
+    )?;
+    let wanted = format!("Merge branch '{branch}'");
+    Ok(code == 0 && said.lines().any(|l| l == wanted))
 }
 
 /// Whether the plan's branch is there and the main line has commits it does not.
@@ -987,22 +1041,60 @@ pub fn render(log: &Log) -> String {
             phase,
             s["who"].as_str().unwrap_or("")
         );
-        if !ok || phase == "merge" || phase == "park" {
+        if !ok || phase == "merge" || phase == "park" || phase == "resume" {
             line.push_str(&format!("\n{:27}{}", "", s["said"].as_str().unwrap_or("")));
         }
         lines.push(line);
     }
-    let failed = log
+    lines.push(String::new());
+    let failed: Vec<&Value> = log
         .steps
         .iter()
         .filter(|s| !s["ok"].as_bool().unwrap_or(false))
-        .count();
-    lines.push(String::new());
-    lines.push(if failed == 0 {
-        "Every step succeeded.".to_string()
+        .collect();
+    let Some(first) = failed.first() else {
+        lines.push("Every step succeeded.".to_string());
+        return lines.join("\n");
+    };
+    let (path, name) = &log.plan;
+    let more = if failed.len() > 1 {
+        format!(
+            " {} more did not succeed; each says what to do.",
+            failed.len() - 1
+        )
     } else {
-        format!("{failed} step(s) did not succeed. Each says what to do. Fix, then run it again.")
-    });
+        String::new()
+    };
+    let again = if path.is_empty() {
+        "the plan".to_string()
+    } else {
+        format!("`git quilt plan {path}`")
+    };
+    lines.push(format!(
+        "Stopped at the {} step for '{}'.{more} To resume, fix what it says, then run {again} again.",
+        first["phase"].as_str().unwrap_or(""),
+        first["who"].as_str().unwrap_or("")
+    ));
+    let merged: Vec<&str> = log
+        .steps
+        .iter()
+        .filter(|s| {
+            s["ok"].as_bool().unwrap_or(false)
+                && s["phase"].as_str() == Some("merge")
+                && Some(s["who"].as_str().unwrap_or("")) != name.as_deref()
+        })
+        .map(|s| s["who"].as_str().unwrap_or(""))
+        .collect();
+    if let Some(name) = name {
+        if merged.is_empty() {
+            lines.push("Every fill runs again, on the branch it has, with what it saved.".into());
+        } else {
+            lines.push(format!(
+                "Fills already merged into '{name}' ({}) are not run again. The others run again on the branches they have, with what they saved.",
+                merged.join(", ")
+            ));
+        }
+    }
     lines.join("\n")
 }
 

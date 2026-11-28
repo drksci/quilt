@@ -15,10 +15,10 @@ from pathlib import Path
 
 from . import locks, patches, view
 from . import task as tasks
-from .git import Blobs, Commit, GitError, changes, git, raw
+from .git import Blobs, Commit, GitError, attempt, changes, git, raw
 from .locks import PERSON, Lock
-from .survey import CODE, DERIVED, LIST, Report, Touched, _collides, _touched, file_kind
-from .units import units
+from .survey import CODE, DERIVED, LIST, Report, Touched, _collides, _read, _touched, file_kind
+from .units import TOP, units
 
 
 @dataclass
@@ -50,6 +50,7 @@ class Overlap:
     kind: str
     tasks: list[str]
     collides: bool  # False when the kind's rule lets both changes stand
+    verdict: str = ""  # what the merge will do, in words
 
 
 @dataclass
@@ -59,7 +60,7 @@ class Status:
     tasks: list[TaskState] = field(default_factory=list)
     overlaps: list[Overlap] = field(default_factory=list)
     locks: list[Lock] = field(default_factory=list)
-    # A function assigned to a branch is a stub: not declared yet, open, or being filled.
+    # A function assigned to a branch is a patch: not declared yet, open, or being filled.
     holes: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
@@ -89,6 +90,7 @@ def status(repo: str, only: str | None = None) -> Status:
         tasks.REFS,
     )
     touched: dict[str, Touched] = {}
+    deleted: dict[str, set[str]] = {}  # the files each branch removes
     held = locks.held(repo)
     given = patches.owners(held)
     blobs, cache = Blobs(repo), {}
@@ -104,6 +106,7 @@ def status(repo: str, only: str | None = None) -> Status:
             start = git(repo, "merge-base", under, commit).strip()
             changed = changes(repo, start, commit)
             touched[name] = _touched(Commit(commit, changed), blobs, cache, set(), Report())
+            deleted[name] = {c.path for c in changed if c.new is None}
             out.tasks.append(
                 TaskState(
                     name,
@@ -136,7 +139,7 @@ def status(repo: str, only: str | None = None) -> Status:
             mine = next((t for t in out.tasks if t.name == lock.holder), None)
             out.holes[lock.surface] = (
                 "being filled"
-                if mine and lock.surface in mine.surfaces
+                if mine and any(lock.covers(surface) for surface in mine.surfaces)
                 else "open"
                 if _exists(
                     repo,
@@ -150,6 +153,11 @@ def status(repo: str, only: str | None = None) -> Status:
         for surface in t.units:
             holders.setdefault(surface, []).append(name)
     onto = {t.name: t.onto for t in out.tasks}
+    tips = {t.name: t.commit for t in out.tasks}
+    views = {t.name: t.view for t in out.tasks}
+    code_files = set().union(*(t.code_files for t in touched.values())) if touched else set()
+    ancestors: dict[tuple[str, str], bool] = {}
+    merges: dict[tuple[str, str], set[str] | None] = {}
 
     def under(name: str) -> set[str]:
         seen: set[str] = set()
@@ -158,17 +166,58 @@ def status(repo: str, only: str | None = None) -> Status:
             name = onto[name]
         return seen
 
+    def within(n: str, m: str) -> bool:
+        """Whether branch n is part of branch m's work: its parent, or contained in it.
+
+        A branch an agent makes for itself inside its view points at, or behind, the agent's own
+        branch. Of two at the same commit the one with a view is the agent, else the first by name.
+        """
+        if n in under(m):
+            return True
+        if tips[n] == tips[m]:
+            keeper = min((n, m), key=lambda x: (views[x] is None, x))
+            return keeper == m
+        if (n, m) not in ancestors:
+            code, _ = attempt(repo, "merge-base", "--is-ancestor", tips[n], tips[m])
+            ancestors[(n, m)] = code == 0
+        return ancestors[(n, m)]
+
+    def conflicts(a: str, b: str) -> set[str] | None:
+        """The paths on which Git cannot merge two branches, or None where it cannot say."""
+        if (a, b) not in merges:
+            code, said = attempt(
+                repo, "merge-tree", "--write-tree", "--name-only", "--no-messages", tips[a], tips[b]
+            )
+            merges[(a, b)] = set(said.strip().splitlines()[1:]) if code in (0, 1) else None
+        return merges[(a, b)]
+
     for surface, names in sorted(holders.items()):
         # A branch and the branch it was started from are one line of work, not two.
-        names = [n for n in names if not any(n != m and n in under(m) for m in names)]
+        names = [n for n in names if not any(n != m and within(n, m) for m in names)]
         if len(names) < 2:
             continue
-        clash = any(
-            _collides(surface, touched[b], touched[a])
-            for i, a in enumerate(names)
-            for b in names[i + 1 :]
+        pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1 :]]
+        clash = any(_collides(surface, touched[b], touched[a]) for a, b in pairs)
+        kind = touched[names[0]].units[surface]
+        verdict = "collide" if clash else _stands(kind)
+        path = surface.partition("::")[0]
+        # Where the kind's rule is not what the merge does, ask Git: loose text in a code file is
+        # merged by Git alone, and a file one branch removes may have been renamed.
+        removed = any(path in deleted[n] for n in names) and not all(
+            path in deleted[n] for n in names
         )
-        out.overlaps.append(Overlap(surface, touched[names[0]].units[surface], names, clash))
+        if kind != DERIVED and (removed or (surface.endswith("::<top>") and path in code_files)):
+            found = [conflicts(a, b) for a, b in pairs]
+            if None not in found:
+                clash = any(path in c for c in found)
+                verdict = (
+                    "collide"
+                    if clash
+                    else "merge follows the rename"
+                    if removed
+                    else "merge is clean, as the edits are apart"
+                )
+        out.overlaps.append(Overlap(surface, kind, names, clash, verdict))
     return out
 
 
@@ -202,6 +251,55 @@ def edges_between(repo: str, old: str, new: str) -> list[str]:
     return sorted(touched.edge_changed)
 
 
+def renames(repo: str, task: str) -> dict[str, str]:
+    """The functions a branch only renamed or moved, as the old surface and the new one.
+
+    One unit removed and one added with exactly the same body (the text after the signature,
+    nested units apart), and no other removed or added unit with that body. That is as much as
+    Git can show of a rename. Anything less sure is left as a change to the old function.
+    """
+    tip = tasks.tip(repo, task)
+    onto = tasks.parent(repo, task)
+    main = str(view.main_checkout(repo))
+    under = tasks.tip(repo, onto) if onto else git(main, "rev-parse", "HEAD").strip()
+    if tip is None or not under:
+        return {}
+    start = git(repo, "merge-base", under, tip).strip()
+    gone: dict[str, list[str]] = {}
+    came: dict[str, list[str]] = {}
+    blobs, cache = Blobs(repo), {}
+    try:
+        for change in changes(repo, start, tip):
+            old = _read(change.path, change.old, blobs, cache)
+            new = _read(change.path, change.new, blobs, cache)
+            before = (old.units if old else None) or {}
+            after = (new.units if new else None) or {}
+            for name, unit in before.items():
+                if name != TOP and name not in after:
+                    gone.setdefault(unit.interior, []).append(f"{change.path}::{name}")
+            for name, unit in after.items():
+                if name != TOP and name not in before:
+                    came.setdefault(unit.interior, []).append(f"{change.path}::{name}")
+    finally:
+        blobs.close()
+    return dict(
+        sorted(
+            (was[0], came[body][0])
+            for body, was in gone.items()
+            if len(was) == 1 and len(came.get(body, [])) == 1
+        )
+    )
+
+
+def followed(repo: str, task: str, found: Status) -> dict[str, str]:
+    """Functions assigned to another branch that this branch renamed or moved, old to new."""
+    mine = next((t for t in found.tasks if t.name == task), None)
+    held = {k.surface for k in found.locks if k.by == locks.TASK and k.holder != task}
+    if mine is None or not held & set(mine.surfaces):
+        return {}
+    return {old: new for old, new in renames(repo, task).items() if old in held}
+
+
 def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
     """What stands between a task and a clean merge, each with what to do about it."""
     found = found or status(repo)
@@ -209,17 +307,31 @@ def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
     if mine is None:
         return []
     out = []
+    seen, moved = locks.last_seen(repo), followed(repo, task, found)
     for lock in found.locks:
-        hit = sorted(s for s in mine.surfaces if lock.covers(s) and lock.holder != task)
+        hit = sorted(
+            s
+            for s in mine.surfaces
+            if lock.covers(s)
+            and lock.holder != task
+            and not (lock.by == locks.TASK and s == lock.surface and s in moved)
+        )
         if hit:
             where = ", ".join(s.removesuffix("::<top>") for s in hit[:3])
             held = (
                 f"locked by {lock.holder}" if lock.by == PERSON else f"assigned to '{lock.holder}'"
             )
-            out.append(
-                f"{where} is {held}, so this branch cannot merge with that change. "
-                f"Undo it, or ask for `git quilt unlock {lock.surface}`."
-            )
+            if lock.by == locks.TASK and lock.lapsed(seen(lock.holder)):
+                then = (
+                    f"The assignment has lapsed, as '{lock.holder}' has been idle for over "
+                    f"{_age(locks.IDLE)}: take it over with `git quilt assign --for {task} "
+                    f"{lock.surface}`, or ask for `git quilt unlock {lock.surface}`."
+                )
+            else:
+                then = f"Undo it, or ask for `git quilt unlock {lock.surface}`."
+            out.append(f"{where} is {held}, so this branch cannot merge with that change. {then}")
+    into = found.head if mine.onto == found.branch else tasks.tip(repo, mine.onto) or found.head
+    out += patches.removed_from_others(repo, task, into, mine.commit)
     for o in found.overlaps:
         if o.collides and task in o.tasks:
             others = ", ".join(f"'{n}'" for n in o.tasks if n != task)
@@ -262,7 +374,7 @@ def render(s: Status) -> str:
     if s.overlaps:
         lines += ["", "overlaps"]
         for o in s.overlaps:
-            verdict = "collide" if o.collides else _stands(o.kind)
+            verdict = o.verdict or ("collide" if o.collides else _stands(o.kind))
             lines.append(
                 f"  {'!' if o.collides else '~'} {o.surface}  {', '.join(o.tasks)}  {verdict}"
             )
@@ -276,13 +388,15 @@ def _locks_section(s: Status, written: set[str]) -> list[str]:
     out = []
     holes = [k for k in s.locks if k.by != PERSON and not k.surface.startswith(patches.PATCH)]
     if holes:
-        out += ["", "stubs"]
+        out += ["", "patches"]
         out += [f"  {k.surface}  {s.holes.get(k.surface, 'open')}, for {k.holder}" for k in holes]
     text = render_locks([k for k in s.locks if k.by == PERSON])
     return out + (["", "locked by a person", text] if text else [])
 
 
-def render_locks(found: list[Lock]) -> str:
+def render_locks(found: list[Lock], seen=None) -> str:
+    """The locks, one to a line. With `seen` (see `locks.last_seen`), an assignment whose branch
+    has been idle too long is marked as lapsed, which a fresh `assign` takes over."""
     lines = []
     for lock in found:
         who = (
@@ -292,7 +406,13 @@ def render_locks(found: list[Lock]) -> str:
             if lock.by == "released"
             else f"for {lock.holder}"
         )
-        lines.append(f"  {lock.surface}  {who}, {_age(max(0, int(time.time()) - lock.since))}")
+        line = f"  {lock.surface}  {who}, {_age(max(0, int(time.time()) - lock.since))}"
+        if seen and lock.by == locks.TASK and lock.lapsed(seen(lock.holder)):
+            line += (
+                f", lapsed: idle for over {_age(locks.IDLE)}. "
+                f"`git quilt assign --for BRANCH {lock.surface}` takes it over"
+            )
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -376,7 +496,7 @@ def render_first_look(found: dict) -> str:
         "",
         "  git quilt switch BRANCH           a shell on BRANCH; no checkout is switched",
         "  git quilt run BRANCH -- COMMAND   a command, or an agent, on BRANCH",
-        "  git quilt status                  branches in flight, locks, stubs and overlaps",
+        "  git quilt status                  branches in flight, locks, patches and overlaps",
         "  git quilt merge BRANCH            merge it; the check runs if a signature changed",
         "  git quilt lock PATH               keep every branch out of a file or directory",
         "  git quilt brief                   a briefing to hand to an agent",

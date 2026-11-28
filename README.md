@@ -100,7 +100,7 @@ quilt is meant to stay out of the way, for the agent and for you.
 
 ## Against a worktree each
 
-Twenty-four cases of parallel work, each run both ways with the real output, are on the [Scenarios](https://drksci.github.io/quilt/scenarios) page. quilt handles nine, flags seven early, and does not help with the other eight; the page says which. The ones met most often:
+Twenty-five cases of parallel work, each run both ways with the real output, are on the [Scenarios](https://drksci.github.io/quilt/scenarios) page. quilt handles 13 and flags 9 early. Two behave as in Git and one, a formatter run over files others are editing, is not handled; the page says which. The ones met most often:
 
 | When | git worktree | quilt |
 |---|---|---|

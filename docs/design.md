@@ -93,7 +93,7 @@ When no patch is open, the plan's branch merges into the main line as one change
 
 ### A patch survives a rename or a move
 
-Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual.
+Any branch may rename a patch's function, move it to another file or change its signature. The marker goes with it, so `git quilt status` still lists the patch, and it is still assigned to the same branch. A signature change takes the checked path as usual. A function assigned by name (`git quilt assign --for`) has no marker, so it follows a rename only where Git can show it is the same function: one function removed and one added with exactly the same body. The merge then goes through and the assignment moves to the new name. A rename that also edits the body is refused.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/tracked-dark.svg"><img alt="One patch before and after its function is renamed and moved to another file. The quilt:patch comment moves with it, so it is still tracked and still assigned." src="img/tracked-light.svg" width="100%"></picture>
 
@@ -263,7 +263,7 @@ A lock is a ref under `refs/quilt/locks/` pointing at a small blob that names a 
 Locks do not stand in the way of an edit. They are checked when a command in a view ends, as a warning, and when a branch merges, as a refusal.
 
 - **A person's lock keeps every branch out.** `git quilt lock tests/` keeps every branch from merging a change to anything under it. This is how a specification, or the tests, are kept from being edited to fit the code. It does not lapse.
-- **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours.
+- **An assignment gives work to one branch.** `git quilt lock --for BRANCH PATH…` assigns several files or functions at once, all or none, and they need not exist yet. It is how a patch is given to the branch that will fill it. `git quilt assign` is the same command under GitHub's word. An assignment lapses after eight idle hours: `locks` marks it, and a fresh `assign` by another branch takes it over.
 
 Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
@@ -390,7 +390,7 @@ Tasks come in three shapes: disjoint work, a shared file, and a forced signature
 - A merge that changes a signature runs one full check, and such merges are serialised by it. Batching them, or selecting affected tests, may be needed.
 - Reading a change's shape from syntax misses what syntax does not show: a body that changes behaviour others rely on, or a signature in a language whose grammar yields no functions. Such a change merges unchecked.
 - Every unmerged local branch counts as in flight, so a repository with many old branches gets a noisy and slow `status`.
-- A function is identified by its name, so a rename reads as a removal and an addition.
+- A function is identified by its name, so a rename reads as a removal and an addition. The one exception is an assignment by name, which follows a rename of a function with the same body.
 - Native Windows is not supported, because `git quilt` starts commands with `sh` and takes file locks with `fcntl`; it refuses to run and says to use WSL 2. WSL 2 should give the overlay view, which is read from the kernel configuration and not run.
 - More than one repository is not designed. A change that spans repositories would need a branch in each and a merge that moves them together, and Git has no compare-and-swap across repositories.
 

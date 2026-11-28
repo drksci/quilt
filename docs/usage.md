@@ -130,7 +130,9 @@ overlaps
   ! src/search.py::clamp  c1, c2  collide
 ```
 
-A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches`.
+Each overlap says what the merge will do. A changelog or a list file merges as the union of both sides (`entries commute`) and a lockfile is regenerated, not merged. For the loose text of a code file (its imports, or functions added at the end) and for a file one branch renames while another edits it, quilt asks Git, which will do the same at merge time: `collide`, `merge is clean, as the edits are apart` or `merge follows the rename`. A branch that an agent makes for itself inside its view (`git branch spare`) is part of that agent's work and is not shown as another agent.
+
+A branch that the main line has moved past shows `2 behind`. `git quilt status --json` has the same as data, including each branch's open patches under `patches` and what the merge will do about each overlap under `verdict`. Functions assigned to a branch are listed under `patches` in the text, and under `holes` in the JSON.
 
 ## Merge a branch
 
@@ -148,6 +150,21 @@ $ git quilt merge c2
 git quilt: 'c2' and main both changed: src/search.py.
 Bring the branch up to date with `git quilt run c2 -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
 ```
+
+Two branches that both changed a lockfile (`uv.lock`, `package-lock.json`) cannot be settled by hand. The message says to bring the branch up to date, regenerate the file there with the project's own tool, commit and merge again.
+
+If the main checkout has local edits to a file the merge changes, `merge` refuses before it starts and changes nothing, as Git does:
+
+```console
+$ git quilt merge a
+git quilt: 'a' was not merged: /path/to/repo has local changes to CHANGES.md, which the merge also changes. Nothing was merged. In /path/to/repo, commit them or put them aside with `git stash`, then run `git quilt merge a` again. `git stash pop` brings put-aside changes back.
+```
+
+Local edits to other files do not stop a merge, and are left as they are.
+
+When a check runs, the message says why: `it changes clamp()` means the text before the function's body changed. That is a text comparison, so a formatter that only re-indents a signature counts as a change too. There is no rule for formatting yet (see [status](status.md#not-built)).
+
+A check that fails with `No module named ...` (or the same in another language) usually means the branch installed a dependency in its own view. The check runs in a fresh view of the merged result, which has the packages installed in the main checkout and not the branch's. Install the dependency in the main checkout with the project's own command, then merge again.
 
 The first branch to merge wins. A branch that still has an open patch assigned to it is refused:
 
@@ -216,7 +233,17 @@ In order, the plan:
 5. Merges each fill into the plan's branch as soon as it is done, without waiting for another. A fill that changes a signature is checked when it merges.
 6. Merges the plan's branch into the main line once no patch is open. The plan's `check` is run on that merge always, not only where a signature changed. The main line never carries an open patch.
 
-A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line.
+A fill that uses a signature another fill changes is run again with `{note}` set to what changed, up to three times, whichever of the two finishes first. One that had already merged is run again on a new branch from the plan's branch, which has the new signature. A fill whose command fails stops the plan: fills that finish after it are not merged, and nothing reaches the main line. The table ends by naming the step and the command to resume with:
+
+```console
+x   0.1s   0.1s  fill      fill-reset
+                           agent: tool call failed: rate limit from the model API
+
+Stopped at the fill step for 'fill-reset'. To resume, fix what it says, then run `git quilt plan limits.toml` again.
+Fills already merged into 'limits' (fill-allow) are not run again. The others run again on the branches they have, with what they saved.
+```
+
+A run again skips each fill that is already merged into the plan's branch (its `resume` row says which) and does not run `declare` again, since the stand-ins are on the branch and the merged fills' work is in them.
 
 A merge whose check fails after a clean merge is not refused at once. The check may be waiting for a fill that has not merged yet, so the fill is parked (`park` in the table), the others merge, and it is merged again. Only a fill whose check still fails with every other fill merged is refused, with the check's output, for whoever settles it.
 
@@ -269,6 +296,19 @@ Unlocked tests, held by t.
 ```
 
 `unlock --for BRANCH` releases everything assigned to that branch.
+
+A file and a function inside it cannot be given to different holders, in either order. Whichever is taken second is refused, and the message names the one in the way and the `unlock` that frees it.
+
+An assignment lapses when its branch has been idle for eight hours (`QUILT_LOCK_IDLE` sets the seconds). `locks` marks it, and it still stops a merge until another branch takes it over, which a fresh `assign` does:
+
+```console
+$ git quilt locks
+  src/search.py::clamp  for a, 9 h, lapsed: idle for over 8 h. `git quilt assign --for BRANCH src/search.py::clamp` takes it over
+$ git quilt merge b
+git quilt: src/search.py::clamp is assigned to 'a', so this branch cannot merge with that change. The assignment has lapsed, as 'a' has been idle for over 8 h: take it over with `git quilt assign --for b src/search.py::clamp`, or ask for `git quilt unlock src/search.py::clamp`.
+```
+
+A branch assigned a file or directory has filled it when it changes anything inside. A function assigned by name follows a pure rename: if a branch only renames or moves it, with the body unchanged, the merge goes through and the assignment moves to the new name. A rename that also edits the body is refused, since quilt cannot tell it from a different function.
 
 ## Clean up a view
 

@@ -77,6 +77,7 @@ def snapshot(repo: str) -> dict:
 class Log:
     def __init__(self, path: str | None, repo: str | None = None):
         self.path, self.repo, self.steps, self.zero = path, repo, [], time.perf_counter()
+        self.plan: tuple[str, str | None] = ("", None)  # the plan file and its branch, to resume
         if path:
             Path(path).write_text("")
 
@@ -157,9 +158,25 @@ ROUNDS = 3  # how many times a fill may be sent back before the plan stops
 def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = True) -> Log:
     plan, log = load(path), Log(log_path, repo)
     name, check = plan.get("name"), plan.get("check")
+    log.plan = (path, name)
     shared = bool(plan.get("shared"))
     fills = plan["fill"]
     declared = plan.get("declare")
+    # A fill that already merged into the plan's branch is not run again: its branch is gone and
+    # its merge is in the plan's history. The outline is there already too, and running `declare`
+    # again could write the stand-ins over what the fills put in.
+    done_before = [f["branch"] for f in fills if name and _was_merged(repo, name, f["branch"])]
+    if done_before:
+        fills = [f for f in fills if f["branch"] not in done_before]
+        declared = None
+        log.step(
+            "resume",
+            name,
+            lambda: (
+                f"{', '.join(done_before)} already merged into '{name}', so "
+                f"{'it is' if len(done_before) == 1 else 'they are'} not run again."
+            ),
+        )
 
     def command(
         branch: str, line: str, start: str | None, note: str = "", fill: dict | None = None
@@ -207,7 +224,7 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
     # branch as it now is, so the rule holds whichever fill finishes first.
     done: dict[str, tuple[dict, set[str], int]] = {}
     later: list = []  # the runs of fills sent back after they merged
-    pool = ThreadPoolExecutor(len(fills) * (ROUNDS + 1))
+    pool = ThreadPoolExecutor(max(1, len(fills)) * (ROUNDS + 1))
 
     def try_merge(fill, edges, words, sent, quiet=False) -> bool:
         branch, failed = fill["branch"], []
@@ -323,6 +340,19 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
             "merge", name, lambda: merge.merge(repo, name, check, always=bool(check), shared=shared)
         )
     return log
+
+
+def _was_merged(repo: str, name: str, branch: str) -> bool:
+    """Whether a fill's branch is gone because it was merged into the plan's branch."""
+    tip = tasks.tip(repo, name)
+    if tip is None or tasks.tip(repo, branch) is not None:
+        return False
+    into = tasks.parent(repo, name) or statuses._branch(repo)
+    start = tasks.tip(repo, into)
+    if start is None:
+        return False
+    code, said = attempt(repo, "log", "--merges", "--format=%s", f"{start}..{tip}")
+    return code == 0 and f"Merge branch '{branch}'" in said.splitlines()
 
 
 def _behind(repo: str, name: str) -> bool:
@@ -455,13 +485,31 @@ def render(log: Log) -> str:
         mark = " " if s["ok"] else "x"
         lines.append(
             f"{mark} {s['start']:5.1f}s {s['seconds']:5.1f}s  {s['phase']:<8}  {s['who']}"
-            + (f"\n{'':27}{s['said']}" if not s["ok"] or s["phase"] in ("merge", "park") else "")
+            + (
+                f"\n{'':27}{s['said']}"
+                if not s["ok"] or s["phase"] in ("merge", "park", "resume")
+                else ""
+            )
         )
     failed = [s for s in log.steps if not s["ok"]]
     lines.append("")
+    if not failed:
+        lines.append("Every step succeeded.")
+        return "\n".join(lines)
+    path, name = log.plan
+    first = failed[0]
+    more = f" {len(failed) - 1} more did not succeed; each says what to do." if failed[1:] else ""
+    again = f"`git quilt plan {path}`" if path else "the plan"
     lines.append(
-        "Every step succeeded."
-        if not failed
-        else f"{len(failed)} step(s) did not succeed. Each says what to do. Fix, then run it again."
+        f"Stopped at the {first['phase']} step for '{first['who']}'.{more} To resume, fix what "
+        f"it says, then run {again} again."
     )
+    merged = [s["who"] for s in log.steps if s["ok"] and s["phase"] == "merge" and s["who"] != name]
+    if name and merged:
+        lines.append(
+            f"Fills already merged into '{name}' ({', '.join(merged)}) are not run again. The "
+            "others run again on the branches they have, with what they saved."
+        )
+    elif name:
+        lines.append("Every fill runs again, on the branch it has, with what it saved.")
     return "\n".join(lines)
