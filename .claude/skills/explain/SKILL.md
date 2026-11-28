@@ -73,6 +73,10 @@ There is one palette, in `scripts/tokens.py`. Every script imports it and the pa
 
 A name on screen is one short word that anyone who has shared a branch already uses: **split** the request, **claim** a piece, a **stub** is a function with no body yet, work **lands** on main, work that an interface change has overtaken is **stale** and its agent **updates** it, and main stays **green**. The commands answer to the same words (`git quilt split`, `claim`, `land`) beside their Git-like names (`plan`, `lock`, `merge`). No joined names (`join-checked`), no branch names where "Agent 2" will do, no word the reader has to look up. A chip for something quilt does carries the mark's three colours as a stripe on its left edge, so it reads as quilt's without saying so.
 
+## Layout
+
+Rows that sit together share one grid. In a transcript every row has the same columns in the same places: who or what acted (a chip), what it acted on, how it ended (a badge), and a note that is cut with an ellipsis if it runs long. Rows have one height. Nothing is placed by eye.
+
 ## Controls
 
 How something ended is a badge: a word on a light tint of its colour (`merged`, `conflict`), in the manner of shadcn's Badge. Status colours are light and clear, never heavy or dark.

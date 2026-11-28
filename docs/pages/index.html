@@ -109,10 +109,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term { background: var(--surface); border: 1px solid var(--grid); border-radius: var(--r) var(--r) 0 0; height: 470px; overflow: auto;
   font-size: 12.5px; line-height: 1.55; padding: 12px 14px; }
 .term code, .term pre, .term .mono { font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.term .e { margin: 0 0 9px; }
+.term { --c1: 124px; --c2: 132px; }
+.term .e { margin: 0; }
+@media (max-width: 520px) { .term { --c1: 104px; --c2: 112px; } }
 .term .e.later { display: none; }
 .term .clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
-.term .ask { display: flex; justify-content: flex-end; margin: 2px 0 14px; }
+.term .ask { display: flex; justify-content: flex-end; margin: 2px 0 10px; }
 .term .ask .bubble { background: var(--panel); border-radius: 12px 12px 3px 12px; padding: 7px 12px; max-width: 88%; }
 .term .user { display: flex; flex-direction: column; align-items: flex-end; margin-top: 14px; }
 .term .user .who { font-size: 11px; color: var(--soft); margin: 0 4px 2px; }
@@ -139,8 +141,11 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 @keyframes arrive { from { opacity: 0; transform: translateY(6px); } }
 .term { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { .term .e:not(.later) { animation: none; } .term { scroll-behavior: auto; } }
-.term .agent { margin: 0 0 6px; }
-.term .agent summary { list-style: none; cursor: pointer; display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.term .agent { margin: 0; }
+.term .agent summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: var(--c1) auto minmax(0, 1fr); align-items: center; min-height: 30px; white-space: nowrap; }
+.term .agent summary .chip { justify-self: start; }
+.term .agent summary i { grid-column: 2; margin-right: 8px; }
+.term .agent summary .act { grid-column: 3; }
 .term .agent summary::-webkit-details-marker { display: none; }
 .term .agent summary .chip { font: 500 11.5px/1.5 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
 .term .agent summary svg { color: var(--soft); }
@@ -153,8 +158,12 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .term .tag { display: block; font-size: 10.5px; color: var(--soft); opacity: .8; }
 .term.one .tag { display: none; }
 .term .note { color: var(--soft); font-size: 12px; }
-.term .quilt, .term .cmd { margin: 8px 0; }
-.term .by { display: flex; align-items: center; gap: 8px; margin: 3px 0; min-width: 0; }
+.term .quilt, .term .cmd { margin: 0; }
+.term .by { display: grid; grid-template-columns: var(--c1) var(--c2) auto minmax(0, 1fr); align-items: center; min-height: 30px; min-width: 0; }
+.term .by .chip { justify-self: start; }
+.term .by b { overflow: hidden; text-overflow: ellipsis; padding-right: 8px; }
+.term .by .badge { grid-column: 3; margin-right: 8px; justify-self: start; }
+.term .by .why { grid-column: 4; }
 .term .by b { font-weight: 600; white-space: nowrap; }
 .term .by .why { color: var(--soft); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { display: inline-flex; align-items: center; gap: 4px; align-self: center; white-space: nowrap; font-size: 11.5px; font-weight: 500; line-height: 1.5; padding: 1px 8px 1px 6px;
@@ -174,7 +183,7 @@ input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 
 .snip .path span { border: 1px solid var(--grid); border-radius: var(--r); padding: 0 6px; background: var(--panel); }
 .snip .path span.bad { border-color: var(--bad); }
 .snip .path i { font-style: normal; color: var(--soft); }
-.snip { margin: 6px 0 0; border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
+.snip { margin: 2px 0 8px; border: 1px solid var(--grid); border-radius: var(--r); overflow: hidden; }
 .snip .name { font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); padding: 2px 8px; background: var(--panel); display: flex; justify-content: space-between; gap: 8px; }
 .snip .src { height: auto; max-height: 190px; border: none; border-radius: 0; font-size: 11px; padding: 4px 0; }
 .follow { display: block; width: 100%; border-radius: 0; border-width: 0 1px; border-color: var(--grid); background: var(--surface); color: var(--edit); font-size: 12px; padding: 4px; }
@@ -379,7 +388,7 @@ function events(arm) {
       seen(s);
     }
   }
-  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree add", flow: [`main → ${made.length} worktrees`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree", flow: [`main → ${made.length} copies`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
   return out.sort((x, y) => x.t - y.t);
 }
 
