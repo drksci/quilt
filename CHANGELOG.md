@@ -29,3 +29,5 @@
 - On the replay page a step that changes a file is open while it happens, showing file, function and where it went with the changed lines, and folds to one line afterwards. Selecting the line opens it again.
 - The scenario cards on the replay page lead with the repository and describe the change being made.
 - On the replay page the scenario cards only set the scene, the columns are named `quilt` and `git worktree`, and each column header shows main and every agent as a screen that lights up while it works and can be selected to follow it.
+- `git quilt merge` says what happened in one plain line: `Merged 'x' into main as 1a2b3c4d. No tests needed: no signature changed.` or `Tests passed first (`pytest`): it changes clamp().`
+- Added one set of icons beside the colour tokens (`scripts/tokens.py` writes `docs/pages/icons.svg` and `logo.svg`): the quilt mark, hole, patch, branch, merge, check, back, conflict, agent. The replay page uses them for quilt's steps, the agents in each header and a status line under each transcript. The page now shows only the run with real agents; the scripted run stays at `#scripted`.

@@ -57,5 +57,88 @@ def css() -> str:
     )
 
 
+# The icons, drawn on a 16 by 16 grid. Each takes the colour of the text around it, so
+# the place that uses one gives it a role's colour. The quilt mark alone has colours of
+# its own: three patches and one hole.
+STROKE = (
+    'fill="none" stroke="currentColor" stroke-width="1.5" '
+    'stroke-linecap="round" stroke-linejoin="round"'
+)
+
+
+def _line(d: str, more: str = "") -> str:
+    return f'<path d="{d}" {STROKE}{more}/>'
+
+
+def _dots(*at: tuple[float, float]) -> str:
+    return "".join(f'<circle cx="{x}" cy="{y}" r="1.8" {STROKE}/>' for x, y in at)
+
+
+_SPARK = (
+    "M8 1.8c.6 3.6 2.6 5.6 6.2 6.2-3.6.6-5.6 2.6-6.2 6.2"
+    "-.6-3.6-2.6-5.6-6.2-6.2 3.6-.6 5.6-2.6 6.2-6.2Z"
+)
+_STITCH = (
+    '<path d="M5 8h6M8 5v6" fill="none" stroke="var(--surface, #fff)" '
+    'stroke-width="1.2" stroke-linecap="round" stroke-dasharray="1.2 1.6"/>'
+)
+ICONS = {
+    # a hole: a signature whose body is still a placeholder
+    "hole": f'<rect x="2.5" y="2.5" width="11" height="11" rx="2.5" {STROKE} '
+    'stroke-dasharray="2.4 2"/>',
+    # a patch: a hole that has been filled
+    "patch": f'<rect x="2" y="2" width="12" height="12" rx="3" fill="currentColor"/>{_STITCH}',
+    # a branch leaving the line
+    "branch": _line("M4.5 5.5v5M11.5 6.5c0 2.5-7 1.5-7 4")
+    + _dots((4.5, 3.5), (4.5, 12.5), (11.5, 4.5)),
+    # a branch joining the line
+    "merge": _line("M4.5 5.5v5M4.5 5.5c0 3.5 3 4 5 4")
+    + _dots((4.5, 3.5), (4.5, 12.5), (11.5, 9.5)),
+    # work sent back to the agent that wrote it
+    "back": _line("M6 3.5 2.5 7 6 10.5M3 7h6.5a3 3 0 0 1 0 6H8"),
+    # two changes that cannot both stand
+    "conflict": _line("M2.5 4.5 6 8l-3.5 3.5M13.5 4.5 10 8l3.5 3.5M8 3v10"),
+    # the tests ran
+    "check": f'<circle cx="8" cy="8" r="5.8" {STROKE}/>' + _line("m5.5 8.2 1.8 1.8 3.3-3.6"),
+    # an agent
+    "agent": _line(_SPARK),
+}
+
+
+def quilt_mark(ink: dict[str, str]) -> str:
+    """Three patches and a hole. The one mark with its own colours."""
+    return (
+        f'<rect x="1" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["edit"]}"/>'
+        f'<rect x="8.6" y="1" width="6.4" height="6.4" rx="1.6" fill="{ink["merge"]}"/>'
+        f'<rect x="1" y="8.6" width="6.4" height="6.4" rx="1.6" fill="{ink["run"]}"/>'
+        f'<rect x="9.3" y="9.3" width="5" height="5" rx="1.3" fill="none" stroke="{ink["model"]}" '
+        'stroke-width="1.3" stroke-dasharray="1.8 1.5" stroke-linecap="round"/>'
+    )
+
+
+def sprite() -> str:
+    """Every icon as a symbol, for `<svg><use href="icons.svg#name"/></svg>`."""
+    roles = {role: f"var(--{role})" for role in ROLES}
+    marks = {**ICONS, "quilt": quilt_mark(roles)}
+    symbols = "\n".join(
+        f'<symbol id="{name}" viewBox="0 0 16 16">{body}</symbol>' for name, body in marks.items()
+    )
+    return (
+        "<!-- Written by scripts/tokens.py. Change the icons there. -->\n"
+        f'<svg xmlns="http://www.w3.org/2000/svg">\n{symbols}\n</svg>\n'
+    )
+
+
+def logo() -> str:
+    """The quilt mark on its own, for a README or a tab."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="64" height="64">'
+        f"{quilt_mark(INK['light'])}</svg>\n"
+    )
+
+
 if __name__ == "__main__":
-    Path(sys.argv[1]).write_text(css())
+    out = Path(sys.argv[1])
+    out.write_text(css())
+    (out.parent / "icons.svg").write_text(sprite())
+    (out.parent / "logo.svg").write_text(logo())
