@@ -40,11 +40,10 @@ Give four agents one change and they get in each other's way. The usual fix is a
 | With a worktree each | Seen in |
 |---|---|
 | Every agent gets a full copy and sets it up again | WordPress, four agents: 341 to 583 MB over seven changes, against 1 MB ([runs](https://drksci.github.io/quilt/status#wordpress-seven-real-changes-both-ways)) |
-| Every agent gets a full copy and installs the dependencies again | httpx, four agents: 94 MB, installed four times ([run](https://drksci.github.io/quilt/status#the-first-real-task-with-real-agents-and-the-rerun-with-an-outline)) |
 | Every agent adds a changelog line, and the lines collide | flask, a small task: three of four merges refused ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
 | A signature change merges cleanly and breaks its callers | flask, a small task: the main line left failing ([run](https://drksci.github.io/quilt/status#real-agents-both-ways)) |
 
-These are one run each. On the larger httpx task the worktrees had no conflict: what they cost there was the copies and the installs.
+The flask rows are one run each. On a larger httpx task the worktrees had no conflict: what they cost there was the copies and the installs.
 
 quilt keeps the one repository and goes after each of these.
 
