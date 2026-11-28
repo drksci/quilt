@@ -55,7 +55,7 @@ git quilt run fix-login -- pytest -q
 git diff main...fix-login
 ```
 
-5. Merge it. The merge is made on the current main line. If your branch changes a signature, the repository's check is run on the result first.
+5. Merge it. The merge is made on the current main line. If a signature changed, in your branch or on the main line since you began, the repository's check is run on the result first.
 
 ```bash
 git quilt merge fix-login
@@ -69,7 +69,7 @@ Nothing you write is ever refused. Problems are reported when a command ends and
 
 - **Another branch changes the same function.** The first to merge wins. If yours is second, run `git quilt run fix-login -- git merge main`, settle the conflict as in any Git merge, commit, and merge again.
 - **You changed something a person locked.** That file is not yours to change, such as a specification or a test. Undo the change, and say what you wanted changed.
-- **The check fails.** It runs only when your branch changes a signature. Nothing was merged. Bring your branch up to date with the main line, fix it there, and merge again.
+- **The check fails.** It runs only when a signature changed. Nothing was merged. Bring your branch up to date with the main line, fix it there, and merge again.
 
 ## Reading status
 
@@ -95,19 +95,31 @@ overlaps
 
 ## Splitting work between agents: holes and plugs
 
-A function's signature is a contract and its body is a hole. To hand pieces of one change to several agents:
+A function's signature is a contract and its body is a hole. To hand pieces of one change to several agents, write a plan and run it. There is no need to write tests first.
 
-1. On one branch, add every new function with its final signature and a stand-in body that the language accepts, such as raising "not implemented" or returning a fixed value. Merge that branch. Adding functions breaks nobody, so it merges without a check.
-2. Reserve each function for the branch that will fill it. The locks are taken all together or not at all.
+```toml
+name = "search"                          # the plan's branch
+declare = "sh plans/declare-search.sh"   # adds each function with its final signature and a stand-in body
+check = "pytest -q"                      # used only where a signature changed
 
-```bash
-git quilt lock --task login-form src/forms.py::LoginForm src/views.py::login
+[[fill]]
+branch = "search-index"
+holes = ["src/search.py::build_index"]
+run = "AGENT 'Fill in build_index in src/search.py. Leave its signature alone.'"
+
+[[fill]]
+branch = "search-query"
+holes = ["src/search.py::query"]
+run = "AGENT 'Fill in query in src/search.py. Leave its signature alone.'"
 ```
 
-3. Start one agent per branch. Each replaces its stand-ins with real bodies and leaves the signatures alone. Such a branch merges at once, without a check, and cannot collide with another.
-4. If a signature turns out to be wrong, change it on its own branch. That merge runs the repository's check, because it is the one kind of change that can break other branches.
+```bash
+git quilt plan search.toml
+```
 
-`git quilt status` lists each hole as not declared yet, open, or being filled. There is no need to write tests first.
+It declares the holes on the plan's branch, reserves each for its fill, runs the fills at once, merges them into the plan's branch in the order listed, and merges the plan's branch into the main line once no hole is open. A stand-in body is whatever the language accepts, such as raising "not implemented". If a signature turns out to be wrong, change it on its own branch: that merge runs the check, because it is the one kind of change that can break other branches.
+
+The same by hand: `git quilt run PLAN -- …` to declare, `git quilt lock --task FILL PATH::NAME` to reserve, `git quilt run FILL --from PLAN -- …` to fill, then `git quilt merge FILL` and `git quilt merge PLAN`.
 
 ## As tools
 

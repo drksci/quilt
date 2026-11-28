@@ -1,0 +1,1027 @@
+{
+ "repository": "pallets/flask",
+ "commit": "49943b5a",
+ "system": "Linux 6.18.44, Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "scenarios": [
+  {
+   "key": "disjoint",
+   "title": "Disjoint work",
+   "about": "Four agents each add a function to a different file. Nothing is shared.",
+   "agents": [
+    {
+     "branch": "add-1",
+     "told": "Add `_demo_1()` to `src/flask/helpers.py`."
+    },
+    {
+     "branch": "add-2",
+     "told": "Add `_demo_2()` to `src/flask/config.py`."
+    },
+    {
+     "branch": "add-3",
+     "told": "Add `_demo_3()` to `src/flask/signals.py`."
+    },
+    {
+     "branch": "add-4",
+     "told": "Add `_demo_4()` to `src/flask/logging.py`."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "add-1",
+      "start": 0.001,
+      "seconds": 0.982,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "add-2",
+      "start": 0.001,
+      "seconds": 1.009,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "add-3",
+      "start": 0.001,
+      "seconds": 1.02,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "add-4",
+      "start": 0.002,
+      "seconds": 1.027,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "fill",
+      "who": "add-1",
+      "start": 0.983,
+      "seconds": 2.511,
+      "ok": true,
+      "said": "494 passed in 1.62s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-3",
+      "start": 1.022,
+      "seconds": 2.705,
+      "ok": true,
+      "said": "494 passed in 1.70s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-4",
+      "start": 1.029,
+      "seconds": 2.783,
+      "ok": true,
+      "said": "494 passed in 1.82s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-2",
+      "start": 1.01,
+      "seconds": 2.951,
+      "ok": true,
+      "said": "494 passed in 1.89s"
+     },
+     {
+      "phase": "merge",
+      "who": "add-1",
+      "start": 4.035,
+      "seconds": 0.009,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-2",
+      "start": 4.044,
+      "seconds": 0.077,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-3",
+      "start": 4.121,
+      "seconds": 0.067,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "add-4",
+      "start": 4.189,
+      "seconds": 0.073,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.262,
+      "seconds": 1.716,
+      "ok": true,
+      "said": "494 passed in 1.35s"
+     }
+    ],
+    "wall_seconds": 4.26,
+    "disk_mb": 267,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.35s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "add-4",
+      "start": 0.002,
+      "seconds": 1.771,
+      "ok": true,
+      "said": "494 passed in 1.28s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-1",
+      "start": 0.001,
+      "seconds": 1.898,
+      "ok": true,
+      "said": "494 passed in 1.34s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-2",
+      "start": 0.001,
+      "seconds": 1.941,
+      "ok": true,
+      "said": "494 passed in 1.39s"
+     },
+     {
+      "phase": "fill",
+      "who": "add-3",
+      "start": 0.002,
+      "seconds": 2.008,
+      "ok": true,
+      "said": "494 passed in 1.37s"
+     },
+     {
+      "phase": "merge",
+      "who": "add-1",
+      "start": 2.01,
+      "seconds": 0.113,
+      "ok": true,
+      "said": "Merged task 'add-1' into main as e0952153 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "add-2",
+      "start": 2.124,
+      "seconds": 0.116,
+      "ok": true,
+      "said": "Merged task 'add-2' into main as 7be39b17 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "add-3",
+      "start": 2.24,
+      "seconds": 0.11,
+      "ok": true,
+      "said": "Merged task 'add-3' into main as c3bd586a (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "add-4",
+      "start": 2.35,
+      "seconds": 0.124,
+      "ok": true,
+      "said": "Merged task 'add-4' into main as 1d41880c (not checked: no signature changed)."
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 2.476,
+      "seconds": 1.527,
+      "ok": true,
+      "said": "494 passed in 1.17s"
+     }
+    ],
+    "wall_seconds": 2.47,
+    "disk_mb": 1,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.17s"
+   }
+  },
+  {
+   "key": "fills",
+   "title": "Four holes in one file, and one changelog",
+   "about": "A plan declares four functions with stand-in bodies in one new module. Four agents each fill one and add a changelog entry at the top of the same list.",
+   "agents": [
+    {
+     "branch": "fill-slugify",
+     "told": "Fill in `slugify` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-initials",
+     "told": "Fill in `initials` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-clamp",
+     "told": "Fill in `clamp` in `src/flask/demo_helpers.py` and add a changelog entry."
+    },
+    {
+     "branch": "fill-chunks",
+     "told": "Fill in `chunks` in `src/flask/demo_helpers.py` and add a changelog entry."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "declare",
+      "who": "helpers",
+      "start": 0.0,
+      "seconds": 0.193,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-initials",
+      "start": 0.194,
+      "seconds": 0.811,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-slugify",
+      "start": 0.194,
+      "seconds": 0.869,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-chunks",
+      "start": 0.195,
+      "seconds": 0.88,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "fill-clamp",
+      "start": 0.194,
+      "seconds": 0.893,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-chunks",
+      "start": 1.075,
+      "seconds": 2.823,
+      "ok": true,
+      "said": "494 passed in 1.78s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-slugify",
+      "start": 1.063,
+      "seconds": 2.852,
+      "ok": true,
+      "said": "494 passed in 1.73s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-initials",
+      "start": 1.005,
+      "seconds": 2.915,
+      "ok": true,
+      "said": "494 passed in 1.86s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-clamp",
+      "start": 1.087,
+      "seconds": 2.918,
+      "ok": true,
+      "said": "494 passed in 1.89s"
+     },
+     {
+      "phase": "merge",
+      "who": "helpers",
+      "start": 4.075,
+      "seconds": 0.008,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-slugify",
+      "start": 4.083,
+      "seconds": 0.008,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-initials",
+      "start": 4.092,
+      "seconds": 0.012,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "fill-initials",
+      "start": 4.104,
+      "seconds": 0.08,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-clamp",
+      "start": 4.183,
+      "seconds": 0.013,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "fill-clamp",
+      "start": 4.196,
+      "seconds": 0.075,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "fill-chunks",
+      "start": 4.271,
+      "seconds": 0.015,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "fill-chunks",
+      "start": 4.286,
+      "seconds": 0.076,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.362,
+      "seconds": 1.625,
+      "ok": true,
+      "said": "494 passed in 1.29s"
+     }
+    ],
+    "wall_seconds": 4.36,
+    "disk_mb": 270,
+    "merges_refused": 3,
+    "settled_by_hand": 3,
+    "main_passes": true,
+    "final": "494 passed in 1.29s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "declare",
+      "who": "helpers",
+      "start": 0.0,
+      "seconds": 0.154,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-slugify",
+      "start": 0.154,
+      "seconds": 0.006,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-initials",
+      "start": 0.16,
+      "seconds": 0.009,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-clamp",
+      "start": 0.169,
+      "seconds": 0.008,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "reserve",
+      "who": "fill-chunks",
+      "start": 0.178,
+      "seconds": 0.009,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "fill",
+      "who": "fill-chunks",
+      "start": 0.188,
+      "seconds": 1.745,
+      "ok": true,
+      "said": "494 passed in 1.17s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-clamp",
+      "start": 0.188,
+      "seconds": 1.835,
+      "ok": true,
+      "said": "494 passed in 1.35s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-initials",
+      "start": 0.187,
+      "seconds": 1.855,
+      "ok": true,
+      "said": "494 passed in 1.27s"
+     },
+     {
+      "phase": "fill",
+      "who": "fill-slugify",
+      "start": 0.187,
+      "seconds": 1.881,
+      "ok": true,
+      "said": "494 passed in 1.28s"
+     },
+     {
+      "phase": "merge",
+      "who": "fill-slugify",
+      "start": 2.068,
+      "seconds": 0.241,
+      "ok": true,
+      "said": "Merged task 'fill-slugify' into helpers as 3d5c1f32 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "fill-initials",
+      "start": 2.31,
+      "seconds": 0.433,
+      "ok": true,
+      "said": "Merged task 'fill-initials' into helpers as 03f3236f (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "fill-clamp",
+      "start": 2.743,
+      "seconds": 0.412,
+      "ok": true,
+      "said": "Merged task 'fill-clamp' into helpers as 31f7c05e (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "fill-chunks",
+      "start": 3.155,
+      "seconds": 0.423,
+      "ok": true,
+      "said": "Merged task 'fill-chunks' into helpers as 1295df93 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "helpers",
+      "start": 3.578,
+      "seconds": 0.183,
+      "ok": true,
+      "said": "Merged task 'helpers' into main as 311e6624 (not checked: no signature changed)."
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 3.763,
+      "seconds": 1.973,
+      "ok": true,
+      "said": "494 passed in 1.56s"
+     }
+    ],
+    "wall_seconds": 3.76,
+    "disk_mb": 1,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": true,
+    "final": "494 passed in 1.56s"
+   }
+  },
+  {
+   "key": "collision",
+   "title": "Two agents change the same function",
+   "about": "The module exists. Two agents both rewrite `clamp`, differently. Two others change other functions. All add a changelog entry.",
+   "agents": [
+    {
+     "branch": "clamp-swap",
+     "told": "Make `clamp` tolerate low > high by swapping them."
+    },
+    {
+     "branch": "clamp-raise",
+     "told": "Make `clamp` raise ValueError when low > high."
+    },
+    {
+     "branch": "slug-strip",
+     "told": "Make `slugify` strip surrounding whitespace."
+    },
+    {
+     "branch": "chunk-guard",
+     "told": "Make `chunks` return [] for an empty list."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "chunk-guard",
+      "start": 0.002,
+      "seconds": 0.922,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 1.097,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-swap",
+      "start": 0.001,
+      "seconds": 1.098,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-raise",
+      "start": 0.001,
+      "seconds": 1.1,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-raise",
+      "start": 1.101,
+      "seconds": 2.99,
+      "ok": true,
+      "said": "494 passed in 1.88s"
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 1.099,
+      "seconds": 3.005,
+      "ok": true,
+      "said": "494 passed in 2.04s"
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.924,
+      "seconds": 3.251,
+      "ok": true,
+      "said": "494 passed in 2.07s"
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-swap",
+      "start": 1.099,
+      "seconds": 3.134,
+      "ok": true,
+      "said": "494 passed in 2.12s"
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-swap",
+      "start": 4.31,
+      "seconds": 0.012,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 4.322,
+      "seconds": 0.014,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-raise",
+      "start": 4.336,
+      "seconds": 0.086,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.422,
+      "seconds": 0.014,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "slug-strip",
+      "start": 4.436,
+      "seconds": 0.068,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 4.504,
+      "seconds": 0.013,
+      "ok": false,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "settle",
+      "who": "chunk-guard",
+      "start": 4.517,
+      "seconds": 0.07,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.587,
+      "seconds": 1.774,
+      "ok": true,
+      "said": "494 passed in 1.37s"
+     }
+    ],
+    "wall_seconds": 4.59,
+    "disk_mb": 267,
+    "merges_refused": 3,
+    "settled_by_hand": 3,
+    "main_passes": true,
+    "final": "494 passed in 1.37s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "clamp-swap",
+      "start": 0.001,
+      "seconds": 1.8,
+      "ok": true,
+      "said": "494 passed in 1.25s"
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-raise",
+      "start": 0.001,
+      "seconds": 2.159,
+      "ok": true,
+      "said": "494 passed in 1.51s"
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.002,
+      "seconds": 2.163,
+      "ok": true,
+      "said": "494 passed in 1.59s"
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 2.213,
+      "ok": true,
+      "said": "494 passed in 1.63s"
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-swap",
+      "start": 2.216,
+      "seconds": 0.165,
+      "ok": true,
+      "said": "Merged task 'clamp-swap' into main as 64130777 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 2.381,
+      "seconds": 0.278,
+      "ok": false,
+      "said": "Bring the task up to date with `git quilt run clamp-raise -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again."
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 2.66,
+      "seconds": 0.364,
+      "ok": true,
+      "said": "Merged task 'slug-strip' into main as ce6d2928 (not checked: no signature changed)."
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 3.024,
+      "seconds": 0.361,
+      "ok": true,
+      "said": "Merged task 'chunk-guard' into main as 8e4f01a1 (not checked: no signature changed)."
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-raise",
+      "start": 3.387,
+      "seconds": 0.34,
+      "ok": true,
+      "said": "Automatic merge failed; fix conflicts and then commit the result."
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-raise",
+      "start": 3.726,
+      "seconds": 0.3,
+      "ok": true,
+      "said": "Merged task 'clamp-raise' into main as 09b8de37 (not checked: no signature changed)."
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.026,
+      "seconds": 1.541,
+      "ok": true,
+      "said": "494 passed in 1.20s"
+     }
+    ],
+    "wall_seconds": 4.03,
+    "disk_mb": 1,
+    "merges_refused": 1,
+    "settled_by_hand": 1,
+    "main_passes": true,
+    "final": "494 passed in 1.20s"
+   }
+  },
+  {
+   "key": "signature",
+   "title": "A signature changes under another agent's code",
+   "about": "One agent makes `clamp`'s bounds keyword-only. Another, working at the same time, adds a test that calls `clamp` the old way. Neither touches the other's files, so the two merge without a textual conflict.",
+   "agents": [
+    {
+     "branch": "clamp-kwonly",
+     "told": "Make `low` and `high` keyword-only in `clamp`."
+    },
+    {
+     "branch": "clamp-test",
+     "told": "Add a test for `clamp`."
+    },
+    {
+     "branch": "slug-strip",
+     "told": "Make `slugify` strip surrounding whitespace."
+    },
+    {
+     "branch": "chunk-guard",
+     "told": "Make `chunks` return [] for an empty list."
+    }
+   ],
+   "worktree": {
+    "steps": [
+     {
+      "phase": "workspace",
+      "who": "slug-strip",
+      "start": 0.002,
+      "seconds": 1.173,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "chunk-guard",
+      "start": 0.003,
+      "seconds": 1.178,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-kwonly",
+      "start": 0.001,
+      "seconds": 1.181,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "workspace",
+      "who": "clamp-test",
+      "start": 0.001,
+      "seconds": 1.183,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 1.174,
+      "seconds": 2.624,
+      "ok": true,
+      "said": "494 passed in 1.66s"
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-test",
+      "start": 1.184,
+      "seconds": 2.615,
+      "ok": true,
+      "said": "495 passed in 1.58s"
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 1.182,
+      "seconds": 2.758,
+      "ok": true,
+      "said": "494 passed in 1.79s"
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-kwonly",
+      "start": 1.182,
+      "seconds": 2.799,
+      "ok": true,
+      "said": "494 passed in 1.79s"
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-kwonly",
+      "start": 4.046,
+      "seconds": 0.009,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 4.055,
+      "seconds": 0.07,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.125,
+      "seconds": 0.075,
+      "ok": true,
+      "said": "Auto-merging src/flask/demo_helpers.py"
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 4.201,
+      "seconds": 0.08,
+      "ok": true,
+      "said": "Auto-merging src/flask/demo_helpers.py"
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 4.281,
+      "seconds": 1.186,
+      "ok": true,
+      "said": "1 failed, 296 passed in 0.77s"
+     }
+    ],
+    "wall_seconds": 4.28,
+    "disk_mb": 267,
+    "merges_refused": 0,
+    "settled_by_hand": 0,
+    "main_passes": false,
+    "final": "1 failed, 296 passed in 0.77s"
+   },
+   "quilt": {
+    "steps": [
+     {
+      "phase": "fill",
+      "who": "clamp-test",
+      "start": 0.001,
+      "seconds": 1.701,
+      "ok": true,
+      "said": "495 passed in 1.23s"
+     },
+     {
+      "phase": "fill",
+      "who": "slug-strip",
+      "start": 0.001,
+      "seconds": 1.701,
+      "ok": true,
+      "said": "494 passed in 1.17s"
+     },
+     {
+      "phase": "fill",
+      "who": "clamp-kwonly",
+      "start": 0.0,
+      "seconds": 1.987,
+      "ok": true,
+      "said": "494 passed in 1.41s"
+     },
+     {
+      "phase": "fill",
+      "who": "chunk-guard",
+      "start": 0.001,
+      "seconds": 1.988,
+      "ok": true,
+      "said": "494 passed in 1.52s"
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-kwonly",
+      "start": 1.99,
+      "seconds": 1.675,
+      "ok": true,
+      "said": "Merged task 'clamp-kwonly' into main as a9d1326f (checked with `.venv/bin/python -m pytest -q -x`, because it changes src/flask/demo_helpers.py::clamp)."
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 3.665,
+      "seconds": 1.29,
+      "ok": false,
+      "said": "Fix it in the task: bring it up to date with `git quilt run clamp-test -- git merge main`, run the check there, and merge again."
+     },
+     {
+      "phase": "merge",
+      "who": "slug-strip",
+      "start": 4.956,
+      "seconds": 1.652,
+      "ok": true,
+      "said": "Merged task 'slug-strip' into main as 7a80c590 (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began)."
+     },
+     {
+      "phase": "merge",
+      "who": "chunk-guard",
+      "start": 6.608,
+      "seconds": 1.929,
+      "ok": true,
+      "said": "Merged task 'chunk-guard' into main as f05fc38b (checked with `.venv/bin/python -m pytest -q -x`, because src/flask/demo_helpers.py::clamp changed on main since it began)."
+     },
+     {
+      "phase": "settle",
+      "who": "clamp-test",
+      "start": 8.539,
+      "seconds": 0.398,
+      "ok": true,
+      "said": ""
+     },
+     {
+      "phase": "merge",
+      "who": "clamp-test",
+      "start": 8.936,
+      "seconds": 0.201,
+      "ok": true,
+      "said": "Merged task 'clamp-test' into main as bf99cac7 (not checked: no signature changed)."
+     },
+     {
+      "phase": "final check",
+      "who": "main",
+      "start": 9.138,
+      "seconds": 1.434,
+      "ok": true,
+      "said": "495 passed in 1.08s"
+     }
+    ],
+    "wall_seconds": 9.14,
+    "disk_mb": 1,
+    "merges_refused": 1,
+    "settled_by_hand": 1,
+    "main_passes": true,
+    "final": "495 passed in 1.08s"
+   }
+  }
+ ]
+}

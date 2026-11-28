@@ -1,17 +1,25 @@
 """A view: a task's tree made real on disk, so that a command can run in it.
 
-The task's ref is the truth and a view is a cache of it. A view is a linked
-worktree whose files are not checked out but borrowed from the main checkout,
-so untracked dependencies and build output come along. Three tiers, finest
-first:
+The task's branch is the truth and a view is a cache of it. A view is a
+linked worktree whose files are not checked out but borrowed from the main
+checkout, so untracked dependencies and build output come
+along. Four tiers, finest first, and quilt takes the finest the machine
+supports without being told:
 
 - overlay: an overlayfs mount over the main checkout and at its path, inside
   a user and mount namespace. Linux 5.11 or later. Only the command sees the
   mount; the written layer is kept between commands.
 - clone: a copy-on-write copy of the main checkout. APFS on macOS, and Btrfs
   or XFS on Linux.
-- checkout: a plain linked worktree. Correct everywhere, and it has no
-  dependencies until the command installs them.
+- copy: a plain copy of the main checkout. Works on any filesystem, and
+  costs the time and space of the copy.
+- checkout: a plain linked worktree with no dependencies. Never chosen
+  automatically.
+
+A clone or a copy sits at a path of its own, and dependencies often record
+the absolute path they were installed at. So the main checkout's path,
+wherever a text file among the copied dependencies records it, is rewritten
+to the view's path.
 
 In each tier the tracked files are then reset to the task's commit, which
 rewrites only the files that differ from the main checkout.
@@ -22,6 +30,7 @@ This is a prototype, built to measure how long a view takes to make.
 from __future__ import annotations
 
 import contextlib
+import fcntl
 import os
 import shutil
 import subprocess
@@ -34,31 +43,34 @@ from pathlib import Path
 from . import task as tasks
 from .git import GitError, git
 
-OVERLAY, CLONE, CHECKOUT = "overlay", "clone", "checkout"
+OVERLAY, CLONE, COPY, CHECKOUT = "overlay", "clone", "copy", "checkout"
 INSIDE = "QUILT_BRANCH"  # set for every command in a view, to the branch it is on
-TIERS = (OVERLAY, CLONE, CHECKOUT)
+TIERS = (OVERLAY, CLONE, COPY, CHECKOUT)
 # The copied index was written for other inodes. Size and time are enough to tell
 # which files the reset has to rewrite.
 QUIET_STAT = ("-c", "core.checkStat=minimal", "-c", "core.trustctime=false")
 # What happens around every command in a view. The view has its task's branch
 # checked out, so Git commands in it act on that branch. On the way in, the
-# files are brought up to the branch if it moved while nobody was in the view.
-# On the way out, everything the command wrote that Git does not ignore is
-# committed to the branch. Commits the command made itself are simply there.
-# `synced` records the commit the files were last known to match.
+# tracked files are made to match the branch: it may have moved while nobody
+# was in the view, and in an overlay the files beneath may have changed when
+# something was merged. On the way out, everything the command wrote that Git
+# does not ignore is committed to the branch. Commits the command made itself
+# are simply there. `busy` exists while a command runs, so a view that was cut
+# off mid-command, or left in the middle of a merge, is recognised and kept.
 SESSION = """
 G="git -c core.checkStat=minimal -c core.trustctime=false"
-synced=$1; shift
-was=$(cat "$synced" 2>/dev/null)
-if [ -n "$QUILT_FRESH" ] || [ -z "$was" ]; then $G reset -q --hard || exit 125
-elif [ "$was" != "$($G rev-parse HEAD)" ]; then
-  if $G diff-index --quiet "$was" -- && [ -z "$($G ls-files --others --exclude-standard)" ]
-  then $G reset -q --hard || exit 125
-  else exit 124
-  fi
+synced=$1; busy=$1.busy; shift
+if [ ! -e "$busy" ]; then $G reset -q --hard || exit 125
+elif [ "$(cat "$synced" 2>/dev/null)" != "$($G rev-parse HEAD)" ]; then exit 124
 fi
-$G rev-parse HEAD > "$synced"
+: > "$busy"
 "$@"; code=$?
+merging=$($G rev-parse --git-path MERGE_HEAD); rebasing=$($G rev-parse --git-path rebase-merge)
+if [ -e "$merging" ] || [ -d "$rebasing" ]; then
+  echo "git quilt: a merge is unfinished in this view. It is left exactly as it is." >&2
+  echo "git quilt: settle it and commit, with further commands on this branch." >&2
+  exit $code
+fi
 $G add -A || exit 125
 tree=$($G write-tree) || exit 125
 if [ "$tree" != "$($G rev-parse 'HEAD^{tree}')" ]; then
@@ -66,6 +78,7 @@ if [ "$tree" != "$($G rev-parse 'HEAD^{tree}')" ]; then
   $G update-ref -m "quilt: save" HEAD "$made" || exit 125
 fi
 $G rev-parse HEAD > "$synced"
+rm -f "$busy"
 exit $code
 """
 # The overlay is mounted on the main checkout's own path, inside a user and
@@ -113,11 +126,11 @@ def pick(repo: str) -> str:
         return OVERLAY
     if _clone_works(main_checkout(repo), home):
         return CLONE
-    return CHECKOUT
+    return COPY
 
 
-def materialise(repo: str, task: str, tier: str | None = None) -> View:
-    """Make the task's view, or bring an existing one up to the task's last commit."""
+def materialise(repo: str, task: str, tier: str | None = None, start: str | None = None) -> View:
+    """Make the task's view, and its branch if new, started from `start` or the main line."""
     tasks.ref(task)
     root = views_dir(repo) / task
     marker = root / "tier"
@@ -126,6 +139,22 @@ def materialise(repo: str, task: str, tier: str | None = None) -> View:
         if tier in (None, view.tier):
             return view  # brought up to date on the way in to each command
         remove(repo, task)
+    with _one_at_a_time(repo):  # Git's config and worktree records take one writer at a time
+        return _make(repo, task, tier, start, root, marker)
+
+
+@contextlib.contextmanager
+def _one_at_a_time(repo: str):
+    home = views_dir(repo)
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / ".lock", "w") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        yield
+
+
+def _make(repo: str, task: str, tier: str | None, start: str | None, root: Path, marker: Path):
+    if marker.exists():  # another process made it while this one waited
+        return _view(repo, task, marker.read_text().strip(), root)
     tier = tier or pick(repo)
     if tier not in TIERS:
         raise GitError(f"'{tier}' is not a kind of view. Use one of: {', '.join(TIERS)}.")
@@ -134,11 +163,18 @@ def materialise(repo: str, task: str, tier: str | None = None) -> View:
     view = _view(repo, task, tier, root)
     root.mkdir(parents=True, exist_ok=True)
     # The view checks the task's branch out, and makes the branch on first use.
-    branch = [task] if tasks.tip(repo, task) else ["-b", task, tasks.base(repo)]
+    new = tasks.tip(repo, task) is None
+    if start and not new:
+        raise GitError(
+            f"Branch '{task}' exists already, so it cannot be started from '{start}'. "
+            "Leave out --from to carry on with it."
+        )
+    if start and tasks.tip(repo, start) is None:
+        raise GitError(f"There is no branch '{start}' to start from. See `git quilt status`.")
+    branch = ["-b", task, start or tasks.base(repo)] if new else [task]
     try:
         if tier == CHECKOUT:
             git(repo, "worktree", "add", "--quiet", str(view.tree), *branch)
-            _record(root, view.tree)
         else:
             # A worktree with no files: `.git` here is a file, and in an overlay it
             # hides the main checkout's `.git` directory beneath it.
@@ -149,31 +185,38 @@ def materialise(repo: str, task: str, tier: str | None = None) -> View:
             if tier == OVERLAY:
                 (root / "work").mkdir()
             else:
-                _clone_into(main, view.tree)
+                _copy_into(main, view.tree, tier)
+                _relocate(repo, main, view.tree)
                 git(str(view.tree), *QUIET_STAT, "reset", "--quiet", "--hard")
-                _record(root, view.tree)
     except (GitError, OSError, subprocess.CalledProcessError) as error:
         remove(repo, task)
         raise GitError(
             f"Could not make a {tier} view: {error}\nTry a coarser one with --tier checkout."
         ) from None
+    if start:  # Git's own record of where a branch belongs: its upstream
+        git(repo, "branch", "--quiet", f"--set-upstream-to={start}", task)
     marker.write_text(tier + "\n")
     view.made_in = time.perf_counter() - started
     return view
 
 
-def run(repo: str, task: str, argv: list[str], tier: str | None = None) -> int:
+def run(
+    repo: str, task: str, argv: list[str], tier: str | None = None, start: str | None = None
+) -> int:
     """Run a command in the task's view and return its exit status."""
-    return _spawn(repo, task, argv, tier).returncode
+    return _spawn(repo, task, argv, tier, start=start).returncode
 
 
-def run_captured(repo: str, task: str, argv: list[str], tier: str | None = None) -> tuple[int, str]:
+def run_captured(
+    repo: str, task: str, argv: list[str], tier: str | None = None, start: str | None = None
+) -> tuple[int, str]:
     """Run a command in the task's view and return its exit status and its output."""
     done = _spawn(
         repo,
         task,
         argv,
         tier,
+        start=start,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -181,8 +224,8 @@ def run_captured(repo: str, task: str, argv: list[str], tier: str | None = None)
     return done.returncode, done.stdout.decode("utf-8", "replace")
 
 
-def _spawn(repo: str, task: str, argv: list[str], tier: str | None, **pipes):
-    view = materialise(repo, task, tier)
+def _spawn(repo: str, task: str, argv: list[str], tier: str | None, start=None, **pipes):
+    view = materialise(repo, task, tier, start)
     synced = view.root / "synced"
     if os.environ.get(INSIDE):
         raise GitError(
@@ -211,10 +254,6 @@ def _spawn(repo: str, task: str, argv: list[str], tier: str | None, **pipes):
             file=sys.stderr,
         )
     return done
-
-
-def _record(root: Path, tree: Path) -> None:
-    (root / "synced").write_text(git(str(tree), "rev-parse", "HEAD"))
 
 
 def _in_overlay(repo, view, synced, argv, env, pipes):
@@ -268,16 +307,37 @@ def _clone_command() -> list[str]:
     return ["cp", "-cRp"] if sys.platform == "darwin" else ["cp", "-Rp", "--reflink=always"]
 
 
-def _clone_into(main: Path, tree: Path) -> None:
+def _copy_into(main: Path, tree: Path, tier: str) -> None:
     entries = [str(entry) for entry in main.iterdir() if entry.name != ".git"]
     if not entries:
         return
-    done = subprocess.run(
-        [*_clone_command(), *entries, str(tree)], capture_output=True, check=False
-    )
+    copy = _clone_command() if tier == CLONE else ["cp", "-Rp"]
+    done = subprocess.run([*copy, *entries, str(tree)], capture_output=True, check=False)
     if done.returncode != 0:
         why = done.stderr.decode("utf-8", "replace").strip().splitlines()
-        raise GitError(why[0] if why else "this filesystem cannot clone files")
+        raise GitError(why[0] if why else "the files could not be copied")
+
+
+def _relocate(repo: str, main: Path, tree: Path) -> int:
+    """Rewrite the main checkout's path to the view's, in the copied untracked text files."""
+    tracked = {line.split("/")[0] for line in git(repo, "ls-files").splitlines()}
+    roots = [str(e) for e in tree.iterdir() if e.name != ".git" and e.name not in tracked]
+    if not roots:
+        return 0
+    old, new = str(main).encode(), str(tree).encode()
+    found = subprocess.run(  # -I leaves binary files alone, -F takes the path literally
+        ["grep", "-rlIFZ", "-e", str(main), *roots], capture_output=True, check=False
+    ).stdout
+    count = 0
+    for name in filter(None, found.split(b"\0")):
+        path = Path(os.fsdecode(name))
+        if path.is_symlink():
+            continue
+        was = path.stat()
+        path.write_bytes(path.read_bytes().replace(old, new))
+        os.utime(path, ns=(was.st_atime_ns, was.st_mtime_ns))  # caches judge by time
+        count += 1
+    return count
 
 
 def _clone_works(main: Path, home: Path) -> bool:

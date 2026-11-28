@@ -41,13 +41,13 @@ Four properties follow, and they are the design.
 - **Nothing is refused and nothing is lost.** Every write succeeds. What a command wrote is committed to the branch when it ends. Conflicts are found when a branch merges, and reported early as warnings.
 - **Nothing is left behind.** quilt adds no file, hook or setting to the repository or to a harness. Its state is ordinary branches, a few refs under `refs/quilt/`, and a cache under `.git/quilt/`.
 
-A person or an agent needs three commands: `run` (or `switch`), `status` and `merge`.
+A person or an agent needs three commands: `run` (or `switch`), `status` and `merge`. A planned change needs one: `plan`.
 
 ## How it works
 
 ### A task is a branch
 
-`git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch from the main line if it is new. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while tasks work.
+`git quilt switch BRANCH` is `git switch` that disturbs nobody. It opens a shell on the branch, making the branch if it is new: from the main line, or with `--from OTHER` from another branch, which Git then records as its upstream. `git quilt run BRANCH -- COMMAND` runs one command there, which may be an agent. The main checkout is never switched and never written to while tasks work.
 
 Because the task is an ordinary branch, checked out in its view, everything that understands branches works without quilt's help: `git log main..BRANCH`, `git diff`, `git push`, `gh pr create`. Git itself refuses to check the branch out a second time in the main checkout.
 
@@ -55,15 +55,22 @@ Unfinished work is therefore always a commit on a named branch. This removes the
 
 ### A view is the repository, privately
 
-Tests and builds are native processes that need real files. A view is the branch's tree on disk together with the main checkout's untracked files, which is where the dependencies and build output are. It is a linked Git worktree whose files are borrowed, not checked out. There are three tiers, finest first.
+Tests and builds are native processes that need real files. A view is the branch's tree on disk together with the main checkout's untracked files, which is where the dependencies and build output are. It is a linked Git worktree whose files are borrowed, not checked out. There are four tiers, finest first.
 
 | Tier | Where | How the files arrive | Cost to make |
 |---|---|---|---|
 | overlay | Linux 5.11 or later | overlayfs mount over the main checkout, in a user and mount namespace | about 20 ms measured, independent of size |
 | clone | APFS on macOS; Btrfs and XFS on Linux | copy-on-write clone of each file | one clone per file; not measured |
-| checkout | anywhere | `git worktree add` | a checkout, then installing or building the dependencies |
+| copy | any filesystem | plain copy | 3.0 s and 223 MB for flask, measured |
+| checkout | anywhere, only when asked for | `git worktree add` | a checkout, then installing or building the dependencies |
+
+quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
 
 The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several tasks each have a mount at that one path at the same time. Two agents ran flask's 494 tests at once this way, at the same path, on different branches.
+
+A clone or a copy sits at a path of its own, and dependencies often record the absolute path they were installed at. So the main checkout's path, wherever a text file among the copied dependencies records it, is rewritten to the view's path. With that, a copied view of flask imports its own code through an editable install and passes the 494 tests. Paths inside binary files are not rewritten.
+
+No other mechanism was found that needs nothing from the platform. A sandbox for WebAssembly cannot run native build and test tools. A filesystem of quilt's own would need FUSE or an NFS mount, which is more to install and more that differs between systems, and on macOS it still could not put two views at one path.
 
 The branch is the truth and a view is a cache of it. Views live under `.git/quilt/views/`, and `git quilt clean BRANCH` deletes one without losing anything committed.
 
@@ -71,21 +78,21 @@ The branch is the truth and a view is a cache of it. Views live under `.git/quil
 
 Around every command in a view, quilt does two things.
 
-- On the way in, if the branch moved while nobody was in the view, the files are brought up to it. A view holding work that was never saved is left alone, and the command is refused with what to do.
+- On the way in, the tracked files are made to match the branch. The branch may have moved while nobody was in the view, and in an overlay the files beneath may have changed when something was merged. A view that was cut off mid-command, or left in the middle of a `git merge`, is recognised and left exactly as it is.
 - On the way out, everything the command wrote that Git does not ignore is committed to the branch. Commits the command made itself are simply there, with their own messages.
 
 Ignored files (dependencies, build output) stay in the view and are never committed. A formatter's changes and a regenerated lockfile are tracked files, so they are saved like any edit.
 
 ### Merging
 
-`git quilt merge BRANCH`, or `--merge` on `run` to do it when the command succeeds:
+`git quilt merge BRANCH`, or `--merge` on `run` to do it when the command succeeds. A branch merges into the branch it was started from, and otherwise into the main line.
 
-1. Refuses if the branch changes something locked.
-2. Merges the branch onto the current main line with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
-3. If something remains, refuses and says so: the agent runs `git merge MAIN` inside its own view and settles it as in any Git merge.
-4. If the branch changes or removes a signature, runs the repository's check command in a fresh view of the result. A branch that does not is merged without one. `--check COMMAND` runs a check whatever changed, and `--no-check` never does.
-5. Moves the main branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
-6. Brings the main checkout's files up to the branch, and removes the task's view, locks and branch.
+1. Refuses if the branch changes something locked, or still has holes reserved beneath it that are not filled.
+2. Merges the branch onto the current head of its target with `git merge-tree`, which needs no checkout. Git's three-way merge already settles changes to different parts of a file. A file that is a list of entries and still conflicts is merged as the union of both sides.
+3. If something remains, refuses and says so: the agent runs `git merge` inside its own view and settles it as in any Git merge.
+4. Decides whether a check is needed. It is when a signature changed on either side: the branch changes or removes one, or the target changed one after the branch began, so that the branch was written against the old one. Then the repository's check command is run in a fresh view of the result. Otherwise there is no check. `--always` checks regardless and `--no-check` never does.
+5. Moves the target branch with `git update-ref`, giving the old value, so the move fails if the branch changed in the meantime. Nothing has been merged until this succeeds.
+6. If the target is the main line, brings the main checkout's files up to it. Removes the task's view, locks and branch.
 
 Other tasks' unfinished work cannot affect the verdict, because it is not on the main line.
 
@@ -119,24 +126,32 @@ Locks do not stand in the way of an edit. They are checked when a command in a v
 
 Earlier drafts had every edit ask for a lock first. That needs something to intercept a write before it happens, which means hooks installed in a harness. It also blocks, where the measurements say blocking is rarely needed: under the kind rules 5.2% (flask) and 2.1% (ripgrep) of in-flight pairs collide at all, and an agent redoes one function cheaply.
 
-### Splitting work
+### A plan is a procedure
 
-quilt is not an orchestrator. Deciding how to cut a change into pieces, and which agent gets which, belongs to the person, the harness or the method in use. quilt gives that loop three things.
+Deciding how to cut a change into holes belongs to a person, an agent or the method in use. Carrying the decision out does not need judgement, so quilt does it as a fixed procedure, `git quilt plan FILE`, over a small TOML file that names the plan's branch, the command that declares the holes, and for each fill its branch, its holes and the command that fills them.
 
-- **The plan is a set of locks.** A split is valid when each piece's locks can be taken. Two pieces that need the same unit show up as a refusal at planning time.
-- **The state is `git quilt status --json`.** It lists each branch, its surfaces, the locks and the overlaps.
-- **The feedback is a message.** A warning when a command ends, or a refusal at merge, names the surface and the other branch and says what to do. The loop can pass that on, re-prompt, or re-split.
+1. Run the declare command on the plan's branch.
+2. Reserve every hole, all or none.
+3. Run every fill's command at once, each on its own branch from the plan's branch, in its own view.
+4. Merge the fills into the plan's branch, in the order the file lists them.
+5. Merge the plan's branch into the main line, if every fill merged.
 
-Not built: a way to wait for a change without polling, and a check that a branch stayed inside the surfaces planned for it.
+Nothing in it is chosen at run time. Each step is logged as a line of JSON: when it started, how long it took, whether it succeeded and the last thing it said. A refusal stops the plan before the final merge and says what to do. The commands are where an agent goes, and quilt does not know which one it is.
+
+The same procedure without a plan branch runs unrelated branches side by side and merges them into the main line.
+
+Not built: resuming a plan part-way, re-planning when a fill needs a different signature, and a check that a fill changed only what was reserved for it.
 
 ### Holes and plugs
 
 A hole is a unit that the main line already has, with a stand-in body, reserved for the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the reservation.
 
-1. **Declare.** A branch adds the units with their signatures and stand-in bodies, and merges. Adding a unit breaks nobody, so this merges unchecked. Everything else can now be written against the signatures.
+1. **Declare.** A plan branch adds the units with their signatures and stand-in bodies. It is not merged yet.
 2. **Reserve.** `git quilt lock --task BRANCH PATH::UNIT…` reserves each hole for a branch, all or none.
-3. **Fill.** Each branch replaces a stand-in with the real body, in parallel. A fill changes an interior only, so it merges unchecked and cannot collide with another fill.
-4. **Close.** Merging releases the reservation.
+3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes an interior only, so it merges into the plan branch unchecked and cannot collide with another fill.
+4. **Close.** Merging a fill releases its reservation. When none is left, the plan branch merges into the main line, as one change.
+
+So there are two levels of merge. Fills land on the plan in any order, and the plan lands on the main line once. The main line never carries a stand-in, and a plan with a hole still open is refused.
 
 `git quilt status` lists each hole as not declared yet, open, or being filled.
 
@@ -171,7 +186,7 @@ quilt sits below the agent, at the level of files and processes. It has no opini
 A process cannot be moved into a view after it has started. The overlay exists only for processes started inside it.
 
 - An agent started with `git quilt run BRANCH -- AGENT` is inside, and needs nothing else.
-- An agent that is already running, or a subagent that shares its parent's process, is outside. It changes a branch through commands (`git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE`) or through the tool server, and must not edit the checkout with its own file tools. A view with a real path (`--tier clone` or `--tier checkout`) is the other way: its directory can be edited directly.
+- An agent that is already running, or a subagent that shares its parent's process, is outside. It changes a branch through commands (`git quilt run BRANCH -- sh -c 'cat > PATH' < NEWFILE`) or through the tool server, and must not edit the checkout with its own file tools. A view with a real path (`--tier clone` or `--tier copy`) is the other way: its directory can be edited directly.
 
 This is the main limit of the approach. Whether harnesses can be made to start each subagent as its own process inside a view has not been looked at.
 
@@ -185,7 +200,7 @@ Not designed. The model is per repository. A task that spans repositories would 
 
 Derive, do not hand-write. Language detection, grammars and the definition of a unit all come from tree-sitter. Check commands come from the repository. A new language costs nothing.
 
-Start coarse and refine on evidence. Every capability has a fallback that is correct and merely less parallel: a whole file as one surface, a plain checkout where copy-on-write is missing, Git's own merge where a finer one is unbuilt, a full check where affected tests are unknown. The finer tier is built when a measurement shows the coarse one is the bottleneck.
+Start coarse and refine on evidence. Every capability has a fallback that is correct and merely less parallel: a whole file as one surface, a plain copy where copy-on-write is missing, Git's own merge where a finer one is unbuilt, a full check where affected tests are unknown. The finer tier is built when a measurement shows the coarse one is the bottleneck.
 
 Two things in earlier drafts were dropped on that rule. A splice that lifts single units between trees is not built, because Git's three-way merge already combines changes to different functions in one file, and nothing yet shows where it falls short. Locks before every edit are not built, for the reasons under Locks.
 
@@ -194,7 +209,7 @@ Two things in earlier drafts were dropped on that rule. A splice that lifts sing
 The measurements are in [status.md](status.md).
 
 - A view costs about 20 ms to make. A command in it takes about as long as in the main checkout, plus the save on the way out.
-- Merging a branch into flask takes 2.2 to 2.3 s when its 494 tests are run as the check, of which the tests are 1.4 s. A branch that changes no signature skips the check.
+- Merging a branch into flask takes 0.2 to 0.4 s when no signature changed, against 0.01 s for a plain `git merge`. When a check is needed it adds the check: 1.3 to 1.9 s for the 494 tests.
 - Surveying 500 commits takes 7.6 s for the collision counts, of which 5.6 s is tree-sitter parsing and querying in native code. Rewriting quilt in a compiled language would save at most the remaining 2 s there.
 - Starting the command takes 65 ms, against 15 ms for an empty Python process. That is paid once per command run through quilt, and not per file edit, since edits inside a view do not pass through quilt at all.
 
@@ -210,9 +225,9 @@ Scenarios come in three shapes: disjoint work, a shared surface, and a forced ed
 
 ## Known risks
 
-- The kernel documentation says that changing the lower layer of a mounted overlay is not allowed and that the result is undefined. The lower layer is the main checkout, and a merge updates its files. A branch being merged has its view removed first, and every other live view is exposed. The effect on a running view has not been tested.
+- The kernel documentation says that changing the lower layer of a mounted overlay is not allowed and that the result is undefined. The lower layer is the main checkout, and a merge into the main line updates its files. An idle view is put right the next time it is entered. A view with a command running at that moment is exposed, and the effect has not been tested.
 - A long agent session holds its mount for the whole session, which widens that window, and saves only when it ends. A crash before then leaves the work in the view's files, where the next command finds and saves it. Saving at intervals during a session is not built.
-- macOS has no mount namespace, so a clone view has a path of its own. With the view at another path on Linux, flask's editable install imported the main checkout's code. The same fault is expected on macOS for anything that records an absolute path.
+- Outside Linux a view has a path of its own. Rewriting recorded paths fixed the one case tried (an editable Python install). Paths inside binary files, and caches keyed on a hash of the path, are not fixed, and such a cache is rebuilt in the view.
 - An APFS clone is made per file. A dependency tree of 100,000 files needs 100,000 clones, and the time has not been measured.
 - Inside the overlay's namespace the command runs as user 0. Some tools refuse to run as root.
 - Unprivileged user namespaces can be switched off by a distribution or a container runtime. Where they are, the overlay tier is unavailable and the coarser tiers apply. How common that is has not been checked.

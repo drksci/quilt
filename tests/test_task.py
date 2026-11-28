@@ -24,6 +24,7 @@ def repo(tmp_path):
     git("-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "first")
     (tmp_path / "deps").mkdir()
     (tmp_path / "deps" / "lib.txt").write_text("installed\n")
+    (tmp_path / "deps" / "where.txt").write_text(f"installed at {tmp_path}/deps\n")
     return tmp_path, git
 
 
@@ -99,6 +100,10 @@ def test_a_view_shows_the_task_with_the_dependencies(repo, tier, tmp_path_factor
     assert seen[-1] == "ran"
     if tier != view.CHECKOUT:  # a plain checkout has no dependencies until they are installed
         assert seen[1] == "installed"
+    if tier in (view.CLONE, view.COPY):  # a path the dependencies recorded now leads to the view
+        tree = path / ".git" / "quilt" / "views" / "t1" / "tree"
+        assert (tree / "deps" / "where.txt").read_text() == f"installed at {tree}/deps\n"
+        assert (path / "deps" / "where.txt").read_text() == f"installed at {path}/deps\n"
     # The main checkout saw none of it.
     assert (path / "a.txt").read_text() == "one\n"
     assert not (path / "deps" / "built.txt").exists()

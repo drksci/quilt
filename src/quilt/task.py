@@ -19,7 +19,7 @@ import os
 import re
 import tempfile
 
-from .git import NULL, GitError, git, raw
+from .git import NULL, GitError, attempt, git, raw
 
 REFS = "refs/heads/"
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -42,12 +42,24 @@ def ref(task: str) -> str:
 
 def tip(repo: str, task: str) -> str | None:
     """The task's last commit, or None before its first edit."""
+    if not task:
+        return None
     try:
         return git(repo, "rev-parse", "--verify", "--quiet", ref(task) + "^{commit}").strip()
     except GitError as error:
         if str(error):
             raise
         return None
+
+
+def parent(repo: str, task: str) -> str | None:
+    """The local branch a task was started from and merges into, if it has one."""
+    code, remote = attempt(repo, "config", "--get", f"branch.{task}.remote")
+    if code != 0 or remote.strip() != ".":
+        return None
+    code, merges = attempt(repo, "config", "--get", f"branch.{task}.merge")
+    name = merges.strip().removeprefix(REFS)
+    return name if code == 0 and tip(repo, name) else None
 
 
 def base(repo: str) -> str:

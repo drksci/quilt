@@ -27,7 +27,13 @@ from .git import GitError, attempt, git, raw
 from .survey import LIST, file_kind
 
 
-def merge(repo: str, task: str, check: str | None = None, checked: bool = True) -> str:
+def merge(
+    repo: str,
+    task: str,
+    check: str | None = None,
+    checked: bool = True,
+    always: bool = False,
+) -> str:
     """Merge a task and return what happened, as text for a person or an agent."""
     if os.environ.get(view.INSIDE):
         raise GitError(
@@ -35,14 +41,16 @@ def merge(repo: str, task: str, check: str | None = None, checked: bool = True) 
             "outside it. Finish and leave; whoever started this session merges the branch."
         )
     main = str(view.main_checkout(repo))
-    code, branch = attempt(main, "symbolic-ref", "-q", "HEAD")
-    if code != 0:
+    code, line = attempt(main, "symbolic-ref", "-q", "HEAD")
+    into = tasks.parent(repo, task)
+    if into is None and code != 0:
         raise GitError(
             "The main checkout is not on a branch, so there is nothing to merge into. "
             "Check out the branch that tasks should merge to, then run this again."
         )
-    branch = branch.strip()
-    head, tip = tasks.base(repo), tasks.tip(repo, task)
+    # A branch merges into the branch it was started from, and otherwise the main line.
+    branch = tasks.REFS + into if into else line.strip()
+    head, tip = git(repo, "rev-parse", branch).strip(), tasks.tip(repo, task)
     if tip is None:
         raise GitError(
             f"There is no branch '{task}'. See what is in flight with `git quilt status`."
@@ -51,7 +59,19 @@ def merge(repo: str, task: str, check: str | None = None, checked: bool = True) 
         _finish(repo, task)
         return f"Task '{task}' was already in {_short(branch)}. Nothing to do."
 
-    blocked = [c for c in statuses.concerns(repo, task) if "cannot merge with that change" in c]
+    open_ = sorted(
+        f"{lock.surface} (for {lock.holder})"
+        for lock, _ in locks.held(repo).values()
+        if lock.by == locks.TASK and tasks.parent(repo, lock.holder) == task
+    )
+    if open_:
+        raise GitError(
+            f"'{task}' still has holes that are not filled: {', '.join(open_)}. Merge the "
+            "branches that fill them first, or release them with `git quilt unlock`."
+        )
+    mine = statuses.status(repo, only=task)
+    said = statuses.concerns(repo, task, mine)
+    blocked = [c for c in said if "cannot merge with that change" in c]
     if blocked:
         raise GitError("\n".join(blocked))
 
@@ -70,20 +90,31 @@ def merge(repo: str, task: str, check: str | None = None, checked: bool = True) 
     ).strip()
 
     # A branch that only fills bodies, adds units or adds list entries cannot undo what
-    # another branch relies on, so it merges unchecked. A changed or removed signature can,
-    # and that is where the repository's check is spent.
-    edges = next((t.edges for t in statuses.status(repo).tasks if t.name == task), [])
+    # another branch relies on, so it merges unchecked. A signature change can, from either
+    # side: when this branch changes one, or when the main line changed one after this
+    # branch began, so that the branch was written against the old one.
+    edges = next((t.edges for t in mine.tasks if t.name == task), [])
+    moved = statuses.edges_between(repo, git(repo, "merge-base", head, tip).strip(), head)
+    reason = (
+        f"it changes {', '.join(edges)}"
+        if edges
+        else f"{', '.join(moved)} changed on {_short(branch)} since it began"
+        if moved
+        else "asked for"
+    )
     if not checked:
         note = "not checked, as asked"
-    elif not check and not edges:
+    elif not (edges or moved or always):
         note = "not checked: no signature changed"
     else:
         check = check or next(iter(statuses.first_look(repo)["check_commands"]), None)
         if check:
             _check(repo, task, commit, check, _short(branch))
-            note = f"checked with `{check}`"
+            note = f"checked with `{check}`, because {reason}"
         else:
-            note = f"NOT checked, though it changes {', '.join(edges)}: no check command was found"
+            note = (
+                f"NOT checked, though {reason}: no check command was found. Name one with --check"
+            )
 
     try:
         git(repo, "update-ref", "-m", f"quilt: merge {task}", branch, commit, head)
@@ -93,7 +124,7 @@ def merge(repo: str, task: str, check: str | None = None, checked: bool = True) 
             "Run the merge again."
         ) from None
     behind = ""
-    if attempt(main, "read-tree", "-m", "-u", head, commit)[0] != 0:
+    if branch == line.strip() and attempt(main, "read-tree", "-m", "-u", head, commit)[0] != 0:
         behind = (
             f"\nThe files in {main} could not be updated because some have local changes. "
             "See them with `git status` there."

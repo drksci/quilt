@@ -1,0 +1,21 @@
+#!/bin/sh
+# Reproduce docs/benchmarks.md. Needs git and uv, and Linux for the overlay figures.
+#   scripts/bench            clone flask at the pinned commit into a temporary directory
+#   scripts/bench PATH       use a flask checkout that already has `uv sync` run in it
+set -e
+here=$(cd "$(dirname "$0")/.." && pwd)
+cd "$here" && uv sync -q
+repo=$1
+if [ -z "$repo" ]; then
+  work=$(mktemp -d)
+  repo=$work/flask
+  git clone -q https://github.com/pallets/flask "$repo"
+  git -C "$repo" checkout -q 49943b5a
+  (cd "$repo" && uv sync -q)
+fi
+git -C "$repo" config user.name bench
+git -C "$repo" config user.email bench@localhost
+mkdir -p docs/benchmarks
+.venv/bin/python scripts/bench_scenarios.py "$repo" docs/benchmarks/results.json
+.venv/bin/python scripts/bench_report.py docs/benchmarks/results.json docs/benchmarks.md
+echo "wrote docs/benchmarks.md and docs/benchmarks/results.json"
