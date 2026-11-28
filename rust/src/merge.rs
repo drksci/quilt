@@ -21,7 +21,7 @@ use crate::bail;
 use crate::error::{Error, Result};
 use crate::git::{attempt, git, git_with, raw};
 use crate::status::{self, Status};
-use crate::survey::{LIST, file_kind};
+use crate::survey::{DERIVED, LIST, file_kind};
 use crate::{locks, patches, task, view};
 
 /// Merge a task and return what happened, as text for a person or an agent.
@@ -60,7 +60,8 @@ pub fn merge(
     let Some(tip) = task::tip(repo, name)? else {
         bail!("There is no branch '{name}'. See what is in flight with `git quilt status`.");
     };
-    // A stub assigned to this branch that the branch has not changed is still a stub.
+    // A function or file assigned to this branch that it has not changed is still open. A change
+    // anywhere inside an assigned file or directory counts.
     let only = status::status(repo, Some(name))?;
     let changed = only
         .tasks
@@ -72,7 +73,7 @@ pub fn merge(
         .filter(|(lock, _)| {
             lock.by == locks::TASK
                 && lock.holder == name
-                && !changed.contains_key(&lock.surface)
+                && !changed.keys().any(|surface| lock.covers(surface))
                 && !lock.surface.starts_with(patches::PATCH)
         })
         .map(|(lock, _)| lock.surface.clone())
@@ -106,7 +107,7 @@ pub fn merge(
     open.sort();
     if !open.is_empty() {
         bail!(
-            "'{name}' still has stubs that are not filled: {}. Merge the branches that fill them first, or release each with `git quilt unlock --for BRANCH`.",
+            "'{name}' still has patches that are not filled: {}. Merge the branches that fill them first, or release each with `git quilt unlock --for BRANCH`.",
             open.join(", ")
         );
     }
@@ -120,17 +121,49 @@ pub fn merge(
         return Err(Error::new(blocked.join("\n")));
     }
 
-    let (tree, unsettled) = merged_tree(repo, &head, &tip)?;
+    let renamed = status::followed(repo, name, &mine)?;
+
+    let (tree, unsettled, derived) = merged_tree(repo, &head, &tip)?;
     if !unsettled.is_empty() {
-        bail!(
-            "'{name}' and {} both changed: {}.\nBring the branch up to date with `git quilt run {name} -- git merge {}`, settle the conflicts there as in any Git merge and commit, then merge again.",
+        let update = format!("`git quilt run {name} -- git merge {}`", short(&branch));
+        let mut said = format!(
+            "'{name}' and {} both changed: {}.\n",
             short(&branch),
-            unsettled.join(", "),
-            short(&branch)
+            unsettled.join(", ")
         );
+        let rest: Vec<&String> = unsettled.iter().filter(|p| !derived.contains(p)).collect();
+        if derived.is_empty() {
+            said.push_str(&format!(
+                "Bring the branch up to date with {update}, settle the conflicts there as in any Git merge and commit, then merge again."
+            ));
+        } else {
+            let names = derived.join(", ");
+            said.push_str(&format!(
+                "{names} {}, so a merge cannot settle {}. Bring the branch up to date with {update}, regenerate {names} there with the project's own tool (the one that wrote it), `git add` the result",
+                if derived.len() == 1 {
+                    "is a generated file"
+                } else {
+                    "are generated files"
+                },
+                if derived.len() == 1 { "it" } else { "them" }
+            ));
+            if rest.is_empty() {
+                said.push_str(", commit, then merge again.");
+            } else {
+                let rest: Vec<&str> = rest.iter().map(|p| p.as_str()).collect();
+                said.push_str(&format!(
+                    ", settle {} as in any Git merge, commit, then merge again.",
+                    rest.join(", ")
+                ));
+            }
+        }
+        return Err(Error::new(said));
     }
     if into.is_none() {
         no_patch_left(repo, name, &tree)?;
+    }
+    if branch == line.trim() {
+        local_changes(repo, name, &main, &head, &tree)?;
     }
     let identity = task::identity_env(repo);
     let message = format!("Merge branch '{name}'");
@@ -175,6 +208,12 @@ pub fn merge(
     } else {
         "asked for".to_string()
     };
+    // The signature is compared as text, so a change of layout alone counts as a change.
+    let layout = if edges.is_empty() && moved.is_empty() {
+        ""
+    } else {
+        " A signature is compared as text, so a change of layout alone counts too (no format rule is built)."
+    };
     let note = if !checked {
         "Tests skipped, as asked.".to_string()
     } else if let (Some(into), false, false) = (&into, always, within) {
@@ -191,7 +230,7 @@ pub fn merge(
         match found {
             Some(check) => {
                 run_check(repo, name, &commit, &check, short(&branch), shared)?;
-                format!("Tests passed first (`{check}`): {reason}.")
+                format!("Tests passed first (`{check}`): {reason}.{layout}")
             }
             None => format!(
                 "Tests NOT run, though {reason}: no check command was found. Name one with --check."
@@ -211,21 +250,99 @@ pub fn merge(
             short(&branch)
         );
     }
-    let mut behind = String::new();
     attempt(&main, &["update-index", "-q", "--refresh"], &[])?; // or unchanged files look changed
     if branch == line.trim()
         && attempt(&main, &["read-tree", "-m", "-u", &head, &commit], &[])?.0 != 0
     {
-        behind = format!(
-            "\nThe files in {main} could not be updated because some have local changes. See them with `git status` there."
+        // The files changed after the check above. The merge is taken back, so that the
+        // checkout and the branch are never left out of step.
+        let _ = attempt(
+            repo,
+            &[
+                "update-ref",
+                "-m",
+                &format!("quilt: undo merge {name}"),
+                &branch,
+                &head,
+                &commit,
+            ],
+            &[],
+        );
+        bail!(
+            "'{name}' was not merged: files in {main} changed while the merge was being made, so the checkout could not be brought up to date. Nothing was merged. In {main}, see them with `git status`, commit them or put them aside with `git stash`, then run `git quilt merge {name}` again."
         );
     }
     finish(repo, name)?;
+    let mut followed = String::new();
+    for (old, new) in &renamed {
+        for (lock, _) in locks::held(repo)?.values() {
+            if &lock.surface == old && lock.by == locks::TASK {
+                let moved_on = locks::take(
+                    repo,
+                    &lock.holder,
+                    std::slice::from_ref(new),
+                    locks::TASK,
+                    None,
+                )
+                .and_then(|()| locks::release(repo, Some(&lock.holder), Some(old)).map(|_| ()));
+                match moved_on {
+                    Ok(()) => followed.push_str(&format!(
+                        " {old} is now {new}; its assignment to '{}' follows it.",
+                        lock.holder
+                    )),
+                    Err(_) => followed.push_str(&format!(
+                        " {old} is now {new}. Assign it again with `git quilt assign --for {} {new}`.",
+                        lock.holder
+                    )),
+                }
+            }
+        }
+    }
     Ok(format!(
-        "Merged '{name}' into {} as {}. {note}{behind}",
+        "Merged '{name}' into {} as {}. {note}{followed}",
         short(&branch),
         &commit[..8]
     ))
+}
+
+/// Refuse, before merging, when the main checkout has edits to files the merge changes.
+fn local_changes(repo: &str, name: &str, main: &str, head: &str, tree: &str) -> Result<()> {
+    attempt(main, &["update-index", "-q", "--refresh"], &[])?;
+    let listed = |where_: &str, args: &[&str]| -> Result<BTreeSet<String>> {
+        Ok(attempt(where_, args, &[])?
+            .1
+            .split('\0')
+            .filter(|p| !p.is_empty())
+            .map(str::to_string)
+            .collect())
+    };
+    let changed = listed(repo, &["diff-tree", "-r", "-z", "--name-only", head, tree])?;
+    let edited = listed(main, &["diff-index", "-z", "--name-only", head])?;
+    let fresh = listed(main, &["ls-files", "-z", "--others", "--exclude-standard"])?;
+    let clash: Vec<&String> = changed
+        .iter()
+        .filter(|p| edited.contains(*p) || fresh.contains(*p))
+        .collect();
+    if !clash.is_empty() {
+        let stash = if changed.iter().any(|p| fresh.contains(p)) {
+            "git stash --include-untracked"
+        } else {
+            "git stash"
+        };
+        let mut listed: String = clash
+            .iter()
+            .take(5)
+            .map(|p| p.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if clash.len() > 5 {
+            listed.push_str(&format!(" and {} more", clash.len() - 5));
+        }
+        bail!(
+            "'{name}' was not merged: {main} has local changes to {listed}, which the merge also changes. Nothing was merged. In {main}, commit them or put them aside with `{stash}`, then run `git quilt merge {name}` again. `git stash pop` brings put-aside changes back."
+        );
+    }
+    Ok(())
 }
 
 /// A branch fills what it was given, and does not fill what was given to another.
@@ -252,34 +369,11 @@ fn patch_rules(repo: &str, name: &str, head: &str, tip: &str) -> Result<()> {
             patches::WORD
         );
     }
-    let start = git(repo, &["merge-base", head, tip])?.trim().to_string();
-    let was = patches::find(repo, &start)?;
-    let tip_ids: BTreeSet<String> = at_tip.iter().map(|m| m.id.clone()).collect();
-    let mut gone: std::collections::BTreeMap<String, patches::Mark> =
-        std::collections::BTreeMap::new();
-    for m in &was {
-        if !tip_ids.contains(&m.id) {
-            gone.insert(m.id.clone(), m.clone());
-        }
-    }
-    if !gone.is_empty() {
-        // a marker that the main line also dropped is not this branch's doing
-        let on_head: BTreeSet<String> = patches::find(repo, head)?
-            .into_iter()
-            .map(|m| m.id)
-            .collect();
-        gone.retain(|id, _| on_head.contains(id));
-    }
-    for (id, mark) in &gone {
-        if let Some(who) = patches::owner(mark, &given)
-            && who != name
-        {
-            bail!(
-                "'{name}' removed the patch {id} ({}), which belongs to '{who}'. Put its `{} {id}` line back, or ask whoever started the plan to release it with `git quilt unlock --for {who}`.",
-                patches::place(repo, &start, mark),
-                patches::WORD
-            );
-        }
+    if let Some(said) = patches::removed_from_others(repo, name, head, tip)?
+        .into_iter()
+        .next()
+    {
+        bail!("{said}");
     }
     Ok(())
 }
@@ -378,15 +472,29 @@ fn run_check(
         } else {
             String::new()
         };
+        let mut fix = format!(
+            "Fix it on the branch: bring it up to date with `git quilt run {name} -- git merge {branch}`, run the check there, and merge again."
+        );
+        if alone::missing_dependency(&output) {
+            // The check runs on a fresh view of the merged result. That view shares the main
+            // checkout's installed packages, not those the branch installed in its own view.
+            let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+            let mut lower = fix.clone();
+            lower.replace_range(..1, &fix[..1].to_lowercase());
+            fix = format!(
+                "The output suggests a package that is not installed. The check runs in a fresh view of the merged result, which has the packages installed in {main} and not those the branch installed in its own view. If the branch added a dependency, install it there with the project's own install command, then merge again. Otherwise {lower}"
+            );
+        }
         return Err(Error::check_failed(format!(
-            "'{name}' merges cleanly, and the check `{check}` then fails, so nothing was merged.\n{tail}\nFix it on the branch: bring it up to date with `git quilt run {name} -- git merge {branch}`, run the check there, and merge again.{hint}"
+            "'{name}' merges cleanly, and the check `{check}` then fails, so nothing was merged.\n{tail}\n{fix}{hint}"
         )));
     }
     Ok(())
 }
 
-/// The merged tree, and the paths that neither Git nor a kind rule could settle.
-fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>)> {
+/// The merged tree, the paths that neither Git nor a kind rule could settle, and which of those
+/// are generated files.
+fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>, Vec<String>)> {
     let (code, out) = attempt(
         repo,
         &[
@@ -408,13 +516,14 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
     let tree = lines.next().unwrap_or("").to_string();
     let conflicted: Vec<&str> = lines.collect();
     if code == 0 {
-        return Ok((tree, vec![]));
+        return Ok((tree, vec![], vec![]));
     }
     let start = git(repo, &["merge-base", head, tip])?.trim().to_string();
     let scratch = tempfile::tempdir()?;
     let index = scratch.path().join("index").to_string_lossy().to_string();
     let env = [("GIT_INDEX_FILE", index.as_str())];
     let mut unsettled = Vec::new();
+    let mut derived = Vec::new();
     git_with(repo, &["read-tree", &tree], None, &env)?;
     for path in conflicted {
         let sides = [
@@ -423,7 +532,13 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
             blob(repo, tip, path),
         ];
         match union(repo, path, &sides)? {
-            None => unsettled.push(path.to_string()),
+            None => {
+                unsettled.push(path.to_string());
+                let present: Vec<&[u8]> = sides.iter().flatten().map(Vec::as_slice).collect();
+                if file_kind(path, &present) == DERIVED {
+                    derived.push(path.to_string());
+                }
+            }
             Some(united) => {
                 let listing = git(repo, &["ls-tree", head, "--", path])?;
                 let mode = listing.split_whitespace().next().unwrap_or("100644");
@@ -435,7 +550,7 @@ fn merged_tree(repo: &str, head: &str, tip: &str) -> Result<(String, Vec<String>
     let written = git_with(repo, &["write-tree"], None, &env)?
         .trim()
         .to_string();
-    Ok((written, unsettled))
+    Ok((written, unsettled, derived))
 }
 
 fn blob(repo: &str, at: &str, path: &str) -> Option<Vec<u8>> {

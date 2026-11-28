@@ -53,7 +53,7 @@ struct Tier {
 
 #[derive(Subcommand)]
 enum Command {
-    /// show branches in flight, locks, stubs, and where branches overlap
+    /// show branches in flight, locks, patches, and where branches overlap
     Status {
         /// print it as JSON
         #[arg(long)]
@@ -133,7 +133,7 @@ enum Command {
         #[arg(long)]
         shared: bool,
     },
-    /// run a plan file: declare stubs, fill them in parallel, merge
+    /// run a plan file: declare patches, fill them in parallel, merge
     Plan {
         file: String,
         /// write each step as a line of JSON
@@ -291,7 +291,8 @@ fn dispatch(cli: Cli) -> Result<i32> {
                 .iter()
                 .map(|s| s.trim_end_matches('/').to_string())
                 .collect();
-            locks::take(repo, &holder, &trimmed, by, None)?;
+            let seen = locks::last_seen(repo);
+            locks::take(repo, &holder, &trimmed, by, Some(&seen))?;
             for s in &surface {
                 if task.is_some() {
                     out::line(&format!("Assigned {s} to {holder}."));
@@ -308,7 +309,8 @@ fn dispatch(cli: Cli) -> Result<i32> {
             if json {
                 out::json(&found);
             } else {
-                let text = status::render_locks(&found);
+                let seen = locks::last_seen(repo);
+                let text = status::render_locks(&found, Some(&seen));
                 out::line(if text.is_empty() { "no locks" } else { &text });
             }
         }

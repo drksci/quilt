@@ -5,29 +5,30 @@ Each case below was run twice on a small throwaway repository, once with a `git 
 | # | Scenario | git worktree | quilt | State |
 |---|---|---|---|---|
 | 1 | Two agents fill the same patch | Conflict at the second merge | Shown in `status` while they work; the second updates, then merges | flagged |
-| 2 | An agent removes another agent's patch | Merges; the marker is gone | Merge refused, naming the patch | handled |
+| 2 | An agent removes another agent's patch | Merges; the marker is gone | Warned when the run ends; merge refused, naming the patch | handled |
 | 3 | An agent says done and leaves the stand-in | Merges; the stand-in ships | Merge refused until the patch is filled | handled |
-| 4 | The function holding a patch is renamed or moved | A comment in a file; an early fill conflicts | Patch found at its new place; an early fill conflicts as in Git | handled |
+| 4 | The function holding a patch is renamed or moved | A comment in a file; an early fill conflicts | Patch found at its new place; a function assigned by name follows a pure rename; an early fill conflicts as in Git | handled |
 | 5 | A signature changes under another branch's caller | Both merge; the main line fails | Checks run first; the second merge is refused | handled |
 | 6 | The main line's signature changed after a branch began | Merges; the main line fails | Same refusal; update, fix, merge | handled |
 | 7a | Every agent adds a changelog line; two add a dependency | Conflict in each file | Union of both sides | handled |
 | 7b | Two agents add an import to one file | Conflict | Conflict, shown early in `status` | flagged |
-| 8 | Two agents change a lockfile | Conflict | Conflict; the lockfile is not regenerated | not handled |
+| 8 | Two agents change a lockfile | Conflict | Conflict; the message says to regenerate the lockfile and names it | flagged |
 | 9 | Two agents create the same new file | add/add conflict | Shown early; merge refused with a next step | flagged |
-| 10 | One agent deletes or renames a file another edits | Delete conflicts; a rename is followed | Same results; `status` also marks the rename as a collision | flagged |
+| 10 | One agent deletes or renames a file another edits | Delete conflicts; a rename is followed | Same results; `status` says the rename merges | flagged |
 | 11 | An agent is killed mid-work | Edits stay as files in the worktree, uncommitted | Saved to the branch; saved by the next command if `git quilt` died too | handled |
-| 12 | An agent abandons its branch | A directory and a branch stay | A view, a branch and an assignment stay; `clean` and `unlock` remove them | flagged |
-| 13 | An agent installs a dependency in its view | Each worktree installs its own | Others and the main checkout do not see it, before or after merge | not handled |
-| 14 | Tests need the same port or database file | Shared port and path collide | Same | same as Git |
+| 12 | An agent abandons its branch | A directory and a branch stay | A view, a branch and an assignment stay; `locks` marks it lapsed and a fresh `assign` takes it over | flagged |
+| 13 | An agent installs a dependency in its view | Each worktree installs its own | Others and the main checkout do not see it; the merge check says to install it in the main checkout | flagged |
+| 14a | Tests need the same port | Shared port collides | `git quilt alone` gives each test run a private `localhost` | handled |
+| 14b | Tests need the same file outside the repository | Shared path collides | Same | same as Git |
 | 15 | An agent runs a formatter over others' files | Conflicts | Shown early; conflicts, and no format-only rule | not handled |
 | 16 | Two agents change the same binary file | Binary conflict | Shown early; merge refused with a next step | flagged |
-| 17 | An agent runs git itself in its view | Works; `main` is refused | Works; `main` is refused; its own branches show as agents | same as Git |
-| 18 | A person edits the main checkout, then a merge is made | Merge refused before it starts | Merge goes through; the main checkout files are not brought up to date | flagged |
-| 19 | A plan stops part-way | No plan; a script of your own | Stops at the failed fill; resume by hand, nothing re-runs for you | not handled |
-| 20 | A file and a function in it are assigned to different agents | Nothing to assign | Refused one way round, accepted the other | not handled |
+| 17 | An agent runs git itself in its view | Works; `main` is refused | Works; `main` is refused; its own branches are not counted as agents | same as Git |
+| 18 | A person edits the main checkout, then a merge is made | Merge refused before it starts | Merge refused before it starts, with the next step, when the edit touches what it changes | handled |
+| 19 | A plan stops part-way | No plan; a script of your own | Stops naming the step and the command to resume; a re-run skips fills already merged | handled |
+| 20 | A file and a function in it are assigned to different agents | Nothing to assign | Refused in either order, with the next step | handled |
 | 21 | Disk and set-up time for N agents | A copy and an install each | 1 MB and 0.3 s for four on ripgrep, against 1,616 MB and 33.2 s | handled |
 | 22 | An agent edits a file a person locked | Nothing stops it | Merge refused | handled |
-| 23 | Two agents add a function at the end of one file | Conflict | Conflict; `status` says the additions commute | same as Git |
+| 23 | Two agents add a function at the end of one file | Conflict | Conflict, shown early in `status` | flagged |
 
 State says who has to act:
 
@@ -36,7 +37,7 @@ State says who has to act:
 - **same as Git**: quilt neither helps nor gets in the way.
 - **not handled**: a gap; the problem stays, or the advice quilt gives does not fit.
 
-The quilt output is from commit `8c73c48` with other workers' uncommitted changes to the plan code in the working tree, so `plan` may differ from [usage](usage.md) and [how it works](design.md); hashes and timings differ on every run.
+The quilt output is from commit `b887319` with the changes made for these cases still uncommitted in the working tree, so it is what the next commit will do; hashes and timings differ on every run.
 
 ## Same code
 
@@ -56,6 +57,7 @@ CONFLICT (content): Merge conflict in src/cache.py
 ```console
 $ git quilt run agent-b -- …
 git quilt: src/cache.py::put is assigned to 'agent-a', so this branch cannot merge with that change. Undo it, or ask for `git quilt unlock src/cache.py::put`.
+git quilt: 'agent-b' removed the patch cache-put-ttl (src/cache.py::put), which belongs to 'agent-a'. Put its `quilt:patch cache-put-ttl` line back, or ask whoever started the plan to release it with `git quilt unlock --for agent-a`.
 git quilt: src/cache.py::put is also changed by 'agent-a'. The first to merge wins, and the other updates its branch with `git merge` inside its view.
 $ git quilt status
 overlaps
@@ -65,7 +67,7 @@ git quilt: 'agent-b' and plan both changed: src/cache.py.
 Bring the branch up to date with `git quilt run agent-b -- git merge plan`, settle the conflicts there as in any Git merge and commit, then merge again.
 ```
 
-*What to do:* Settle it in the second agent's view, as in any Git merge (`git quilt run agent-b -- git merge plan`), then merge again. To prevent it, assign the patch to one agent with `git quilt assign --for agent-a src/cache.py::put`; the first message above is that assignment warning agent B.
+*What to do:* Settle it in the second agent's view, as in any Git merge (`git quilt run agent-b -- git merge plan`), then merge again. To prevent it, assign the patch to one agent with `git quilt assign --for agent-a src/cache.py::put`; the first message above is that assignment warning agent B, and the last is the overlap warning.
 
 ### 2. An agent removes a patch assigned to another agent
 
@@ -84,11 +86,13 @@ $ git grep -n quilt:patch
 **quilt**
 
 ```console
+$ git quilt run agent-b --from plan -- …
+git quilt: 'agent-b' removed the patch cache-put-ttl (src/cache.py::put), which belongs to 'agent-a'. Put its `quilt:patch cache-put-ttl` line back, or ask whoever started the plan to release it with `git quilt unlock --for agent-a`.
 $ git quilt merge agent-b
 git quilt: 'agent-b' removed the patch cache-put-ttl (src/cache.py::put), which belongs to 'agent-a'. Put its `quilt:patch cache-put-ttl` line back, or ask whoever started the plan to release it with `git quilt unlock --for agent-a`.
 ```
 
-*What to do:* Put the `quilt:patch cache-put-ttl` line back, or release the patch with `git quilt unlock --for agent-a`. The run itself prints no warning; the refusal comes at merge.
+*What to do:* Put the `quilt:patch cache-put-ttl` line back, or release the patch with `git quilt unlock --for agent-a`. The run warns as it ends, and the merge refuses.
 
 ### 3. An agent says it is done but leaves the stand-in
 
@@ -111,9 +115,9 @@ NotImplementedError
 $ git quilt run agent-a --from plan --merge -- …
 git quilt: 'agent-a' was to fill the patch cache-evict (src/cache.py::evict) and its marker is still there, so it is not filled. Replace the stand-in body and delete the `quilt:patch ...` line, or release it with `git quilt unlock --for agent-a` if it is no longer wanted.
 $ git quilt merge agent-a   # after the agent really fills it
-Merged 'agent-a' into plan as c0af5436. No tests needed: 'plan' is checked when it merges into the main line.
+Merged 'agent-a' into plan as 141dbff8. No tests needed: 'plan' is checked when it merges into the main line.
 $ git quilt merge plan
-Merged 'plan' into main as 0f9d228a. Tests passed first (`./check`): it changes evict().
+Merged 'plan' into main as 388f4972. Tests passed first (`./check`): it changes evict(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
 ```
 
 *What to do:* Replace the stand-in body and delete the marker line, then merge again.
@@ -139,16 +143,23 @@ $ git quilt status
 $ git quilt merge agent-a
 git quilt: 'agent-a' and plan both changed: src/cache.py.
 $ git quilt merge agent-a   # after it updates and fills the patch in store.py
-Merged 'agent-a' into plan as 54258564. No tests needed: 'plan' is checked when it merges into the main line.
+Merged 'agent-a' into plan as 3b01f60e. No tests needed: 'plan' is checked when it merges into the main line.
 $ git quilt merge plan
-Merged 'plan' into main as 49e681dd. No tests needed: no signature changed.
+Merged 'plan' into main as 534adcac. No tests needed: no signature changed.
+# a function assigned by name, in a fresh repository
+$ git quilt merge agent-d   # a pure rename of evict()
+Merged 'agent-d' into main as 83082b26. Tests passed first (`./check`): it changes evict(). A signature is compared as text, so a change of layout alone counts too (no format rule is built). src/cache.py::evict is now src/cache.py::remove; its assignment to 'agent-a' follows it.
+$ git quilt locks
+  src/cache.py::remove  for agent-a, 0 s
+$ git quilt merge agent-e   # a rename that also edits get()
+git quilt: src/cache.py::get is assigned to 'agent-a', so this branch cannot merge with that change. Undo it, or ask for `git quilt unlock src/cache.py::get`.
 ```
 
-*What to do:* The marker moved with the function, so the patch is still found and still assigned. An agent that filled the old place conflicts exactly as in Git and updates its branch. Mark a patch with its `quilt:patch` comment, not `git quilt assign --for` on its name: a pure rename of an assigned name is refused (`src/cache.py::put is assigned to 'agent-a', so this branch cannot merge with that change`).
+*What to do:* The marker moved with the function, so the patch is still found and still assigned. An agent that filled the old place conflicts exactly as in Git and updates its branch. A function assigned by name (`git quilt assign --for`) has no marker. It follows a pure rename, where one function was removed and one added with exactly the same body: the merge goes through and the assignment moves to the new name. A rename that also edits the body is refused, since quilt cannot tell it from a different function; the agent undoes the edit, or asks for `git quilt unlock`.
 
 ### 20. A file is assigned to one agent and a function in it to another
 
-A person assigns `src/cache.py` to agent A and `src/cache.py::evict` to agent B.
+A person assigns `src/cache.py` to agent A and `src/cache.py::evict` to agent B, in either order.
 
 **git worktree**
 
@@ -161,16 +172,15 @@ A person assigns `src/cache.py` to agent A and `src/cache.py::evict` to agent B.
 ```console
 $ git quilt assign --for agent-b src/cache.py::evict   # the file was assigned first
 git quilt: src/cache.py::evict (inside src/cache.py) is assigned to 'agent-a'. Choose another function or file, or see that branch's version with `git show agent-a:src/cache.py`.
-$ git quilt assign --for agent-b src/cache.py::evict   # the function was assigned first
-Assigned src/cache.py::evict to agent-b.
-$ git quilt assign --for agent-a src/cache.py
-Assigned src/cache.py to agent-a.
+$ git quilt assign --for agent-a src/cache.py   # the function was assigned first
+git quilt: src/cache.py cannot be assigned as a whole: src/cache.py::evict in it is assigned to 'agent-b'. Assign the other functions in it one at a time, or release it with `git quilt unlock src/cache.py::evict` and then assign src/cache.py.
 $ git quilt locks
-  src/cache.py  for agent-a, 0 s
   src/cache.py::evict  for agent-b, 0 s
+$ git quilt merge agent-a   # the whole file, after it edits put()
+Merged 'agent-a' into main as f75ebd8d. No tests needed: no signature changed.
 ```
 
-*What to do:* Assign the file first, or only assign functions. Assigned in the other order, both hold overlapping work and quilt says nothing. A branch assigned a whole file is also refused at merge with `has not changed it` even after editing it (see the list at the end of this page's report).
+*What to do:* Both orders are refused, and the message names the assignment in the way and the `unlock` that frees it. Assign the file, or its functions one by one. A branch assigned a whole file has filled it when it changes anything in the file.
 
 ### 22. An agent edits a file a person has locked
 
@@ -218,13 +228,13 @@ TypeError: get() takes 1 positional argument but 2 were given
 
 ```console
 $ git quilt merge agent-a
-Merged 'agent-a' into main as ef9ba41c. Tests passed first (`./check`): it changes get().
+Merged 'agent-a' into main as 1d62be13. Tests passed first (`./check`): it changes get(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
 $ git quilt merge agent-b
 git quilt: 'agent-b' merges cleanly, and the check `./check` then fails, so nothing was merged.
 TypeError: get() takes 1 positional argument but 2 were given
 Fix it on the branch: bring it up to date with `git quilt run agent-b -- git merge main`, run the check there, and merge again.
 $ git quilt merge agent-b   # after it updates and fixes the call
-Merged 'agent-b' into main as 0e079823. Tests passed first (`./check`): get() changed on main since it began.
+Merged 'agent-b' into main as cd9141e1. Tests passed first (`./check`): get() changed on main since it began. A signature is compared as text, so a change of layout alone counts too (no format rule is built).
 ```
 
 *What to do:* Agent B runs `git quilt run agent-b -- git merge main`, fixes the call, and merges again.
@@ -246,7 +256,7 @@ TypeError: get() takes 1 positional argument but 2 were given
 
 ```console
 $ git quilt status
-└─ agent-b  1 edit, 2 files, idle 1 s, 1 behind, overlay view
+└─ agent-b  1 edit, 2 files, idle 0 s, 1 behind, overlay view
 $ git quilt merge agent-b
 git quilt: 'agent-b' merges cleanly, and the check `./check` then fails, so nothing was merged.
 TypeError: get() takes 1 positional argument but 2 were given
@@ -279,7 +289,7 @@ overlaps
   ~ CHANGES.md::<top>  agent-a, agent-b, agent-c  entries commute
   ~ requirements.txt::<top>  agent-a, agent-b  entries commute
 $ git quilt merge agent-a; git quilt merge agent-b; git quilt merge agent-c
-Merged 'agent-c' into main as 91130257. No tests needed: no signature changed.
+Merged 'agent-c' into main as d8d08ed6. No tests needed: no signature changed.
 $ cat CHANGES.md requirements.txt
 - cache: keep a ttl with each entry
 - cache: evict returns nothing for a missing key
@@ -331,13 +341,13 @@ CONFLICT (content): Merge conflict in src/cache.py
 ```console
 $ git quilt status
 overlaps
-  ~ src/cache.py::<top>  agent-a, agent-b  entries commute
+  ! src/cache.py::<top>  agent-a, agent-b  collide
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: src/cache.py.
 Bring the branch up to date with `git quilt run agent-b -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
 ```
 
-*What to do:* As in Git: update the second branch and keep both functions. The `~ entries commute` line is wrong for code, and the merge does conflict.
+*What to do:* As in Git: update the second branch and keep both functions. `status` asks Git what the merge will do for the loose text of a code file, so it now says `collide`, and the merge conflicts as it said.
 
 ### 8. Two agents change a lockfile
 
@@ -360,10 +370,10 @@ overlaps
   ~ uv.lock  agent-a, agent-b  regenerated, not merged
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: uv.lock.
-Bring the branch up to date with `git quilt run agent-b -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
+uv.lock is a generated file, so a merge cannot settle it. Bring the branch up to date with `git quilt run agent-b -- git merge main`, regenerate uv.lock there with the project's own tool (the one that wrote it), `git add` the result, commit, then merge again.
 ```
 
-*What to do:* Take either side of `uv.lock` and run the package manager's lock command. quilt does not regenerate it, and its message says to settle it as a text merge, which is the wrong advice for a lockfile.
+*What to do:* Do what the message says: update the branch, regenerate `uv.lock` there with the package manager's lock command, commit and merge again. quilt does not run the tool.
 
 ### 9. Two agents create the same new file
 
@@ -380,9 +390,11 @@ CONFLICT (add/add): Merge conflict in src/ratelimit.py
 
 ```console
 $ git quilt run agent-b -- …
+git quilt: src/ratelimit.py::<top> is also changed by 'agent-a'. The first to merge wins, and the other updates its branch with `git merge` inside its view.
 git quilt: src/ratelimit.py::allow is also changed by 'agent-a'. The first to merge wins, and the other updates its branch with `git merge` inside its view.
 $ git quilt status
 overlaps
+  ! src/ratelimit.py::<top>  agent-a, agent-b  collide
   ! src/ratelimit.py::allow  agent-a, agent-b  collide
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: src/ratelimit.py.
@@ -415,15 +427,15 @@ git quilt: 'agent-b' and main both changed: src/legacy.py.
 Bring the branch up to date with `git quilt run agent-b -- git merge main`, settle the conflicts there as in any Git merge and commit, then merge again.
 $ git quilt status   # the rename
 overlaps
-  ! src/keys.py::<top>  agent-c, agent-d  collide
+  ~ src/keys.py::<top>  agent-c, agent-d  merge follows the rename
 $ git quilt merge agent-d   # after the rename
-Merged 'agent-d' into main as 723eb015. Tests passed first (`./check`): make_key() changed on main since it began.
+Merged 'agent-d' into main as e96ef988. Tests passed first (`./check`): make_key() changed on main since it began. A signature is compared as text, so a change of layout alone counts too (no format rule is built).
 $ cat src/cache_keys.py
 MAX_PARTS = 8
     return ":".join(parts[:MAX_PARTS])
 ```
 
-*What to do:* For a delete, decide whether the file is wanted and settle it in the editing agent's view. A rename needs nothing, though `status` marks it as a collision.
+*What to do:* For a delete, decide whether the file is wanted and settle it in the editing agent's view. A rename needs nothing: `status` asks Git, and says the merge follows it.
 
 ### 15. One agent runs a formatter over files others are editing
 
@@ -446,12 +458,12 @@ overlaps
   ! src/cache.py::evict  agent-a, agent-c  collide
   ! src/cache.py::put  agent-a, agent-b  collide
 $ git quilt merge agent-a
-Merged 'agent-a' into main as e02a211a. Tests passed first (`./check`): it changes evict(), get(), put().
+Merged 'agent-a' into main as 66f965af. Tests passed first (`./check`): it changes evict(), get(), put(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
 $ git quilt merge agent-b
 git quilt: 'agent-b' and main both changed: src/cache.py.
 ```
 
-*What to do:* Run the formatter alone, on a quiet main line, and merge it first. quilt does not treat a format-only change differently: every function it re-indents counts as changed, as the checks it ran on the formatter's own merge show.
+*What to do:* Run the formatter alone, on a quiet main line, and merge it first. quilt does not treat a format-only change differently: it compares each signature as text, so every function the formatter re-indents counts as changed, and the message after the check says so. A rule for formatting is not built.
 
 ### 16. Two agents change the same binary file
 
@@ -493,7 +505,7 @@ $ git status -sb   # in the worktree
  M CHANGES.md
  M src/cache.py
 $ git branch -v
-+ agent-a 67fed83 seed   # no commit: the edits are only files in the worktree
++ agent-a 478fb6d seed   # no commit: the edits are only files in the worktree
 ```
 
 **quilt**
@@ -501,15 +513,15 @@ $ git branch -v
 ```console
 # the command is killed
 $ git log --oneline -1 agent-a
-45a2029 Save work from the view
+3c245b2 Save work from the view
 # git quilt itself is killed as well
 $ git log --oneline -1 agent-b
-b68e59a seed
+e8d4c34 seed
 $ git quilt status   # sees the edits still in the view
 └─ agent-b  1 edit, 2 files, idle 0 s, overlay view
 $ git quilt run agent-b -- true
 $ git log --oneline -1 agent-b
-d4e4449 Save work from the view
+937521c Save work from the view
 ```
 
 *What to do:* Nothing, for a killed command. If `git quilt` itself was killed, run any command on the branch (`git quilt run agent-b -- true`) and the files left in the view are saved.
@@ -522,12 +534,12 @@ Agent A commits some work, leaves a scratch file and never comes back. Something
 
 ```console
 $ git worktree list; git branch -v
-.../wt-agent-a  8427480 [agent-a]
-+ agent-a 8427480 put: ttl (half done)
+.../wt-agent-a  c6b57ce [agent-a]
++ agent-a c6b57ce put: ttl (half done)
 # the directory is deleted by hand; the uncommitted notes.tmp goes with it
 $ git worktree prune; git worktree list
-  agent-a 8427480 put: ttl (half done)
-* main    f761808 seed
+  agent-a c6b57ce put: ttl (half done)
+* main    26fd4a9 seed
 ```
 
 **quilt**
@@ -536,20 +548,22 @@ $ git worktree prune; git worktree list
 $ git quilt status; git quilt locks; git branch -v
 └─ agent-a  1 edit, 2 files, idle 0 s, overlay view
        list    notes.tmp::<top>
-  src/cache.py::put  for agent-a, 1 s
-+ agent-a cdd9bf7 Save work from the view
+  src/cache.py::put  for agent-a, 0 s
++ agent-a d1ff6ad Save work from the view
 # 4 s idle, with the assignment limit set to 3 s (it is 8 hours)
+$ git quilt locks
+  src/cache.py::put  for agent-a, 4 s, lapsed: idle for over 3 s. `git quilt assign --for BRANCH src/cache.py::put` takes it over
 $ git quilt merge agent-b   # wants the same function
-git quilt: src/cache.py::put is assigned to 'agent-a', so this branch cannot merge with that change. Undo it, or ask for `git quilt unlock src/cache.py::put`.
+git quilt: src/cache.py::put is assigned to 'agent-a', so this branch cannot merge with that change. The assignment has lapsed, as 'agent-a' has been idle for over 3 s: take it over with `git quilt assign --for agent-b src/cache.py::put`, or ask for `git quilt unlock src/cache.py::put`.
 $ git quilt assign --for agent-b src/cache.py::put
 Assigned src/cache.py::put to agent-b.
 $ git quilt merge agent-b
-Merged 'agent-b' into main as 123903a6. No tests needed: no signature changed.
+Merged 'agent-b' into main as e78c4031. No tests needed: no signature changed.
 $ git quilt clean agent-a; git branch -D agent-a; git quilt locks
 no locks
 ```
 
-*What to do:* Delete the view with `git quilt clean agent-a` and the assignment with `git quilt unlock --for agent-a`. The work stays on the branch, scratch file included, because everything the command wrote was saved. An assignment lapses after eight idle hours, but only when another branch is assigned the same function; until then it still refuses the other branch's merge, and `git quilt locks` does not show it as lapsed.
+*What to do:* Delete the view with `git quilt clean agent-a` and the assignment with `git quilt unlock --for agent-a`. The work stays on the branch, scratch file included, because everything the command wrote was saved. An assignment lapses after eight idle hours. `git quilt locks` then marks it, and the refusal says a fresh `assign` takes it over; until someone does, it still refuses the other branch's merge.
 
 ### 17. An agent runs git itself inside its view
 
@@ -560,8 +574,8 @@ The agent commits with its own message, makes a spare branch, pushes, and tries 
 ```console
 $ git commit; git branch spare; git push; git merge main; git branch -v
 Already up to date.
-* agent-a d66033f put: keep the ttl
-  spare   d66033f put: keep the ttl
+* agent-a 6e56efe put: keep the ttl
+  spare   6e56efe put: keep the ttl
 $ git switch main
 fatal: 'main' is already used by worktree at '.../git'
 ```
@@ -571,19 +585,17 @@ fatal: 'main' is already used by worktree at '.../git'
 ```console
 $ git quilt run agent-a -- sh -c 'git commit; git branch spare; git push; …'
 Already up to date.
-* agent-a b79eb2c put: keep the ttl
-  spare   b79eb2c put: keep the ttl
-git quilt: src/cache.py::put is also changed by 'spare'. The first to merge wins, and the other updates its branch with `git merge` inside its view.
+* agent-a 1055aba put: keep the ttl
+  spare   1055aba put: keep the ttl
 $ git ls-remote origin
-b79eb2ce05299599bbc51d9b7f5592a6e7f617ed	refs/heads/agent-a
+1055aba8082bd2a11b7052199a12801d761db844	refs/heads/agent-a
 $ git switch main
-fatal: 'main' is already used by worktree at '/tmp/quilt-git-ggqou671'
+fatal: 'main' is already used by worktree at '/tmp/quilt-git-fyj44g70'
 $ git quilt status
-overlaps
-  ! src/cache.py::put  agent-a, other, spare  collide
+no two branches change the same file or function
 ```
 
-*What to do:* Nothing is lost: the commit, the push and the branch are ordinary Git. A branch an agent makes for itself is counted as another agent in `status`: `spare`, and `other` from a later `git checkout -b other` in the same view, both show as colliding with `agent-a`. Delete them when done (`git branch -D spare`).
+*What to do:* Nothing is lost: the commit, the push and the branch are ordinary Git. A branch an agent makes for itself (`spare`, and `other` from a later `git checkout -b other` in the same view) points at or behind the agent's own branch, so `status` counts it as that agent's work and not as another agent. Delete them when done (`git branch -D spare`).
 
 ### 18. A person edits the main checkout while agents work
 
@@ -602,33 +614,34 @@ Please commit your changes or stash them before you merge.
 
 ```console
 $ git quilt merge agent-a
-Merged 'agent-a' into main as 4ff8b512. No tests needed: no signature changed.
-The files in .../quilt2 could not be updated because some have local changes. See them with `git status` there.
+git quilt: 'agent-a' was not merged: .../quilt2 has local changes to CHANGES.md, which the merge also changes. Nothing was merged. In .../quilt2, commit them or put them aside with `git stash`, then run `git quilt merge agent-a` again. `git stash pop` brings put-aside changes back.
+$ git status -sb; git diff HEAD --stat; git log --oneline -2
+## main
+ M CHANGES.md
+?? NOTES.txt
+# when the person's edit is only to NOTES.txt, the same merge goes through and the edit is kept:
+$ git quilt merge agent-a
+Merged 'agent-a' into main as fa2d3a3d. No tests needed: no signature changed.
 $ git status -sb
 ## main
-MM CHANGES.md
-M  src/cache.py
 ?? NOTES.txt
-# when the person's edit is only to NOTES.txt, the same merge is clean:
-$ git quilt merge agent-a
-Merged 'agent-a' into main as 0c4148e3. No tests needed: no signature changed.
 ```
 
-*What to do:* Stash or commit edits in the main checkout before a merge, as with `git merge` (`git stash`, merge, `git stash pop`, which then shows the conflict as Git would). After the message above, `git status` shows staged changes the merge did not make (`M  src/cache.py`); do not commit in the main checkout until they are settled.
+*What to do:* Do what the message says: commit the edits, or put them aside with `git stash`, merge, and bring them back with `git stash pop`, which then shows any conflict as Git would. Edits to files the merge does not change do not stop it. When it refuses, nothing is merged and the checkout is as it was.
 
 ### 19. A plan stops part-way
 
-A plan fills three patches. One fill's command exits non-zero (the model's API refused it) after editing.
+A plan fills three patches. One fill's command exits non-zero (the model's API refused it) after editing. The other two have finished and merged by then.
 
 **git worktree**
 
 ```console
 $ git branch -v   # after three agent scripts, one failed
-+ fill-allow 2dd35aa fill allow
-+ fill-count 6b4557b fill count
-+ fill-reset 6e120ce plan: limits.py
-  main       c9a4d91 seed
-* plan       6e120ce plan: limits.py
++ fill-allow 58f13dc fill allow
++ fill-count 8f5bbb6 fill count
++ fill-reset 1533a96 plan: limits.py
+  main       56e555b seed
+* plan       1533a96 plan: limits.py
 $ git status -sb   # in the failed agent's worktree
  M src/limits.py
 ```
@@ -638,18 +651,32 @@ $ git status -sb   # in the failed agent's worktree
 ```console
 $ git quilt plan plan.toml
   start  took    step      branch
-x   0.6s   0.5s  fill      fill-reset
+    0.1s   0.1s  fill      fill-count
+    0.1s   0.1s  fill      fill-allow
+    0.3s   0.2s  merge     fill-count
+                           Merged 'fill-count' into limits as 2a3c1b00. No tests needed: 'limits' is checked when it merges into the main line.
+    0.4s   0.2s  merge     fill-allow
+                           Merged 'fill-allow' into limits as 48c8695d. No tests needed: 'limits' is checked when it merges into the main line.
+x   0.1s   2.1s  fill      fill-reset
                            agent: tool call failed: rate limit from the model API
-    0.6s   0.5s  fill      fill-allow
-    0.6s   0.6s  fill      fill-count
-1 step(s) did not succeed. Each says what to do. Fix, then run it again.
-$ git quilt locks
-  patch:limits.reset  for fill-reset, 1 s
-  patch:limits.count  for fill-count, 1 s
-  patch:limits.allow  for fill-allow, 1 s
+Stopped at the fill step for 'fill-reset'. To resume, fix what it says, then run `git quilt plan .../plan.toml` again.
+Fills already merged into 'limits' (fill-count, fill-allow) are not run again. The others run again on the branches they have, with what they saved.
+# the cause is fixed; the same command is run again
+$ git quilt plan plan.toml
+  start  took    step      branch
+    0.0s   0.0s  resume    limits
+                           fill-allow, fill-count already merged into 'limits', so they are not run again.
+    0.0s   0.0s  outline   limits
+    0.1s   0.1s  check     limits
+    0.2s   0.1s  fill      fill-reset
+    0.3s   0.3s  merge     fill-reset
+                           Merged 'fill-reset' into limits as c42f100c. Tests passed first (`./check`): it changes reset(). A signature is compared as text, so a change of layout alone counts too (no format rule is built).
+    0.6s   0.2s  merge     limits
+                           Merged 'limits' into main as ed4c9d78. Tests passed first (`./check`): asked for.
+Every step succeeded.
 ```
 
-*What to do:* Whether a fill that finished before the failure has merged depends on timing: in this run none had, and all three assignments stay; in an earlier run one had. Resume by hand: merge each good fill, then the plan. The failed step shows the command's last line and no next step. Running `git quilt plan` again runs every fill's command again, including the ones that finished, so a fill must cope with being run twice. Resuming a plan is not built.
+*What to do:* Fix the cause, then run the command the message gives. Fills already merged into the plan's branch are skipped and `declare` is not run again, so the merged work is not written over. The fill that failed runs again on the branch it has, with what it saved. A fill that had finished but not merged when the plan stopped is run again too, so a fill must cope with being run twice.
 
 ## Environment
 
@@ -680,26 +707,26 @@ orjson
 $ git quilt merge agent-a --always
 git quilt: 'agent-a' merges cleanly, and the check `./check` then fails, so nothing was merged.
 ModuleNotFoundError: No module named 'ratelimit_lib'
-Fix it on the branch: bring it up to date with `git quilt run agent-a -- git merge main`, run the check there, and merge again.
+The output suggests a package that is not installed. The check runs in a fresh view of the merged result, which has the packages installed in .../quilt and not those the branch installed in its own view. If the branch added a dependency, install it there with the project's own install command, then merge again. Otherwise fix it on the branch: bring it up to date with `git quilt run agent-a -- git merge main`, run the check there, and merge again.
 $ git quilt merge agent-a
-Merged 'agent-a' into main as 53c7348e. No tests needed: no signature changed.
+Merged 'agent-a' into main as 535881db. No tests needed: no signature changed.
 $ ls vendor; python3 tests/test_limits.py   # main checkout
 orjson
 ModuleNotFoundError: No module named 'ratelimit_lib'
 ```
 
-*What to do:* Install in the main checkout as well, after the merge, and in each branch that needs it. A view shares what is installed in the main checkout and keeps what it installs for itself; the manifest line merges, the installed files do not. With `--always`, the check runs in a fresh view of the result, where the install is not, so it fails, and the advice printed (merge main, run the check there) does not say to install. Without it no check runs, because no signature changed.
+*What to do:* Install in the main checkout as well, after the merge, and in each branch that needs it. A view shares what is installed in the main checkout and keeps what it installs for itself; the manifest line merges, the installed files do not. With `--always`, the check runs in a fresh view of the result, where the install is not, so it fails; the message now says that, and to install in the main checkout. Without `--always` no check runs, because no signature changed. Carrying the install over is not built: it needs an install step that quilt knows to run.
 
 ### 14. Agents' test runs need the same port or the same database file
 
-Two agents run the tests at once. The tests write a relative `test.db` and an absolute `/tmp/…shared.db`, then listen on port 8765.
+Two agents run the tests at once. The tests write a relative `test.db` and an absolute `/tmp/…shared.db`, then listen on port 8765. In the quilt run each test command is given a private `localhost` by `git quilt alone` (see [usage](usage.md#run-tests-alone)); without it the second agent fails as in the worktree run.
 
 **git worktree**
 
 ```console
 # two agents at once, each in its own worktree: python3 tests/test_server.py
 rows in test.db: 1 | rows in /tmp/quilt-scen14-shared.db: 2
-listening on port 8765
+cannot listen on port 8765: [Errno 98] Address already in use
 rows in test.db: 1 | rows in /tmp/quilt-scen14-shared.db: 2
 cannot listen on port 8765: [Errno 98] Address already in use
 ```
@@ -707,14 +734,14 @@ cannot listen on port 8765: [Errno 98] Address already in use
 **quilt**
 
 ```console
-# two agents at once, each in its own view: git quilt run … -- python3 tests/test_server.py
+# two agents at once, each in its own view: git quilt run … -- git quilt alone -- python3 tests/test_server.py
 rows in test.db: 1 | rows in /tmp/quilt-scen14-shared.db: 2
 listening on port 8765
 rows in test.db: 1 | rows in /tmp/quilt-scen14-shared.db: 2
-cannot listen on port 8765: [Errno 98] Address already in use
+listening on port 8765
 ```
 
-*What to do:* Read the port and any shared path from an environment variable in the tests, and give each agent its own. A relative `test.db` is private in both set-ups, and the port and an absolute path are shared in both. A view has no network of its own.
+*What to do:* Run each test command as `git quilt alone -- COMMAND`, which also covers the merge check. A relative `test.db` is private in both set-ups. A path outside the repository, such as `/tmp/…shared.db`, is shared in both: read it from an environment variable in the tests and give each agent its own.
 
 ### 21. Disk and set-up time for N agents on a repository with dependencies
 
@@ -724,7 +751,7 @@ Four agents on a repository with 30 MB of ignored, installed packages (300 files
 
 ```console
 # four worktrees, each given a copy of vendor/ (a stand-in for installing)
-set-up for four: 0.30 s
+set-up for four: 0.11 s
 disk added: 120 MB
 ```
 
@@ -732,11 +759,11 @@ disk added: 120 MB
 
 ```console
 # four views, each running one command and saving it
-git quilt: overlay view made in 0.047 s sees 300 files in vendor/
-git quilt: overlay view made in 0.034 s sees 300 files in vendor/
-git quilt: overlay view made in 0.062 s sees 300 files in vendor/
-git quilt: overlay view made in 0.066 s sees 300 files in vendor/
-four views, with a command and a save in each: 2.78 s
+git quilt: overlay view made in 0.022 s sees 300 files in vendor/
+git quilt: overlay view made in 0.017 s sees 300 files in vendor/
+git quilt: overlay view made in 0.019 s sees 300 files in vendor/
+git quilt: overlay view made in 0.014 s sees 300 files in vendor/
+four views, with a command and a save in each: 0.97 s
 disk added by the views' own files: 1 MB
 ```
 

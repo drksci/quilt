@@ -29,7 +29,7 @@ jobs:
       - run: |
           git config --global user.name ci
           git config --global user.email ci@localhost
-      - run: uv run pytest -q -rs
+      - run: uv run pytest -q -rs -n auto
   # The Rust build of quilt, held to the same black-box suite as the Python one.
   rust:
     runs-on: ubuntu-latest
@@ -46,7 +46,7 @@ jobs:
         working-directory: rust
       - run: cargo build
         working-directory: rust
-      - run: QUILT_BIN=$PWD/rust/target/debug/git-quilt uv run pytest -q tests/conformance
+      - run: QUILT_BIN=$PWD/rust/target/debug/git-quilt uv run pytest -q -n auto tests/conformance
   site:
     runs-on: ubuntu-latest
     steps:

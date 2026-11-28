@@ -474,7 +474,7 @@ fn new_to_tree(repo: &str, commit: &str, name: &str) -> Result<bool> {
     }
 }
 
-fn read(
+pub fn read(
     path: &str,
     sha: Option<&str>,
     blobs: &mut Blobs,

@@ -49,6 +49,8 @@ def clean_env(home: Path, extra: dict[str, str] | None = None) -> dict[str, str]
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "QUILT_BRANCH"}
     env.update(
         HOME=str(home),
+        # Grammars are downloaded once to the real cache, not once for each test's new HOME.
+        XDG_CACHE_HOME=os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache")),
         GIT_CONFIG_GLOBAL=os.devnull,
         GIT_CONFIG_NOSYSTEM="1",
         GIT_TERMINAL_PROMPT="0",

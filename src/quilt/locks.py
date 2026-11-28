@@ -24,6 +24,7 @@ import os
 import time
 from dataclasses import asdict, dataclass
 
+from . import task as tasks
 from .git import NULL, Blobs, GitError, git
 from .patches import PATCH
 
@@ -50,6 +51,27 @@ class Lock:
 
     def lapsed(self, last_seen: int) -> bool:
         return self.by == TASK and time.time() - max(self.since, last_seen) > IDLE
+
+
+def last_seen(repo: str):
+    """A function from a branch's name to when it last committed, as Unix seconds (0: never)."""
+
+    def seen(holder: str) -> int:
+        try:
+            tip = tasks.tip(repo, holder) if holder else None
+            return int(git(repo, "log", "-1", "--format=%ct", tip).strip()) if tip else 0
+        except (GitError, ValueError):  # a holder that is no branch name
+            return 0
+
+    return seen
+
+
+def span(seconds: int) -> str:
+    """A length of time as a person says it: `8 h`, `3 s`."""
+    for size, unit in ((86400, "d"), (3600, "h"), (60, "min")):
+        if seconds >= size:
+            return f"{seconds // size} {unit}"
+    return f"{seconds} s"
 
 
 def ref(surface: str) -> str:
@@ -84,10 +106,7 @@ def take(repo: str, holder: str, surfaces: list[str], by: str = TASK, last_seen=
                 (
                     (lock, sha)
                     for lock, sha in existing.values()
-                    if (
-                        lock.covers(surface)
-                        or (by == PERSON and Lock(surface, "", by, 0).covers(lock.surface))
-                    )
+                    if (lock.covers(surface) or Lock(surface, "", by, 0).covers(lock.surface))
                     and (lock.holder, lock.by) != (holder, by)
                     and lock.by != RELEASED
                 ),
@@ -100,7 +119,7 @@ def take(repo: str, holder: str, surfaces: list[str], by: str = TASK, last_seen=
                 lock, sha = blocker
                 seen = last_seen(lock.holder) if last_seen and lock.by == TASK else 0
                 if not lock.lapsed(seen) or lock.surface != surface:
-                    raise GitError(_refusal(surface, lock))
+                    raise GitError(_refusal(surface, lock, lock.lapsed(seen), by))
                 old = sha  # a lapsed lock on this very surface is taken over
             if (
                 surface in existing
@@ -146,19 +165,39 @@ def person(repo: str) -> str:
         return os.environ.get("USER", "someone")
 
 
-def _refusal(surface: str, lock: Lock) -> str:
+def _refusal(surface: str, lock: Lock, lapsed: bool = False, by: str = TASK) -> str:
     if surface.startswith(PATCH) and lock.by == TASK:
         return (
             f"The patch {surface.removeprefix(PATCH)} is assigned to '{lock.holder}'. Give it to "
             f"one fill only, or release it with `git quilt unlock --for {lock.holder}`."
         )
     surface = surface.removesuffix("::<top>")  # a file's loose text is shown as the file
+    if not lock.covers(surface) and Lock(surface, "", lock.by, 0).covers(lock.surface):
+        # The new surface holds one that is already taken: the same overlap, the other way round.
+        held = f"locked by {lock.holder}" if lock.by == PERSON else f"assigned to '{lock.holder}'"
+        free = (
+            f"ask {lock.holder} to run `git quilt unlock {lock.surface}`"
+            if lock.by == PERSON
+            else f"release it with `git quilt unlock {lock.surface}`"
+        )
+        verb = "lock" if by == PERSON else "assign"
+        return (
+            f"{surface} cannot be {verb}ed as a whole: {lock.surface} in it is {held}. "
+            f"{verb.capitalize()} the other functions in it one at a time, or {free} and then "
+            f"{verb} {surface}."
+        )
     where = surface if lock.surface == surface else f"{surface} (inside {lock.surface})"
     if lock.by == PERSON:
         return (
             f"{where} is locked by {lock.holder} and is not to be changed by any branch. "
             f"Leave it as it is and say what change you wanted, or ask {lock.holder} to run "
             f"`git quilt unlock {lock.surface}`."
+        )
+    if lapsed:
+        return (
+            f"{where} is assigned to '{lock.holder}', which has been idle for over "
+            f"{span(IDLE)}, so the assignment has lapsed. Release it with `git quilt unlock "
+            f"{lock.surface}` and assign it again."
         )
     return (
         f"{where} is assigned to '{lock.holder}'. Choose another function or file, or see that "

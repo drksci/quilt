@@ -36,7 +36,7 @@ PATH = "Path from the repository root."
 TOOLS = [
     {
         "name": "quilt_status",
-        "description": "Show every branch in flight, what each changes, the locks and stubs, and "
+        "description": "Show every branch in flight, what each changes, the locks and patches, and "
         "where two branches overlap. Call this before starting work and before finishing.",
         "inputSchema": _text({}),
     },

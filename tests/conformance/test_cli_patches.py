@@ -185,3 +185,23 @@ def test_a_patch_can_be_a_class_a_page_a_config_block_or_a_sql_file(repo):
     assert "patch kinds.page guide.md:1, for a-2" in shown
     assert "patch kinds.conf config.yaml:1, for a-3" in shown
     assert "patch kinds.table 001.sql:1, for a-4" in shown
+
+
+def test_removing_another_branchs_marker_is_warned_about_when_the_run_ends(repo):
+    both = (
+        f"def a():\n    # {PATCH} p.a for fill-a\n    pass\n\n"
+        f"def b():\n    # {PATCH} p.b for fill-b\n    pass\n"
+    )
+    repo.put("plan", {"m.py": both})
+    done = repo.sh(
+        "fill-b",
+        "printf 'def a():\\n    return 0\\n\\ndef b():\\n    return 1\\n' > m.py",
+        "--from",
+        "plan",
+    )
+    assert done.code == 0
+    assert "'fill-b' removed the patch p.a" in done.err and "belongs to 'fill-a'" in done.err
+    assert f"Put its `{PATCH} p.a` line back" in done.err
+    own_only = both.replace(f"    # {PATCH} p.b for fill-b\n    pass", "    return 1")
+    quiet = repo.sh("fill-b", f"printf '{own_only}' > m.py")
+    assert "removed the patch" not in quiet.err

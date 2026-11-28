@@ -269,18 +269,102 @@ def test_a_merge_deleting_a_file_deletes_it_from_the_main_checkout(repo):
     assert not (repo.path / "notes.txt").exists() and repo.git("status", "--porcelain") == ""
 
 
-def test_a_merge_with_local_changes_in_the_main_checkout_says_the_files_were_not_updated(repo):
-    # QUESTION: the main line moves and the output says "Merged", but a file with local changes
-    # is left as it was and the index is left at the old commit, so `git status` in the main
-    # checkout then shows lib.py as `MM` and a commit there would undo the merge.
+def test_a_merge_is_refused_before_it_starts_when_local_edits_touch_what_it_changes(repo):
     repo.change("one", "lib.py", "x + 1", "x + 11")
     (repo.path / "lib.py").write_text("# local\n" + (repo.path / "lib.py").read_text())
+    head = repo.git("rev-parse", "main")
     done = repo.quilt("merge", "one")
-    assert done.code == 0 and "Merged 'one' into main" in done.out
-    assert "could not be updated because some have local changes" in done.out
-    assert "`git status`" in done.out
-    assert "x + 11" in repo.blob("main", "lib.py")
-    assert repo.git("status", "--porcelain") == "MM lib.py"
+    assert done.code == 1 and done.out == ""
+    assert "'one' was not merged" in done.err and "has local changes to lib.py" in done.err
+    assert "Nothing was merged" in done.err and "`git stash`" in done.err
+    assert "`git quilt merge one`" in done.err
+    assert repo.git("rev-parse", "main") == head and "one" in repo.branches()
+    assert repo.git("status", "--porcelain") == "M lib.py"  # the checkout is as it was
+    repo.git("stash", "-q")
+    assert repo.quilt("merge", "one").code == 0
+    repo.git("stash", "pop", "-q")
+    text = (repo.path / "lib.py").read_text()
+    assert (
+        "# local" in text and "x + 11" in text and repo.git("status", "--porcelain") == "M lib.py"
+    )
+
+
+def test_local_edits_to_other_files_do_not_stop_a_merge_and_are_kept(repo):
+    repo.change("one", "lib.py", "x + 1", "x + 11")
+    (repo.path / "notes.txt").write_text("mine\n")
+    done = repo.quilt("merge", "one")
+    assert done.code == 0 and done.out.startswith("Merged 'one' into main")
+    assert "local changes" not in done.both
+    assert repo.git("status", "--porcelain") == "M notes.txt"
+    assert (repo.path / "notes.txt").read_text() == "mine\n"
+    assert "x + 11" in (repo.path / "lib.py").read_text()
+
+
+def test_an_untracked_file_where_the_merge_adds_one_stops_the_merge_and_says_how_to_put_it_aside(
+    repo,
+):
+    repo.put("one", {"fresh.txt": "from the branch\n"})
+    (repo.path / "fresh.txt").write_text("mine\n")
+    done = repo.quilt("merge", "one")
+    assert done.code == 1 and "has local changes to fresh.txt" in done.err
+    assert "git stash --include-untracked" in done.err
+    assert (repo.path / "fresh.txt").read_text() == "mine\n" and "one" in repo.branches()
+
+
+def test_a_renamed_function_assigned_by_name_is_followed_and_its_assignment_moves(repo):
+    repo.quilt("assign", "--for", "owner", "lib.py::alpha")
+    moved = repo.sh("ren", "perl -pi -e 's/def alpha[(]/def alpha2(/' lib.py")
+    assert moved.code == 0 and moved.err == ""  # no warning at the end of the run either
+    done = repo.quilt("merge", "ren")
+    assert done.code == 0, done.both
+    assert "lib.py::alpha is now lib.py::alpha2; its assignment to 'owner' follows it." in done.out
+    found = repo.json("locks", "--json")
+    assert [(k["surface"], k["holder"]) for k in found] == [("lib.py::alpha2", "owner")]
+
+
+def test_a_function_assigned_by_name_that_is_renamed_and_edited_is_still_refused(repo):
+    repo.quilt("assign", "--for", "owner", "lib.py::alpha")
+    repo.change_all(
+        "ren", [("lib.py", "def alpha(x):\n    return x + 1", "def alpha2(x):\n    return x + 9")]
+    )
+    done = repo.quilt("merge", "ren")
+    assert done.code == 1 and "lib.py::alpha is assigned to 'owner'" in done.err
+    assert "`git quilt unlock lib.py::alpha`" in done.err
+
+
+def test_two_changes_to_a_lockfile_are_sent_to_be_regenerated_not_settled_by_hand(repo):
+    for name in ("one", "two"):
+        repo.edit(name, f"echo '{name}' > package-lock.json")
+    assert repo.quilt("merge", "one").code == 0
+    done = repo.quilt("merge", "two")
+    assert done.code == 1 and "'two' and main both changed: package-lock.json." in done.err
+    assert "package-lock.json is a generated file" in done.err
+    assert "regenerate package-lock.json there with the project's own tool" in done.err
+    assert "git quilt run two -- git merge main" in done.err
+    assert "settle the conflicts" not in done.err
+
+
+def test_a_check_that_fails_for_a_package_only_the_branch_installed_says_to_install_it(repo):
+    repo.write("scripts/check", "#!/bin/sh\npython3 -c 'import quilt_absent_package'\n", 0o755)
+    repo.commit("check")
+    repo.edit("one", "echo x >> notes.txt")
+    done = repo.quilt("merge", "one", "--always")
+    assert done.code == 1 and "nothing was merged" in done.err
+    assert "output suggests a package that is not installed" in done.err
+    assert f"packages installed in {repo.path.resolve()}" in done.err
+    assert "install it there with the project's own install command, then merge again" in done.err
+    assert "one" in repo.branches()
+
+
+def test_a_merge_that_changes_a_signature_says_that_a_change_of_layout_counts_too(repo):
+    repo.write("scripts/check", "#!/bin/sh\nexit 0\n", 0o755)
+    repo.commit("check")
+    repo.change("one", "lib.py", "def alpha(x):", "def alpha( x ):")
+    done = repo.quilt("merge", "one")
+    assert (
+        done.code == 0 and "Tests passed first (`scripts/check`): it changes alpha()." in done.out
+    )
+    assert "a change of layout alone counts too (no format rule is built)" in done.out
 
 
 def test_a_main_checkout_on_no_branch_has_nothing_to_merge_into(repo):

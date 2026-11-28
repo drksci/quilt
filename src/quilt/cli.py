@@ -39,7 +39,9 @@ def main(argv: list[str] | None = None) -> int:
         return made
 
     command(
-        "status", "show branches in flight, locks, stubs, and where branches overlap", json_too=True
+        "status",
+        "show branches in flight, locks, patches, and where branches overlap",
+        json_too=True,
     )
     x = command("switch", "open a shell on a branch, made if new; no checkout is switched", "task")
     x.add_argument("--from", dest="start", metavar="BRANCH", help="start a new branch there")
@@ -90,7 +92,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="run the check with the outside network and the machine's ports (default: alone)",
     )
-    x = command("plan", "run a plan file: declare stubs, fill them in parallel, merge", "file")
+    x = command("plan", "run a plan file: declare patches, fill them in parallel, merge", "file")
     x.add_argument("--log", metavar="FILE", help="write each step as a line of JSON")
     x.add_argument("--keep", action="store_true", help="do not merge the plan's branch at the end")
     command("init", "report what quilt found in this repository; writes nothing", json_too=True)
@@ -160,7 +162,13 @@ def _dispatch(args: argparse.Namespace) -> int:
         holder, by = (args.task, locks.TASK) if args.task else (locks.person(repo), locks.PERSON)
         if args.task:
             task.ref(args.task)
-        locks.take(repo, holder, [surface.rstrip("/") for surface in args.surface], by)
+        locks.take(
+            repo,
+            holder,
+            [surface.rstrip("/") for surface in args.surface],
+            by,
+            locks.last_seen(repo),
+        )
         verb = f"Assigned {{}} to {holder}." if args.task else f"Locked {{}} for {holder}."
         print("\n".join(verb.format(surface) for surface in args.surface))
     elif name == "locks":
@@ -168,7 +176,7 @@ def _dispatch(args: argparse.Namespace) -> int:
         if args.json:
             print(json.dumps([asdict(lock) for lock in found], indent=2))
         else:
-            print(statuses.render_locks(found) or "no locks")
+            print(statuses.render_locks(found, locks.last_seen(repo)) or "no locks")
     elif name == "unlock":
         if not args.surface and not args.task:
             raise GitError("name what to unlock: `git quilt unlock SURFACE` or `--for BRANCH`.")

@@ -85,6 +85,12 @@ pub fn raw_with(
         if why.contains("not a git repository") {
             bail!("{repo} is not a Git repository. Run this inside one, or pass -C.");
         }
+        if why.contains("ambiguous argument 'HEAD'")
+            || why.contains("bad revision 'HEAD'")
+            || why.contains("does not have any commits yet")
+        {
+            bail!("This repository has no commit yet. Make a first commit, then run this again.");
+        }
         if why.contains("unknown revision") || why.contains("bad revision") {
             bail!("Git does not know that revision. Check it with `git log`.\n{why}");
         }

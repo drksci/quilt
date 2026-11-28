@@ -2,6 +2,7 @@
 //!
 //! Also the first look at a repository, which reports what quilt found there and writes nothing.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -12,10 +13,10 @@ use regex::Regex;
 use serde::Serialize;
 
 use crate::error::Result;
-use crate::git::{Blobs, Commit, changes, git, raw};
+use crate::git::{Blobs, Commit, attempt, changes, git, raw};
 use crate::locks::{self, Lock, PERSON};
 use crate::survey::{self, Cache, DERIVED, LIST, Report, Touched, collides};
-use crate::units::units;
+use crate::units::{TOP, units};
 use crate::{patches, task, view};
 
 #[derive(Debug, Clone, Serialize)]
@@ -58,6 +59,8 @@ pub struct Overlap {
     pub tasks: Vec<String>,
     /// False when the kind's rule lets both changes stand.
     pub collides: bool,
+    /// What the merge will do, in words.
+    pub verdict: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -67,9 +70,12 @@ pub struct Status {
     pub tasks: Vec<TaskState>,
     pub overlaps: Vec<Overlap>,
     pub locks: Vec<Lock>,
-    /// A function assigned to a branch is a stub: not declared yet, open, or being filled.
+    /// A function assigned to a branch is a patch: not declared yet, open, or being filled.
     pub holes: BTreeMap<String, String>,
 }
+
+/// The paths on which Git cannot merge two branches, by the pair, or None where it cannot say.
+type Conflicts = BTreeMap<(String, String), Option<BTreeSet<String>>>;
 
 /// The branch the main checkout is on: the main line.
 pub fn branch_of(repo: &str) -> String {
@@ -109,6 +115,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         ],
     )?;
     let mut touched: Vec<(String, Touched)> = Vec::new();
+    let mut deleted: BTreeMap<String, BTreeSet<String>> = BTreeMap::new(); // files each removes
     let held = locks::held(repo)?;
     let given = patches::owners(&held);
     {
@@ -151,6 +158,14 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
                     .parse()
                     .unwrap_or(0))
             };
+            deleted.insert(
+                name.to_string(),
+                changed
+                    .iter()
+                    .filter(|c| c.new.is_none())
+                    .map(|c| c.path.clone())
+                    .collect(),
+            );
             let mut files: Vec<String> = changed.iter().map(|c| c.path.clone()).collect();
             files.sort();
             let mut marks = Vec::new();
@@ -184,7 +199,7 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
     for lock in out.locks.clone() {
         if lock.by != PERSON && !lock.surface.starts_with(patches::PATCH) {
             let mine = out.tasks.iter().find(|t| t.name == lock.holder);
-            let state = if mine.is_some_and(|t| t.surfaces.contains_key(&lock.surface)) {
+            let state = if mine.is_some_and(|t| t.surfaces.keys().any(|s| lock.covers(s))) {
                 "being filled"
             } else {
                 let parent = task::parent(repo, &lock.holder)?.unwrap_or_default();
@@ -221,26 +236,127 @@ pub fn status(repo: &str, only: Option<&str>) -> Result<Status> {
         seen
     };
     let find = |name: &str| &touched.iter().find(|(n, _)| n == name).expect("a task").1;
+    let tips: BTreeMap<&str, &str> = out
+        .tasks
+        .iter()
+        .map(|t| (t.name.as_str(), t.commit.as_str()))
+        .collect();
+    let views: BTreeMap<&str, bool> = out
+        .tasks
+        .iter()
+        .map(|t| (t.name.as_str(), t.view.is_some()))
+        .collect();
+    let code_files: BTreeSet<&str> = touched
+        .iter()
+        .flat_map(|(_, t)| t.code_files.iter().map(String::as_str))
+        .collect();
+    let ancestors: RefCell<BTreeMap<(String, String), bool>> = RefCell::new(BTreeMap::new());
+    let merges: RefCell<Conflicts> = RefCell::new(BTreeMap::new());
+    // Whether branch n is part of branch m's work: its parent, or contained in it. A branch an
+    // agent makes for itself inside its view points at, or behind, the agent's own branch. Of two
+    // at the same commit the one with a view is the agent, else the first by name.
+    let within = |n: &str, m: &str| -> bool {
+        if under(m).contains(n) {
+            return true;
+        }
+        if tips[n] == tips[m] {
+            let keeper = [n, m]
+                .into_iter()
+                .min_by_key(|x| (!views[x], *x))
+                .unwrap_or(m);
+            return keeper == m;
+        }
+        let key = (n.to_string(), m.to_string());
+        if let Some(found) = ancestors.borrow().get(&key) {
+            return *found;
+        }
+        let code = attempt(
+            repo,
+            &["merge-base", "--is-ancestor", tips[n], tips[m]],
+            &[],
+        )
+        .map_or(1, |(code, _)| code);
+        ancestors.borrow_mut().insert(key, code == 0);
+        code == 0
+    };
+    // The paths on which Git cannot merge two branches, or None where it cannot say.
+    let conflicts = |a: &str, b: &str| -> Option<BTreeSet<String>> {
+        let key = (a.to_string(), b.to_string());
+        if let Some(found) = merges.borrow().get(&key) {
+            return found.clone();
+        }
+        let found = attempt(
+            repo,
+            &[
+                "merge-tree",
+                "--write-tree",
+                "--name-only",
+                "--no-messages",
+                tips[a],
+                tips[b],
+            ],
+            &[],
+        )
+        .ok()
+        .and_then(|(code, said)| {
+            (code == 0 || code == 1)
+                .then(|| said.trim().lines().skip(1).map(str::to_string).collect())
+        });
+        merges.borrow_mut().insert(key, found.clone());
+        found
+    };
     for (surface, names) in &holders {
         // A branch and the branch it was started from are one line of work, not two.
         let names: Vec<&str> = names
             .iter()
             .copied()
-            .filter(|n| !names.iter().any(|m| n != m && under(m).contains(*n)))
+            .filter(|n| !names.iter().any(|m| n != m && within(n, m)))
             .collect();
         if names.len() < 2 {
             continue;
         }
-        let clash = names.iter().enumerate().any(|(i, a)| {
-            names[i + 1..]
-                .iter()
-                .any(|b| collides(surface, find(b), find(a)))
-        });
+        let pairs: Vec<(&str, &str)> = names
+            .iter()
+            .enumerate()
+            .flat_map(|(i, a)| names[i + 1..].iter().map(move |b| (*a, *b)))
+            .collect();
+        let mut clash = pairs
+            .iter()
+            .any(|(a, b)| collides(surface, find(b), find(a)));
+        let kind = find(names[0]).units[*surface].clone();
+        let mut verdict = if clash {
+            "collide".to_string()
+        } else {
+            stands(&kind).to_string()
+        };
+        let path = surface.split("::").next().unwrap_or(surface);
+        // Where the kind's rule is not what the merge does, ask Git: loose text in a code file is
+        // merged by Git alone, and a file one branch removes may have been renamed.
+        let gone_in = |n: &&str| deleted.get(*n).is_some_and(|d| d.contains(path));
+        let removed = names.iter().any(gone_in) && !names.iter().all(gone_in);
+        if kind != DERIVED
+            && (removed || (surface.ends_with("::<top>") && code_files.contains(path)))
+        {
+            let found: Vec<Option<BTreeSet<String>>> =
+                pairs.iter().map(|(a, b)| conflicts(a, b)).collect();
+            if found.iter().all(Option::is_some) {
+                clash = found.iter().flatten().any(|c| c.contains(path));
+                verdict = if clash {
+                    "collide"
+                } else if removed {
+                    "merge follows the rename"
+                } else {
+                    "merge is clean, as the edits are apart"
+                }
+                .to_string();
+            }
+        }
         out.overlaps.push(Overlap {
             surface: surface.to_string(),
-            kind: find(names[0]).units[*surface].clone(),
+            kind,
             tasks: names.iter().map(|n| n.to_string()).collect(),
             collides: clash,
+            verdict,
         });
     }
     Ok(out)
@@ -295,6 +411,85 @@ pub fn edges_between(repo: &str, old: &str, new: &str) -> Result<Vec<String>> {
     Ok(found.edge_changed.into_iter().collect())
 }
 
+/// The functions a branch only renamed or moved, as the old surface and the new one.
+///
+/// One unit removed and one added with exactly the same body (the text after the signature,
+/// nested units apart), and no other removed or added unit with that body. That is as much as Git
+/// can show of a rename. Anything less sure is left as a change to the old function.
+pub fn renames(repo: &str, name: &str) -> Result<BTreeMap<String, String>> {
+    let none = BTreeMap::new();
+    let Some(tip) = task::tip(repo, name)? else {
+        return Ok(none);
+    };
+    let under = match task::parent(repo, name)? {
+        Some(onto) => task::tip(repo, &onto)?,
+        None => {
+            let main = view::main_checkout(repo)?.to_string_lossy().to_string();
+            Some(git(&main, &["rev-parse", "HEAD"])?.trim().to_string())
+        }
+    };
+    let Some(under) = under else {
+        return Ok(none);
+    };
+    let start = git(repo, &["merge-base", &under, &tip])?.trim().to_string();
+    let mut gone: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut came: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut blobs = Blobs::new(repo)?;
+    let mut cache = Cache::new();
+    let empty = crate::units::Units::new();
+    for change in changes(repo, &start, &tip)? {
+        let old = survey::read(&change.path, change.old.as_deref(), &mut blobs, &mut cache)?;
+        let new = survey::read(&change.path, change.new.as_deref(), &mut blobs, &mut cache)?;
+        let before = old
+            .as_ref()
+            .and_then(|o| o.units.as_ref())
+            .unwrap_or(&empty);
+        let after = new
+            .as_ref()
+            .and_then(|n| n.units.as_ref())
+            .unwrap_or(&empty);
+        for (unit, found) in before {
+            if unit != TOP && !after.contains_key(unit) {
+                gone.entry(found.interior.clone())
+                    .or_default()
+                    .push(format!("{}::{unit}", change.path));
+            }
+        }
+        for (unit, found) in after {
+            if unit != TOP && !before.contains_key(unit) {
+                came.entry(found.interior.clone())
+                    .or_default()
+                    .push(format!("{}::{unit}", change.path));
+            }
+        }
+    }
+    Ok(gone
+        .into_iter()
+        .filter(|(body, was)| was.len() == 1 && came.get(body).is_some_and(|c| c.len() == 1))
+        .map(|(body, was)| (was[0].clone(), came[&body][0].clone()))
+        .collect())
+}
+
+/// Functions assigned to another branch that this branch renamed or moved, old to new.
+pub fn followed(repo: &str, name: &str, found: &Status) -> Result<BTreeMap<String, String>> {
+    let Some(mine) = found.tasks.iter().find(|t| t.name == name) else {
+        return Ok(BTreeMap::new());
+    };
+    let held: BTreeSet<&str> = found
+        .locks
+        .iter()
+        .filter(|k| k.by == locks::TASK && k.holder != name)
+        .map(|k| k.surface.as_str())
+        .collect();
+    if !mine.surfaces.keys().any(|s| held.contains(s.as_str())) {
+        return Ok(BTreeMap::new());
+    }
+    Ok(renames(repo, name)?
+        .into_iter()
+        .filter(|(old, _)| held.contains(old.as_str()))
+        .collect())
+}
+
 /// What stands between a task and a clean merge, each with what to do about it.
 pub fn concerns(repo: &str, task: &str, found: Option<&Status>) -> Result<Vec<String>> {
     let fresh;
@@ -309,11 +504,17 @@ pub fn concerns(repo: &str, task: &str, found: Option<&Status>) -> Result<Vec<St
         return Ok(vec![]);
     };
     let mut out = Vec::new();
+    let seen = locks::last_seen(repo);
+    let moved = followed(repo, task, found)?;
     for lock in &found.locks {
         let mut hit: Vec<&String> = mine
             .surfaces
             .keys()
-            .filter(|s| lock.covers(s) && lock.holder != task)
+            .filter(|s| {
+                lock.covers(s)
+                    && lock.holder != task
+                    && !(lock.by == locks::TASK && **s == lock.surface && moved.contains_key(*s))
+            })
             .collect();
         hit.sort();
         if !hit.is_empty() {
@@ -327,13 +528,34 @@ pub fn concerns(repo: &str, task: &str, found: Option<&Status>) -> Result<Vec<St
             } else {
                 format!("assigned to '{}'", lock.holder)
             };
+            let then = if lock.by == locks::TASK && lock.lapsed(seen(&lock.holder)) {
+                format!(
+                    "The assignment has lapsed, as '{}' has been idle for over {}: take it over with `git quilt assign --for {task} {}`, or ask for `git quilt unlock {}`.",
+                    lock.holder,
+                    age(locks::idle()),
+                    lock.surface,
+                    lock.surface
+                )
+            } else {
+                format!("Undo it, or ask for `git quilt unlock {}`.", lock.surface)
+            };
             out.push(format!(
-                "{} is {held}, so this branch cannot merge with that change. Undo it, or ask for `git quilt unlock {}`.",
-                place.join(", "),
-                lock.surface
+                "{} is {held}, so this branch cannot merge with that change. {then}",
+                place.join(", ")
             ));
         }
     }
+    let into = if mine.onto == found.branch {
+        found.head.clone()
+    } else {
+        task::tip(repo, &mine.onto)?.unwrap_or_else(|| found.head.clone())
+    };
+    out.extend(patches::removed_from_others(
+        repo,
+        task,
+        &into,
+        &mine.commit,
+    )?);
     for o in &found.overlaps {
         if o.collides && o.tasks.iter().any(|t| t == task) {
             let others: Vec<String> = o
@@ -421,7 +643,9 @@ pub fn render(s: &Status) -> String {
         lines.push(String::new());
         lines.push("overlaps".into());
         for o in &s.overlaps {
-            let verdict = if o.collides {
+            let verdict = if !o.verdict.is_empty() {
+                o.verdict.as_str()
+            } else if o.collides {
                 "collide"
             } else {
                 stands(&o.kind)
@@ -447,14 +671,14 @@ fn locks_section(s: &Status) -> Vec<String> {
         .collect();
     if !holes.is_empty() {
         out.push(String::new());
-        out.push("stubs".into());
+        out.push("patches".into());
         for k in holes {
             let state = s.holes.get(&k.surface).map_or("open", String::as_str);
             out.push(format!("  {}  {state}, for {}", k.surface, k.holder));
         }
     }
     let person: Vec<Lock> = s.locks.iter().filter(|k| k.by == PERSON).cloned().collect();
-    let text = render_locks(&person);
+    let text = render_locks(&person, None);
     if !text.is_empty() {
         out.push(String::new());
         out.push("locked by a person".into());
@@ -463,7 +687,9 @@ fn locks_section(s: &Status) -> Vec<String> {
     out
 }
 
-pub fn render_locks(found: &[Lock]) -> String {
+/// The locks, one to a line. With `seen` (see `locks::last_seen`), an assignment whose branch has
+/// been idle too long is marked as lapsed, which a fresh `assign` takes over.
+pub fn render_locks(found: &[Lock], seen: Option<&dyn Fn(&str) -> i64>) -> String {
     found
         .iter()
         .map(|lock| {
@@ -474,11 +700,22 @@ pub fn render_locks(found: &[Lock]) -> String {
             } else {
                 format!("for {}", lock.holder)
             };
-            format!(
+            let mut line = format!(
                 "  {}  {who}, {}",
                 lock.surface,
                 age((locks::now() - lock.since).max(0))
-            )
+            );
+            if let Some(seen) = seen
+                && lock.by == locks::TASK
+                && lock.lapsed(seen(&lock.holder))
+            {
+                line.push_str(&format!(
+                    ", lapsed: idle for over {}. `git quilt assign --for BRANCH {}` takes it over",
+                    age(locks::idle()),
+                    lock.surface
+                ));
+            }
+            line
         })
         .collect::<Vec<_>>()
         .join("\n")
@@ -650,7 +887,8 @@ pub fn render_first_look(found: &FirstLook) -> String {
         String::new(),
         "  git quilt switch BRANCH           a shell on BRANCH; no checkout is switched".into(),
         "  git quilt run BRANCH -- COMMAND   a command, or an agent, on BRANCH".into(),
-        "  git quilt status                  branches in flight, locks, stubs and overlaps".into(),
+        "  git quilt status                  branches in flight, locks, patches and overlaps"
+            .into(),
         "  git quilt merge BRANCH            merge it; the check runs if a signature changed"
             .into(),
         "  git quilt lock PATH               keep every branch out of a file or directory".into(),
