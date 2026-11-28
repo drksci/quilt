@@ -707,6 +707,11 @@ fn overlay_problem(main: &Path, home: &Path) -> Option<String> {
         .args(names.map(|n| scratch.path().join(n)))
         .output()
         .ok()?;
+    // The kernel leaves `work/work` with no permissions at all. An ordinary user cannot
+    // delete it until it is opened up, and a probe left behind would show as a view.
+    let inner = scratch.path().join("work").join("work");
+    let _ = fs::set_permissions(&inner, fs::Permissions::from_mode(0o700));
+    let _ = scratch.close();
     if done.status.success() {
         return None;
     }
