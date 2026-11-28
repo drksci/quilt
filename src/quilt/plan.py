@@ -212,7 +212,7 @@ def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = Tr
 
 def _stuck(branch: str) -> str:
     raise GitError(
-        f"'{branch}' was sent back {ROUNDS} times and the plan was still changing under it. "
+        f"'{branch}' was updated {ROUNDS} times and the plan was still changing under it. "
         "Settle the signatures by hand, then run the plan again."
     )
 

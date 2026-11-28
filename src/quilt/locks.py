@@ -147,6 +147,6 @@ def _refusal(surface: str, lock: Lock) -> str:
             f"`git quilt unlock {lock.surface}`."
         )
     return (
-        f"{where} is reserved for '{lock.holder}'. Choose another part, or see that "
+        f"{where} is assigned to '{lock.holder}'. Choose another function or file, or see that "
         f"branch's version with `git show {lock.holder}:{surface.partition('::')[0]}`."
     )

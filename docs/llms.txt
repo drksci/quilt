@@ -26,7 +26,7 @@ You are already inside that branch's view. Work exactly as you normally would.
 - Stay on your branch. Do not switch branches.
 - When you stop, anything you have not committed is committed to the branch for you.
 - You do not merge your own branch. Whoever started you does that.
-- If you are told the main line changed, run `git merge main` and settle any conflict as in any Git merge.
+- If you are told your branch is out of date, run `git merge main` and settle any conflict as in any Git merge.
 
 ## If it printed nothing
 
@@ -42,7 +42,7 @@ git quilt merge BRANCH
 
 - `status` shows every branch in flight and what each touches. `!` marks something two branches change in ways that collide. `~` marks an overlap where both changes stand.
 - `run` runs a command against the branch's files, with the repository's dependencies. The branch is made if it is new.
-- `merge` merges the branch into the main line. If a function's signature changed, the repository's check runs on the result first.
+- `merge` merges the branch into the main line. If a function's signature changed, the repository's check command runs on the result first.
 
 To start another agent on its own branch, start its process inside the view:
 
@@ -50,18 +50,18 @@ To start another agent on its own branch, start its process inside the view:
 git quilt run OTHER-BRANCH -- AGENT-COMMAND
 ```
 
-## Splitting one change between several agents
+## Share one change between several agents
 
-Write a plan and run it. A function's signature is a contract and its body is a hole. There is no need to write tests first.
+Write a plan and run it. Each function is a stub: its signature is fixed and its body is left for one agent to write. Other code can use a signature at once. There is no need to write tests first.
 
 ```toml
 name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds each function with its final signature and a placeholder body
-check = "pytest -q"                      # used only where a signature changed
+declare = "sh plans/declare-search.sh"   # adds each function as a stub: its final signature and a placeholder body
+check = "pytest -q"                      # the check command, used only where a signature changed
 
 [[fill]]
 branch = "search-index"
-holes = ["src/search.py::build_index"]
+holes = ["src/search.py::build_index"]   # the stubs this fill writes
 run = "AGENT-COMMAND 'Fill in build_index in src/search.py. Keep its signature. {note}'"
 
 [[fill]]
@@ -74,15 +74,16 @@ run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}
 git quilt plan search.toml
 ```
 
-It adds the placeholders on the plan's branch, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no hole is open. A placeholder is whatever the language accepts, such as raising "not implemented". If a fill changes its signature, that change merges first and the fills that use the function are run again with `{note}` set to what changed.
+It adds the stubs on the plan's branch, assigns each to its fill, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no stub is open. A placeholder body is whatever the language accepts, such as raising "not implemented". If a fill changes its signature, that change merges first. The fills that use the function are then updated and run again with `{note}` set to what changed.
 
 ## When something is in the way
 
 Nothing you write is refused. Problems are reported when a command ends and when you merge, and each message says what to do.
 
-- Another branch changed the same function: the first to merge wins. If yours is second, run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
+- Another branch changed the same function: the first to merge wins. If yours is second, it is out of date. Run `git quilt run BRANCH -- git merge main`, settle the conflict, commit, and merge again.
 - You changed something a person locked, such as a test or a specification: undo it and say what you wanted changed.
-- The check failed: nothing was merged. Bring your branch up to date with the main line, fix it there, and merge again.
+- You changed a function assigned to another branch: undo it, or ask whoever started you to release it with `git quilt unlock PATH::NAME`.
+- The check command failed: nothing was merged. Update your branch from the main line with `git quilt run BRANCH -- git merge main`, fix it there, and merge again.
 
 ## More
 

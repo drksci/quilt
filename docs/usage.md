@@ -31,12 +31,12 @@ git quilt merge fix-login                # onto the main line
 
 ```toml
 name = "search"                          # the plan's branch
-declare = "sh plans/declare-search.sh"   # adds the functions, with placeholder bodies
-check = "pytest -q"
+declare = "sh plans/declare-search.sh"   # adds the functions as stubs: a signature, no body yet
+check = "pytest -q"                      # the check command, run where a signature changed
 
 [[fill]]
 branch = "search-index"
-holes = ["src/search.py::build_index"]
+holes = ["src/search.py::build_index"]   # the stubs this branch fills
 run = "claude -p 'Fill in build_index in src/search.py. {note}'"
 
 [[fill]]
@@ -49,7 +49,7 @@ run = "claude -p 'Fill in query in src/search.py. {note}'"
 git quilt plan search.toml
 ```
 
-`--log FILE` writes each step as a line of JSON. `--keep` leaves the plan's branch unmerged.
+Each fill is assigned its stubs, runs on its own branch at the same time as the others, and merges into the plan's branch. The plan's branch merges into the main line once no stub is left. `--log FILE` writes each step as a line of JSON. `--keep` leaves the plan's branch unmerged.
 
 ## Commands
 
@@ -57,11 +57,11 @@ git quilt plan search.toml
 |---|---|
 | `git quilt switch BRANCH` | a shell on a branch, made if new. `--from OTHER` starts it from another branch |
 | `git quilt run BRANCH -- COMMAND` | a command or an agent there. `--merge` merges when it succeeds |
-| `git quilt status` | branches in flight, overlaps, holes and locks. `--json` for data |
-| `git quilt merge BRANCH` | merge into the branch it started from, or the main line. `--check COMMAND`, `--always`, `--no-check` |
-| `git quilt plan FILE` | declare holes, fill them in parallel, merge |
-| `git quilt lock PATH…` | keep every branch from merging a change to a file, a directory or a unit. `--for BRANCH` reserves it for a branch |
-| `git quilt locks`, `unlock` | list and release locks |
+| `git quilt status` | branches in flight, overlaps, stubs and locks. `--json` for data |
+| `git quilt merge BRANCH` | merge into the branch it started from, or the main line. The check command runs first if a signature changed. `--check COMMAND`, `--always`, `--no-check` |
+| `git quilt plan FILE` | declare stubs, fill them in parallel, merge |
+| `git quilt lock PATH…` | keep every branch from merging a change to a file, a directory or a function. `--for BRANCH` assigns it to one branch (`git quilt assign` is the same command) |
+| `git quilt locks`, `unlock` | list and release locks and assignments |
 | `git quilt clean BRANCH` | delete a branch's view; the branch stays |
 | `git quilt brief` | a briefing for an agent, built from what the repository already has |
 | `git quilt init` | what quilt found in the repository; writes nothing |
@@ -76,6 +76,10 @@ git quilt lock tests/
 
 A branch that changes anything under a locked path will not merge. `git quilt unlock tests` releases it.
 
-## Assigning
+## Assigning a function to a branch
 
-`git quilt assign` is another name for `git quilt lock`: it gives a function, a file or a directory to one branch, as an issue is assigned to a person.
+`git quilt assign` is another name for `git quilt lock`. With `--for BRANCH` it gives a function, a file or a directory to one branch, as an issue is assigned to a person. Other branches that change it will not merge.
+
+```bash
+git quilt assign --for search-index src/search.py::build_index
+```

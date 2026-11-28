@@ -50,7 +50,7 @@ class Status:
     tasks: list[TaskState] = field(default_factory=list)
     overlaps: list[Overlap] = field(default_factory=list)
     locks: list[Lock] = field(default_factory=list)
-    # A unit reserved for a branch is a hole: not declared yet, open, or being filled.
+    # A function assigned to a branch is a stub: not declared yet, open, or being filled.
     holes: dict[str, str] = field(default_factory=dict)
 
     def as_dict(self) -> dict:
@@ -185,7 +185,7 @@ def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
         if hit:
             where = ", ".join(s.removesuffix("::<top>") for s in hit[:3])
             held = (
-                f"locked by {lock.holder}" if lock.by == PERSON else f"reserved for '{lock.holder}'"
+                f"locked by {lock.holder}" if lock.by == PERSON else f"assigned to '{lock.holder}'"
             )
             out.append(
                 f"{where} is {held}, so this branch cannot merge with that change. "
@@ -196,7 +196,7 @@ def concerns(repo: str, task: str, found: Status | None = None) -> list[str]:
             others = ", ".join(f"'{n}'" for n in o.tasks if n != task)
             out.append(
                 f"{o.surface} is also changed by {others}. The first to merge wins, and "
-                "the other brings itself up to date with `git merge` inside its task."
+                "the other updates its branch with `git merge` inside its view."
             )
     return out
 
@@ -234,7 +234,7 @@ def render(s: Status) -> str:
                 f"  {'!' if o.collides else '~'} {o.surface}  {', '.join(o.tasks)}  {verdict}"
             )
     else:
-        lines += ["", "no two branches touch the same surface"]
+        lines += ["", "no two branches change the same file or function"]
     written = {surface for t in s.tasks for surface in t.surfaces}
     return "\n".join(lines + _locks_section(s, written))
 
@@ -243,7 +243,7 @@ def _locks_section(s: Status, written: set[str]) -> list[str]:
     out = []
     holes = [k for k in s.locks if k.by != PERSON]
     if holes:
-        out += ["", "holes"]
+        out += ["", "stubs"]
         out += [f"  {k.surface}  {s.holes.get(k.surface, 'open')}, for {k.holder}" for k in holes]
     text = render_locks([k for k in s.locks if k.by == PERSON])
     return out + (["", "locked by a person", text] if text else [])
@@ -326,7 +326,8 @@ def render_first_look(found: dict) -> str:
         "  shared with views    " + listed(found["untracked_at_top"], "nothing untracked"),
         "  rule files found     " + listed(found["rule_files"], "none"),
         "  tool directories     " + listed(found["tool_directories"], "none"),
-        "  check command        " + (checks[0] if checks else "none found; name one when landing"),
+        "  check command        "
+        + (checks[0] if checks else "none found; name one with --check when merging"),
     ]
     lines += [f"                       {other}" for other in checks[1:]]
     lines += [
@@ -336,8 +337,8 @@ def render_first_look(found: dict) -> str:
         "",
         "  git quilt switch BRANCH           a shell on BRANCH; no checkout is switched",
         "  git quilt run BRANCH -- COMMAND   a command, or an agent, on BRANCH",
-        "  git quilt status                  branches in flight, locks and overlaps",
-        "  git quilt merge BRANCH            merge it, after checking the result",
+        "  git quilt status                  branches in flight, locks, stubs and overlaps",
+        "  git quilt merge BRANCH            merge it; the check runs if a signature changed",
         "  git quilt lock PATH               keep every branch out of a file or directory",
         "  git quilt brief                   a briefing to hand to an agent",
     ]
@@ -419,8 +420,8 @@ def brief(found: dict) -> str:
             "- See every branch in flight, and where two of them touch the same thing, with "
             "`git quilt status`.",
             "- Merge a finished branch with `git quilt merge BRANCH`. It merges onto the "
-            "current main line, runs the check on the result, and only then moves the branch "
-            "pointer. A refusal says what to do.",
+            "current main line, runs the check on the result if a function's signature changed, "
+            "and only then moves the branch. A refusal says what to do.",
         ]
     lines += [
         "",

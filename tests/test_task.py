@@ -54,7 +54,7 @@ def test_edits_stack_and_tasks_do_not_see_each_other(repo):
     assert git("rev-list", "--count", "main..refs/heads/t1") == "2"
     assert task.read(str(path), "t1", "new/b.txt") == b"b\n"
     assert task.read(str(path), "t2", "a.txt") == b"other\n"
-    with pytest.raises(GitError, match="does not exist for task"):
+    with pytest.raises(GitError, match="does not exist on branch"):
         task.read(str(path), "t2", "new/b.txt")
 
 
@@ -77,7 +77,7 @@ def test_paths_outside_the_repository_are_refused(repo):
     for bad in ("../x", "/etc/passwd", ".git/config"):
         with pytest.raises(GitError, match="not a path inside"):
             task.write(str(path), "t1", bad, b"x")
-    with pytest.raises(GitError, match="cannot name a task"):
+    with pytest.raises(GitError, match="cannot name a branch"):
         task.write(str(path), "bad name", "a.txt", b"x")
 
 

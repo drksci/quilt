@@ -36,7 +36,7 @@ PATH = "Path from the repository root."
 TOOLS = [
     {
         "name": "quilt_status",
-        "description": "Show every branch in flight, the surfaces each touches, the locks, and "
+        "description": "Show every branch in flight, what each changes, the locks and stubs, and "
         "where two branches overlap. Call this before starting work and before finishing.",
         "inputSchema": _text({}),
     },
@@ -48,9 +48,9 @@ TOOLS = [
     },
     {
         "name": "quilt_lock",
-        "description": "Reserve a unit (path::Name) for a branch before writing it, so that other "
-        "branches build against it and leave it alone. The unit need not exist yet.",
-        "inputSchema": _text({"task": TASK, "surface": "A unit as path::Name, or a path."}),
+        "description": "Assign a function (path::Name) to a branch before writing it, so other "
+        "branches build against it and leave it alone. The function need not exist yet.",
+        "inputSchema": _text({"task": TASK, "surface": "A function as path::Name, or a path."}),
     },
     {
         "name": "quilt_show",
@@ -72,14 +72,15 @@ TOOLS = [
     {
         "name": "quilt_merge",
         "description": "Merge a finished branch. It is merged onto the current "
-        "head, the repository's check is run on the result, and only then does the branch move. "
+        "head, the repository's check is run on the result if a signature changed, and only then "
+        "does the branch move. "
         "A refusal says exactly what to do.",
         "inputSchema": _text({"task": TASK}),
     },
     {
         "name": "quilt_survey",
         "description": "Measure how this repository's history collides by file, by unit and by "
-        "kind of shared surface.",
+        "kind of file.",
         "inputSchema": _text({"commits": "Commits to read, default 200."}, required=[]),
     },
 ]
@@ -95,7 +96,7 @@ def call(repo: str, name: str, args: dict) -> str:
     if name == "quilt_lock":
         task.ref(args["task"])
         locks.take(repo, args["task"], [args["surface"]])
-        return f"Locked {args['surface']} for '{args['task']}'."
+        return f"Assigned {args['surface']} to '{args['task']}'."
     if name == "quilt_show":
         return task.read(repo, args["task"], args["path"]).decode("utf-8", "replace")
     if name == "quilt_add":
