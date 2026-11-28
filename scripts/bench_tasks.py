@@ -691,6 +691,8 @@ def main(argv: list[str]) -> int:
         print(json.dumps(verify(task, Path(given.where), clones), indent=1))
     else:
         found = judge(task, Path(given.where), clone(task, clones))
+        counts = {k: found[k] for k in ("passed", "failed", "errors", "skipped")}
+        print(json.dumps(counts))  # then the test run's own last line, which is what a reader sees
         print(found["last"])
         return 0 if found["ok"] else 1
     return 0

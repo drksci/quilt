@@ -42,6 +42,7 @@ header nav a:hover { color: var(--text); }
 .sc .at a { color: var(--text); font-weight: 600; }
 .sc .at span { margin-left: auto; }
 .sc .at svg { fill: var(--text); }
+.sc button .what { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; overflow: hidden; }
 .sc button { all: unset; box-sizing: border-box; cursor: pointer; display: block; flex: 1; padding: var(--s3); font: 14px/20px var(--sans); }
 .sc button:hover { background: var(--panel); }
 .sc button:focus-visible { outline: 2px solid var(--edit); outline-offset: -2px; }
@@ -246,7 +247,7 @@ td.best { font-weight: 600; }
   <h3 class="charted" id="chart-title"></h3>
   <div id="chart"></div>
   <div class="scroll"><table id="tasks" aria-label="The tasks, by how much the agents overlap"></table></div>
-  <p class="legend">A pair shares a file or a function when both agents change it, and depends when one calls a function whose signature the other changes. With a script in place of a model the edits take under a second, so slowdown there is mostly each tool's fixed cost.</p>
+  <p class="legend">A pair shares a file or a function when both agents change it, and depends when one calls a function whose signature the other changes. The agents were assigned their parts by an orchestrator, so the pairs are counted from what they did.</p>
 
   <p class="soft" id="note" style="font-size:12px;margin-top:var(--s5)"></p>
 </main>
@@ -281,6 +282,11 @@ const link = () => `#${set === "live" ? "live/" : ""}${scenario.key}`;
 const end = (s) => s.start + s.seconds;
 const steps = (arm) => scenario[arm].steps.filter((s) => s.phase !== "final check");
 const base = (path) => path.split("/").pop();
+// A scenario may come from its own repository; older results carry one for the whole file.
+const home = (sc) => ({ repo: sc.repository || data.repository, commit: sc.commit || data.commit });
+const repoLink = (sc) => `https://github.com/${home(sc).repo}/tree/${home(sc).commit}`;
+const what = (sc) => CARD[sc.key] || sc.request || sc.title;
+const plural = (n) => ["no", "one", "two", "three", "four"][n] || String(n);
 
 function label(tool) {
   if (tool.name !== "Bash") return `${tool.name} ${base(tool.detail)}`.trim();
@@ -291,11 +297,14 @@ function label(tool) {
 
 // What a reader calls things. A branch name such as `chunk-guard` means nothing to them.
 function called(who) {
+  if (who === "orchestrator") return "Orchestrator";
   const n = scenario.agents.findIndex((a) => a.branch === who);
   return n >= 0 ? `Agent ${n + 1}` : who === scenario.plan ? "the plan" : who;
 }
 function asked(who) {
-  return TASK[who] || "";
+  if (who === "orchestrator") return "Reads the request and the code, then assigns a part to each agent";
+  const mine = scenario.agents.find((a) => a.branch === who);
+  return TASK[who] || (mine && mine.told) || "";
 }
 
 // The lines a step changed in the first file it touched, for the little viewer in the transcript.
@@ -344,7 +353,7 @@ function events(arm) {
   const prev = Object.fromEntries(Object.entries(scenario.start_files || {}).map(([k, v]) => [k, v.text]));
   const seen = (s) => { for (const [k, v] of Object.entries(s.files || {})) prev[k] = v.text; };
   const reserved = [], made = [];
-  out.push({ t: 0, kind: "ask", text: `${CARD[scenario.key] || scenario.title}, using ${["no", "one", "two", "three", "four"][scenario.agents.length] || scenario.agents.length} parallel agents` });
+  out.push({ t: 0, kind: "ask", text: scenario.request ? `${scenario.request.charAt(0).toUpperCase()}${scenario.request.slice(1)}. Use ${plural(scenario.agents.length)} parallel agents.` : `${what(scenario)}, using ${plural(scenario.agents.length)} parallel agents` });
   out.push({ t: 0, kind: "think", until: 0.06 });
   for (const s of steps(arm)) {
     if (s.phase === "workspace") made.push(s);
@@ -378,7 +387,7 @@ function events(arm) {
       seen(s);
     }
   }
-  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree", flow: [`main → ${made.length} copies`, `uv sync in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
+  if (made.length) out.push({ t: Math.min(...made.map((x) => x.start)), end: Math.max(...made.map(end)), kind: "cmd", text: "git worktree", flow: [`main → ${made.length} copies`, `dependencies set up in each · ${(Math.max(...made.map(end)) - Math.min(...made.map((x) => x.start))).toFixed(1)} s`] });
   return out.sort((x, y) => x.t - y.t);
 }
 
@@ -471,19 +480,20 @@ function keyMoments() {
   const holes = scenario.holes || [];
   for (const s of steps("quilt")) {
     const why = s.said || "";
-    if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.`);
+    if (s.phase === "orchestrate") add("orchestrate", end(s), "", `An orchestrator reads the request and the code, then assigns a part to each of the ${scenario.agents.length} agents. It took ${s.seconds.toFixed(0)} s, and both tools wait for it.`);
+    else if (s.phase === "declare") add("declare", end(s), "quilt", `The request becomes ${holes.length} tasks. Each is a patch: a function with its final signature and a stand-in body.`);
     else if (s.phase === "fill") add("fill", Math.max(s.start, (steps("worktree").find((x) => x.phase === "fill" && x.who === s.who) || s).start) + 0.05, "", `${scenario.agents.length} agents start at once. With quilt each works in a thin layer over the one repository; with git worktree each has a full copy.`, [["quilt", s.who], ["worktree", s.who]]);
-    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "changed the same function as an agent already merged. quilt leaves main alone and asks it to update.", [["quilt", s.who]]);
+    else if (s.phase === "merge" && !s.ok) add("refused", end(s), "quilt", "could not merge: main has moved on since this branch began, so it is out of date. quilt leaves main alone and the agent updates its branch.", [["quilt", s.who]]);
     else if (s.phase === "replan") add("replan", s.start, "quilt", "wrote against a signature that has since changed. Its branch is out of date, so quilt asks it to update, with a note saying what changed.", [["quilt", s.who]]);
-    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.");
-    else if (s.phase === "merge") add("merged", end(s), "quilt", "This branch only fills in a patch. No other code can depend on a function's body, so it merges at once.");
+    else if (s.phase === "merge" && /Tests passed first|checked with/.test(why) && !/not checked/.test(why)) add("checked", end(s), "quilt", "This branch changes a signature, which other code may call, so the checks run before it merges.", [["quilt", s.who]]);
+    else if (s.phase === "merge") add("merged", end(s), "quilt", scenario.holes ? "This branch only fills in a patch. No other code can depend on a function's body, so it merges at once." : "This branch changes no signature, so nothing that calls its functions can break. It merges without running the checks.", scenario.holes ? [] : [["quilt", s.who]]);
   }
   for (const s of steps("worktree")) {
-    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "added a line to the same file as an agent already merged, so this merge conflicts. It has to stop and settle it.", [["worktree", s.who]]);
+    if (s.phase === "merge" && !s.ok) add("conflict", end(s), "worktree", "changed lines that an agent already merged, so this merge conflicts. The merge stops until the conflict is settled.", [["worktree", s.who]]);
   }
   for (const [arm, title] of ARMS) {
     const r = scenario[arm];
-    add(`done-${arm}`, r.wall_seconds, arm, `Done in ${r.wall_seconds.toFixed(0)} s. Tests on main ${r.main_passes ? "pass" : "fail: the new signature broke a test that merged without being run"}.`);
+    add(`done-${arm}`, r.wall_seconds, arm, `Done in ${r.wall_seconds.toFixed(0)} s. ${r.judged ? `${r.judged.passed} of ${r.judged.total} tests pass on main` : `Tests on main ${r.main_passes ? "pass" : "fail: the new signature broke a test that merged without being run"}`}.`);
   }
   return out.sort((a, b) => a.t - b.t);
 }
@@ -493,7 +503,7 @@ let rest = 0, spot = false, prevT = -0.001;  // the end-of-replay rest, whether 
 let moments = [], hold = 0, directed = [], hovering = false, led = false, stirred = -1e9;
 const screenTo = {};
 function pick(key, at) {
-  scenario = data.scenarios.find((s) => s.key === key) || data.scenarios.find((s) => s.key === "fills") || data.scenarios[0];
+  scenario = data.scenarios.find((s) => s.key === key) || data.scenarios[0];
   span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
   t = Math.min(at ?? 0, span);
   prevT = t - 0.001; rest = 0;
@@ -557,7 +567,7 @@ function build() {
     show();
     screenTo[arm] = (name) => { only[arm] = name; openFor(name); term.dataset.snap = "1"; show(); };
     // the column's name and repository sit above the card; the screens are the card's header row
-    const top = $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: `https://github.com/${data.repository}/tree/${data.commit}` }, octocat(), data.repository));
+    const top = $("div", { class: "top" }, $("h3", {}, title), $("a", { class: "repo", href: repoLink(scenario) }, octocat(), home(scenario).repo));
     arms.append($("div", { class: "col" }, top, $("section", { class: "card", id: arm, "aria-label": title }, $("div", { class: "head" }, screens), term, follow, $("div", { class: "status", id: `${arm}-out` }))));
     // only the reader's own scrolling stops the following; the page's own scrolling does not
     let userAt = -1e9;
@@ -633,7 +643,8 @@ function draw() {
     const strip = document.querySelector(`#${arm} .flame`);
     if (strip) document.getElementById(`${arm}-upto`).setAttribute("width", sofar * +strip.dataset.scale);
     const where = only[arm] ? `${called(only[arm])}: ${arm === "quilt" ? "view of" : "wt/"}${arm === "quilt" ? " " : ""}${only[arm]}` : "main";
-    const tests = over ? (result.main_passes ? ["check", "good", "tests pass"] : ["conflict", "bad", "tests FAIL"]) : null;
+    const j = result.judged, counted = j && j.total ? `${j.passed} of ${j.total} ` : "";
+    const tests = over ? (result.main_passes ? ["check", "good", `${counted}tests pass`] : ["conflict", "bad", counted ? `${counted}tests pass` : "tests FAIL"]) : null;
     document.getElementById(`${arm}-out`).replaceChildren(...[
       $("span", {}, icon("branch", "edit"), where),
       $("span", {}, icon("agent", "model"), model || "script"),
@@ -646,7 +657,7 @@ function draw() {
     document.querySelectorAll(`#${arm} .screens button`).forEach((b) => {
       const who = b.dataset.who;
       b.hidden = !!who && !all.some((x) => x.who === who && x.start <= t && x.phase !== "reserve" && x.phase !== "workspace");
-      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "declare" || x.phase === "reserve")));
+      b.classList.toggle("busy", all.some((x) => x.start <= t && t < end(x) && (who ? x.who === who && x.phase !== "merge" : x.phase === "merge" || x.phase === "orchestrate" || x.phase === "declare" || x.phase === "reserve")));
     });
     term.classList.toggle("one", !!only[arm]);
     const smooth = playing && !REDUCED.matches && t >= prevT && t - prevT < 1.5;
@@ -722,11 +733,12 @@ function summary() {
   document.getElementById("sum").replaceChildren(head, ...rows);
   const a = board.about;
   const pairs = a.pairs;
+  const where = (a.repositories || [a.repository]).join(", ");
   drawScores();
   document.getElementById("tasks").replaceChildren(
     $("tr", {}, ...["Task", "Agents", "Pairs sharing a file", "Pairs sharing a function", "Pairs that depend"].map((text, n) => $("th", { class: n ? "num" : "" }, text))),
-    ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
-  document.getElementById("sum-note").textContent = `Each task is one request given to ${a.agents} agents at once on ${a.repository} at ${a.commit}, run once (${a.date}). Resolved: tasks whose tests pass on main at the end. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
+    ...board.tasks.map((task) => $("tr", { class: task.key === scenario.key ? "on" : "" }, $("td", {}, task.title || task.name), ...[a.agents, `${task.file}/${pairs}`, `${task.function}/${pairs}`, `${task.depend}/${pairs}`].map((v) => $("td", { class: "num" }, String(v))))));
+  document.getElementById("sum-note").textContent = `Each task is a real request from the history of ${where}, given to ${a.agents} agents at once, run once (${a.date}). Resolved: tasks whose withheld tests pass on main at the end; those tests were added by the commit that made the change and the agents never saw them. Interference: merges that conflicted or were refused, plus work an agent had to redo, per agent, mean per task. Slowdown: time taken over the time the slowest agent needed for its own task. Disk: what the agents' workspaces add on disk; a worktree is a full copy with its own install, a quilt view is copy-on-write. Score: success weighted by time, out of 100; for each task, resolved × ideal time ÷ actual time, averaged (after SPL, Anderson et al. 2018). ↑ higher is better, ↓ lower is better; the better tool is in bold where agent, method and model are the same.`;
 }
 
 // Each measure by task for each tool, on the run with a model where there is one: one small chart
@@ -770,26 +782,25 @@ function drawScores() {
   document.getElementById("chart").replaceChildren(
     $("p", { class: "keys" }, ...lines.map((r) => $("span", { class: "key" }, $("i", { style: `background:var(--${r.arm === "quilt" ? "edit" : "run"})` }), r.system))),
     $("div", { class: "panels" }, ...panels));
-  document.getElementById("chart-title").textContent = `Each measure by task, as the agents' work overlaps more${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
+  document.getElementById("chart-title").textContent = `Each measure by task, from least to most overlap${live ? ` · ${lines[0].agent ? lines[0].agent.replace(/ [\d.]+$/, "") : ""}, ${lines[0].short}` : ""}`;
 }
 
 function choose(name, key, at) {
   set = sets[name] ? name : Object.keys(sets)[0];
   data = sets[set];
   document.getElementById("tabs").replaceChildren(...data.scenarios.map((sc) => {
-    const what = CARD[sc.key] || sc.title;
-    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what));
+    const b = $("button", { "data-key": sc.key, title: sc.title }, $("span", { class: "what" }, what(sc)));
     b.onclick = () => { pick(sc.key); history.replaceState(null, "", link()); summary(); };
     const file = (sc.focus || [])[0] || "";
-    const at = $("div", { class: "at" }, octocat(), $("a", { href: `https://github.com/${data.repository}/tree/${data.commit}`, title: `${data.repository} at ${data.commit}, ${file}` }, data.repository), $("span", {}, KIND[sc.key] || ""));
+    const at = $("div", { class: "at" }, octocat(), $("a", { href: repoLink(sc), title: `${home(sc).repo} at ${home(sc).commit}, ${file}` }, home(sc).repo), $("span", {}, [sc.language, sc.kind || KIND[sc.key]].filter(Boolean).join(" \u00b7 ")));
     return $("div", { class: "sc" }, at, b);
   }));
   const scene = document.getElementById("scene");
   scene.replaceChildren(...data.scenarios.map((sc) => $("option", { value: sc.key }, CARD[sc.key] || sc.title)));
   scene.onchange = () => { pick(scene.value); history.replaceState(null, "", link()); summary(); };
   const v = data.versions || {};
-  document.getElementById("note").textContent = `${data.repository} at ${data.commit} · quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")}. ` + (set === "live"
-    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. The request at the top of each column is shown for the reader; the split into four tasks was fixed by the benchmark, not chosen by a model. Where a merge conflicted or was refused, an agent was asked to settle it, and that work is counted. One run per scenario, so figures vary between runs."
+  document.getElementById("note").textContent = `quilt ${v.quilt || ""} · git ${v.git || ""} · ${(v.agent || "").replace(/ \([^)]*\)/, "")} · ${v.model || ""} · ${data.system || ""}. ` + (set === "live"
+    ? "Real agents: each was given only its prompt (select a turn to read it), and nothing about how the repository is shared. An orchestrator, the same model, reads the request and assigns a part to each agent. Both tools are given the same parts, and its time and cost count against both. Where a merge conflicted or was out of date, an agent was asked to settle it, and that work is counted. The tests that judge each run were added by the real commit and withheld from the agents. One run per task, so figures vary between runs."
     : "Scripted agents: each makes the edit described and runs the tests. This isolates the mechanics from the model. A conflict is settled by a script in a fraction of a second, so count those steps and do not read their time.");
   pick(key || (scenario && scenario.key) || "fills", at);
   summary();
@@ -838,10 +849,9 @@ function setPlaying(on) {
 }
 
 const load = (file) => fetch(file).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-Promise.all([load("results-live.json"), load("results.json"), load("leaderboard.json")]).then(([live, scripted, table]) => {
+Promise.all([load("results-real.json"), load("leaderboard.json")]).then(([live, table]) => {
   board = table;
   if (live) sets.live = live;
-  if (scripted) sets.scripted = scripted;
   const faster = document.getElementById("speed");
   speed = 2;
   faster.onclick = () => { speed = { 1: 2, 2: 4, 4: 8, 8: 1 }[speed]; faster.textContent = `${speed}×`; };
