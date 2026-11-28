@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Measure how often a unit changes name or place, on real history. Read-only on the clones.
+
+    scripts/measure-identity CLONES_DIR [--commits 500] [--samples FILE] [NAME ...]
+
+For the last N non-merge commits of each clone, `match(parent, commit)` says where each unit
+went. The table reports, per repository: the share of commits where `path::name` loses a
+unit (a rename, a move or a moved-and-edited), the share of unit changes of each kind, the
+units that fell to the coarse fallback, and the time per commit. `--samples` writes every
+followed rename or move to a JSON file, for reading the diffs by hand.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import pathlib
+import statistics
+import sys
+import time
+from collections import Counter
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "src"))
+
+from quilt.git import git  # noqa: E402
+from quilt.identity import match  # noqa: E402
+
+LOST = ("renamed", "moved", "moved-and-edited")
+ORDER = (
+    "edited",
+    "resigned",
+    "moved",
+    "renamed",
+    "moved-and-edited",
+    "split",
+    "merged",
+    "gone",
+    "new",
+)
+
+
+def commits(repo: str, count: int) -> list[tuple[str, str]]:
+    out = git(repo, "log", "--no-merges", "--first-parent", f"-n{count}", "--format=%H %P", "HEAD")
+    pairs = []
+    for row in out.splitlines():
+        parts = row.split()
+        if len(parts) == 2:  # a root commit has no parent to compare with
+            pairs.append((parts[1], parts[0]))
+    return pairs
+
+
+def code(m) -> bool:
+    return any(i.kind != "file" for i in m.olds + m.news)
+
+
+def measure(repo: str, count: int, samples: list, files: bool) -> dict:
+    """Code units by default (functions, methods, classes); whole files with `files`."""
+    kinds: Counter = Counter()
+    lost = touched = coarse = 0
+    spent: list[float] = []
+    pairs = commits(repo, count)
+    for parent, sha in pairs:
+        started = time.perf_counter()
+        found = match(repo, parent, sha, unchanged=False)
+        spent.append(time.perf_counter() - started)
+        found = [m for m in found if m.kind != "same" and code(m) != files]
+        if not found:
+            continue
+        touched += 1
+        here = Counter(m.kind for m in found)
+        kinds.update(here)
+        coarse += sum(1 for m in found if m.fallback)
+        if any(here[k] for k in LOST):
+            lost += 1
+        for m in found:
+            if m.kind in LOST:
+                samples.append(
+                    {
+                        "repo": pathlib.Path(repo).name,
+                        "commit": sha,
+                        "parent": parent,
+                        "kind": m.kind,
+                        "confidence": m.confidence,
+                        "old": m.old.ref,
+                        "new": m.new.ref,
+                    }
+                )
+    return {
+        "commits": len(pairs),
+        "touched": touched,
+        "lost": lost,
+        "kinds": kinds,
+        "coarse": coarse,
+        "ms": spent,
+    }
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("clones")
+    ap.add_argument("names", nargs="*")
+    ap.add_argument("--commits", type=int, default=500)
+    ap.add_argument("--samples")
+    ap.add_argument("--files", action="store_true", help="count whole files, not code units")
+    args = ap.parse_args()
+    root = pathlib.Path(args.clones)
+    names = args.names or ["httpx", "click", "attrs", "commander.js", "cobra", "ripgrep"]
+    samples: list = []
+    print(
+        f"{'repo':13}{'commits':>8}{'change a unit':>14}{'lose a unit':>12}{'coarse':>8}"
+        f"{'ms mean':>9}{'ms p95':>8}"
+    )
+    shares = []
+    for name in names:
+        r = measure(str(root / name), args.commits, samples, args.files)
+        ms = sorted(x * 1000 for x in r["ms"])
+        print(
+            f"{name:13}{r['commits']:>8}{r['touched']:>14}"
+            f"{r['lost']:>7} ({100 * r['lost'] / max(r['commits'], 1):4.1f}%){r['coarse']:>8}"
+            f"{statistics.mean(ms):>9.0f}{ms[int(0.95 * (len(ms) - 1))]:>8.0f}"
+        )
+        total = sum(r["kinds"].values())
+        shares.append((name, r["kinds"], total))
+    print("\nshare of unit changes (not counting `same`), by kind")
+    print(f"{'repo':13}{'changes':>8}" + "".join(f"{k[:11]:>12}" for k in ORDER))
+    for name, kinds, total in shares:
+        print(
+            f"{name:13}{total:>8}"
+            + "".join(f"{100 * kinds[k] / max(total, 1):>11.1f}%" for k in ORDER)
+        )
+    if args.samples:
+        pathlib.Path(args.samples).write_text(json.dumps(samples, indent=1))
+        print(f"\n{len(samples)} followed units written to {args.samples}")
+
+
+if __name__ == "__main__":
+    main()
