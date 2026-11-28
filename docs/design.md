@@ -111,6 +111,20 @@ Not decided:
 - Holding a mount for a whole agent session, when the files beneath it must not change (see Known risks).
 - The entry on macOS, where there is no mount namespace and a view has a path of its own.
 
+### Seeing it, and calling it
+
+One set of functions has three faces, coarsest first.
+
+- Plain commands that print text, and JSON with `--json`. Any agent with a shell can use them, and nothing has to be configured. This is the base tier.
+- `git quilt mcp`, the same functions as tools over the Model Context Protocol on stdio, for a harness that prefers tool calls. It is an adapter and holds no state. Other agent protocols would be further adapters of the same size; none has been looked at.
+- A page written for an agent, [agents.md](agents.md), so that one sentence with its address is enough to start.
+
+`git quilt status` is the picture: each task as a branch off the main line, the surfaces it touches by kind, and the overlaps between tasks, marked as colliding or as able to stand under the kind's rule. `git quilt init` is the first look at a repository. It reports the view tier, the dependency directories views will share, the rule files and the check commands it found, and writes nothing.
+
+quilt needs no install. `uvx --from git+https://github.com/drksci/quilt git-quilt …` runs any command from a cache. Git finds `git quilt` only when `git-quilt` is on the path, which an install provides and which is optional.
+
+Built as a prototype: `status`, `init`, `mcp` and the page. Not built: a graphical or browser view. The tool server has been exercised with hand-written requests only.
+
 ### Working with what is already there
 
 quilt sits below the agent, at the level of files and processes. It has no opinion on prompts, plans, specifications or roles, so a method that drives agents through those is unaffected.
@@ -212,11 +226,20 @@ Each entry was read at the linked page on 2026-11-28. Absence of a feature means
 - [Jujutsu](https://github.com/jj-vcs/jj): the working copy is a commit, descendants are rebased automatically, and conflicts are recorded in commits.
 - [Pijul](https://pijul.org/): independent changes apply in any order with the same result. [Darcs](https://darcs.net/Features) is patch-based; its claim to commuting patches was not confirmed at a page that loaded.
 
-### Programs with holes
+### Programs with holes, and specifications
 
 - [Hazel](https://hazel.org/): incomplete programs type-check and run.
 - [GHC typed holes](https://downloads.haskell.org/ghc/latest/docs/users_guide/exts/typed_holes.html): a hole is an error unless `-fdefer-typed-holes` is given.
+- [Bend 2](https://github.com/bendlang/bend): a young proof-checked language (its README says to expect bugs). A person states laws in `LAWS.bend`, "each an open claim: the human writes it, the AI does not touch it", and an agent proves them in `PROOF.bend`. `?TODO` leaves a goal open, a law left open in one file may be filled in another, and `bend PROOF.bend` is the gate that passes only when every law holds. Read from its README and guide; nothing was run.
 - Lean's `sorry` was listed here before. Its definition was not read, so it is left out.
+
+These bear on quilt in three ways, none of them built.
+
+- An edge is a small specification and an interior is a hole. A unit could be claimed before it exists, by writing its edge alone, so that tasks which call it proceed against the signature while another task fills the body. Whether a stubbed tree passes a repository's check depends on the language, so this is a finer tier and needs a measurement first.
+- The land gate is whatever the repository's check command is. In a repository that carries proofs, the gate is proof, and quilt does nothing special to get it.
+- A file that only a person may change, as Bend's laws are, is a standing claim held by that person. Claims can express that without a new mechanism.
+
+quilt cannot depend on any one such language, because it has to work on existing repositories in any language. They show what a strong check command buys, and quilt's part is to run it at the right moment.
 
 ### What was not found
 

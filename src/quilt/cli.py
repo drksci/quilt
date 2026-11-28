@@ -7,7 +7,8 @@ import json
 import os
 import sys
 
-from . import __version__, task, view
+from . import __version__, mcp, task, view
+from . import status as statuses
 from .git import GitError
 from .survey import KINDS, Report, survey
 
@@ -54,6 +55,14 @@ def main(argv: list[str] | None = None) -> int:
     d = commands.add_parser("drop-view", help="prototype: delete a task's view; the ref stays")
     d.add_argument("task")
 
+    t = commands.add_parser("status", help="show tasks in flight and where they overlap")
+    t.add_argument("--json", action="store_true", help="print it as JSON")
+    i = commands.add_parser(
+        "init", help="report what quilt found in this repository; writes nothing"
+    )
+    i.add_argument("--json", action="store_true", help="print it as JSON")
+    commands.add_parser("mcp", help="serve quilt as tools for an agent, over MCP on stdio")
+
     args = parser.parse_args(argv)
     try:
         return _dispatch(args)
@@ -70,6 +79,16 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command == "read":
         sys.stdout.buffer.write(task.read(args.repo, args.task, args.path))
         return 0
+    if args.command == "status":
+        found = statuses.status(args.repo)
+        print(json.dumps(found.as_dict(), indent=2) if args.json else statuses.render(found))
+        return 0
+    if args.command == "init":
+        look = statuses.first_look(args.repo)
+        print(json.dumps(look, indent=2) if args.json else statuses.render_first_look(look))
+        return 0
+    if args.command == "mcp":
+        return mcp.serve(args.repo)
     if args.command == "drop-view":
         view.remove(args.repo, args.task)
         return 0
