@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 from dataclasses import dataclass, field
 
@@ -25,13 +26,17 @@ class Commit:
     changes: list[Change] = field(default_factory=list)
 
 
-def git(repo: str, *args: str, stdin: bytes | None = None) -> str:
+def raw(
+    repo: str, *args: str, stdin: bytes | None = None, env: dict[str, str] | None = None
+) -> bytes:
+    """Run git in a repository and return its output as bytes."""
     try:
         done = subprocess.run(
             ["git", "-C", repo, "-c", "core.quotePath=false", *args],
             capture_output=True,
             check=False,
             input=stdin,
+            env={**os.environ, **env} if env else None,
         )
     except FileNotFoundError:
         raise GitError("git is not installed. Install Git, then run this again.") from None
@@ -42,7 +47,13 @@ def git(repo: str, *args: str, stdin: bytes | None = None) -> str:
         if "unknown revision" in why or "bad revision" in why:
             raise GitError(f"Git does not know that revision. Check it with `git log`.\n{why}")
         raise GitError(why)
-    return done.stdout.decode("utf-8", "replace")
+    return done.stdout
+
+
+def git(
+    repo: str, *args: str, stdin: bytes | None = None, env: dict[str, str] | None = None
+) -> str:
+    return raw(repo, *args, stdin=stdin, env=env).decode("utf-8", "replace")
 
 
 def history(repo: str, rev: str, count: int) -> list[Commit]:
