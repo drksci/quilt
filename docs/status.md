@@ -21,7 +21,7 @@ The whole loop runs and is tested on Linux: work on a branch in a view, save, me
 - `git quilt init` reports what it found in a repository and writes nothing. `git quilt brief` turns that into a briefing for an agent, different inside a view and outside.
 - `git quilt mcp` serves brief, status, add, show, run, lock, merge and survey as tools over the Model Context Protocol on stdio.
 - [agents.md](agents.md) is a page an agent can be pointed at with one sentence.
-- `scripts/bench` reproduces [benchmarks.md](benchmarks.md): four scenarios on flask, each run with a worktree per agent and with quilt, every step logged. `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
+- `scripts/bench` reproduces [benchmarks.md](benchmarks.md): four scenarios on flask, each run with a worktree per agent and with quilt, every step logged with the state of every branch. It also draws the charts and feeds the interactive replay in [pages/](pages/index.html). `scripts/bench-setup` compares set-up cost on any repository, and `scripts/measure-view` times each kind of view.
 
 Not verified:
 
@@ -37,6 +37,7 @@ Not verified:
 - The tool server against a real harness. It has answered hand-written requests only.
 - The address in [agents.md](agents.md) and the `uvx --from git+https://…` command, which work only once this is on the main branch. The same command against a local path was run and took 1.4 s.
 - Whether an agent given only that page uses quilt correctly.
+- The replay page on GitHub Pages. It was opened from a local server; Pages is not switched on for the repository.
 
 ## Not built
 
@@ -110,10 +111,10 @@ Four agents, both ways. Flask at `49943b5a`, same machine, scripted agents, one 
 
 | Scenario | A worktree per agent | quilt |
 |---|---|---|
-| Disjoint files | 4.3 s, 267 MB, no conflict | 2.5 s, 1 MB, none |
-| Four holes in one file, one changelog | 4.4 s, 3 conflicting merges | 3.8 s, none |
-| Two agents rewrite one function | 4.6 s, 3 conflicting merges | 4.0 s, 1 refused |
-| A signature changes under another agent's code | 4.3 s, none, main line left failing | 9.1 s, 1 refused, main line passing |
+| Disjoint files | 3.9 s, 267 MB, 0 conflicting or refused, main line passes | 2.7 s, 1 MB, 0 conflicting or refused, main line passes |
+| Four holes in one file, one changelog | 4.2 s, 270 MB, 3 conflicting or refused, main line passes | 4.2 s, 1 MB, 0 conflicting or refused, main line passes |
+| Two agents rewrite one function | 4.2 s, 267 MB, 3 conflicting or refused, main line passes | 3.9 s, 1 MB, 1 conflicting or refused, main line passes |
+| A signature changes under another agent's code | 4.1 s, 267 MB, 0 conflicting or refused, main line FAILS | 9.4 s, 1 MB, 1 conflicting or refused, main line passes |
 
 - Where quilt is slower: a merge takes 0.2 to 0.4 s against 0.01 s for `git merge`, and in the last scenario all four merges ran the 494 tests, because a signature had changed on the main line since each branch began.
 - The scripted "settle by hand" steps take a fraction of a second. For a person or an agent each is a turn of work, so the count matters and the time does not.

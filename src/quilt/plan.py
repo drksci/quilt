@@ -12,7 +12,8 @@ left in it, from declaring the holes to the last merge:
 5. merge the plan's branch into the main line, if every fill merged.
 
 Each step is appended to a log as one line of JSON, with when it started,
-how long it took, how it ended and the last thing it said. The commands are
+how long it took, how it ended, what it said, and where every branch stood
+when it finished. The commands are
 where an agent goes: any program that works in the directory it is started
 in. quilt does not know or care which.
 
@@ -36,12 +37,23 @@ from pathlib import Path
 
 from . import locks, merge, view
 from . import task as tasks
-from .git import GitError
+from .git import GitError, git
+
+
+def snapshot(repo: str) -> dict:
+    """Where every branch stands: the main line's commit, and how far each branch is ahead."""
+    main = str(view.main_checkout(repo))
+    head = git(main, "rev-parse", "HEAD").strip()
+    names = git(
+        repo, "for-each-ref", "--no-merged", head, "--format=%(refname:short)", "refs/heads"
+    )
+    ahead = {n: int(git(repo, "rev-list", "--count", f"{head}..{n}")) for n in names.split()}
+    return {"main": head[:8], "branches": ahead}
 
 
 class Log:
-    def __init__(self, path: str | None):
-        self.path, self.steps, self.zero = path, [], time.perf_counter()
+    def __init__(self, path: str | None, repo: str | None = None):
+        self.path, self.repo, self.steps, self.zero = path, repo, [], time.perf_counter()
         if path:
             Path(path).write_text("")
 
@@ -63,7 +75,10 @@ class Log:
             "seconds": round(ended - started, 3),
             "ok": ok,
             "said": last[-1] if last else "",
+            "output": "\n".join(last[-12:])[-1500:],
         }
+        if self.repo:
+            entry.update(snapshot(self.repo))
         self.steps.append(entry)
         if self.path:
             with open(self.path, "a") as out:
@@ -94,7 +109,7 @@ def load(path: str) -> dict:
 
 
 def run(repo: str, path: str, log_path: str | None = None, merge_plan: bool = True) -> Log:
-    plan, log = load(path), Log(log_path)
+    plan, log = load(path), Log(log_path, repo)
     name, check = plan.get("name"), plan.get("check")
     fills = plan["fill"]
 

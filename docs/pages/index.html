@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quilt replay</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --panel: #f6f6f6; --text: #191919; --soft: #666666; --grid: #e7e7e7;
+  --rest: #b9b9b9; --setup: #f47230; --work: #257de0; --merge: #00b894; --bad: #dc3c3d; --good: #0aac23;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --surface: #111317; --panel: #1a1d23; --text: #efefef; --soft: #9c9c9c; --grid: #303030;
+    --rest: #6b6b6b; --setup: #e76624; --work: #338ced; --merge: #00a888; --bad: #dc3c3d; --good: #0aac23;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface); color: var(--text);
+  font: 14px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 20px; margin: 0 0 2px; }
+h2 { font-size: 15px; margin: 0; }
+h3 { font-size: 11px; font-weight: 600; color: var(--soft); margin: 18px 0 8px; text-transform: uppercase; letter-spacing: .04em; }
+p { margin: 4px 0; color: var(--soft); }
+a { color: var(--work); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 6px; }
+button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--grid);
+  border-radius: 6px; padding: 5px 11px; cursor: pointer; }
+button[aria-pressed="true"] { border-color: var(--work); box-shadow: inset 0 0 0 1px var(--work); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--work); outline-offset: 2px; }
+#clock { font-variant-numeric: tabular-nums; min-width: 64px; }
+input[type=range] { width: 100%; accent-color: var(--work); margin: 4px 0 10px; }
+.arms { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.arm { background: var(--panel); border-radius: 10px; padding: 14px 16px 16px; min-width: 0; }
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+.tile { background: var(--surface); border-radius: 8px; padding: 8px 10px; }
+.tile b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.tile span { color: var(--soft); font-size: 11px; }
+.tile.bad b { color: var(--bad); }
+.sees { display: grid; gap: 6px; }
+.col { min-width: 0; }
+.col header { font-size: 11px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 4px; }
+.col.main header { color: var(--text); font-weight: 600; }
+.unit { height: 22px; border-radius: 4px; margin-bottom: 4px; font-size: 10px; line-height: 22px; padding: 0 6px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--soft);
+  background: var(--surface); border: 1px solid var(--grid); transition: background .25s, border-color .25s, color .25s; }
+.unit.hole { border-style: dashed; border-color: var(--soft); background: transparent; }
+.unit.absent { visibility: hidden; }
+.unit.writing { border-color: var(--work); color: var(--text); }
+.unit.mine { background: var(--work); border-color: var(--work); color: #fff; }
+.unit.landed { background: var(--merge); border-color: var(--merge); color: #fff; }
+.unit.clash { background: var(--bad); border-color: var(--bad); color: #fff; }
+.deps { height: 26px; border-radius: 4px; font-size: 10px; line-height: 26px; padding: 0 6px; color: var(--soft);
+  border: 1px solid var(--grid); background: var(--surface); position: relative; overflow: hidden; white-space: nowrap; }
+.deps i { position: absolute; inset: 0 auto 0 0; background: var(--setup); opacity: .28; }
+.deps span { position: relative; }
+.shared { margin-top: 2px; }
+svg { display: block; width: 100%; height: auto; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--soft); margin: 6px 0 0; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+ol { list-style: none; margin: 0; padding: 0; max-height: 250px; overflow: auto; }
+li { display: grid; grid-template-columns: 52px 74px 1fr; gap: 8px; padding: 5px 0; border-top: 1px solid var(--grid); font-size: 12px; }
+li time { color: var(--soft); font-variant-numeric: tabular-nums; }
+li code { font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--soft); display: block; overflow-wrap: anywhere; }
+li.no b { color: var(--bad); }
+li.now { background: color-mix(in srgb, var(--work) 9%, transparent); }
+.note { font-size: 12px; margin-top: 22px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>quilt replay</h1>
+  <p>Four agents on one repository at once, two ways, replayed from the logged steps. <a href="https://github.com/drksci/quilt/blob/main/docs/benchmarks.md">Method and figures</a></p>
+  <div class="bar" id="tabs" role="group" aria-label="Scenario"></div>
+  <h2 id="title"></h2>
+  <p id="about"></p>
+  <div class="bar">
+    <button id="play" aria-label="Play or pause">Pause</button>
+    <span id="clock">0.0 s</span>
+    <span role="group" aria-label="Speed" id="speeds"></span>
+    <button id="link">Copy link to this moment</button>
+  </div>
+  <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Time in the replay">
+  <div class="arms" id="arms"></div>
+  <p class="note">The agents are scripts that make a fixed edit and run the tests, so the command and output shown for each step are a script's. This shows the mechanics around an agent, and nothing about a model. A step "settled by hand" is also scripted here; for a person or an agent it is a turn of work.</p>
+</main>
+<script>
+const ARMS = [["worktree", "A worktree per agent"], ["quilt", "quilt"]];
+const KIND = { workspace: "setup", declare: "work", fill: "work", merge: "merge", reserve: "rest", settle: "bad" };
+const NAME = { workspace: "set up workspace", declare: "declare holes", fill: "edit and test", merge: "merge",
+  reserve: "reserve hole", settle: "settle by hand", "final check": "final check" };
+const $ = (tag, attrs = {}, ...kids) => {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? (el.className = v) : el.setAttribute(k, v);
+  el.append(...kids);
+  return el;
+};
+const svg = (tag, attrs = {}) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+let data, scenario, t = 0, playing = true, speed = 1, last = 0, span = 1;
+
+const steps = (arm) => scenario[arm].steps.filter((s) => s.phase !== "final check");
+const end = (s) => s.start + s.seconds;
+const state = (s) => (t >= end(s) ? "done" : t >= s.start ? "running" : "pending");
+
+function pick(key, at) {
+  scenario = data.scenarios.find((s) => s.key === key) || data.scenarios[1];
+  span = Math.max(...ARMS.map(([arm]) => scenario[arm].wall_seconds)) + 0.6;
+  t = Math.min(at ?? 0, span);
+  document.querySelectorAll("#tabs button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.key === scenario.key));
+  document.getElementById("title").textContent = scenario.title;
+  document.getElementById("about").textContent = scenario.about;
+  build();
+  draw();
+}
+
+function build() {
+  const arms = document.getElementById("arms");
+  arms.replaceChildren();
+  for (const [arm, label] of ARMS) {
+    const agents = scenario.agents.map((a) => a.branch);
+    const box = $("section", { class: "arm", id: arm, "aria-label": label }, $("h2", {}, label));
+    box.append($("div", { class: "tiles" },
+      ...["Elapsed", "Disk for workspaces", "Conflicting or refused", "Main line"].map((name, i) =>
+        $("div", { class: "tile", id: `${arm}-tile-${i}` }, $("b", {}, ""), $("span", {}, name)))));
+    box.append($("h3", {}, "What each agent sees"));
+    const sees = $("div", { class: "sees", style: `grid-template-columns: repeat(${agents.length + (scenario.plan ? 2 : 1)}, minmax(0, 1fr))` });
+    const shared = scenario.plan ? ["main", scenario.plan] : ["main"];
+    for (const who of [...shared, ...agents]) {
+      const head = who === "main" ? "main line" : who === scenario.plan ? `plan: ${who}` : who;
+      const col = $("div", { class: "col" + (shared.includes(who) ? " main" : "") }, $("header", {}, head));
+      for (const unit of scenario.units) col.append($("div", { class: "unit", id: `${arm}-${who}-${unit.name}`, title: unit.name }, unit.name));
+      if (arm === "worktree" && !shared.includes(who))
+        col.append($("div", { class: "deps", id: `${arm}-${who}-deps` }, $("i"), $("span", {}, "own dependencies")));
+      sees.append(col);
+    }
+    box.append(sees);
+    if (arm === "quilt") box.append($("div", { class: "deps shared" }, $("span", {}, "one set of dependencies, borrowed by every view")));
+    else box.append($("div", { class: "deps shared" }, $("span", {}, "the main checkout's dependencies, not shared")));
+    box.append($("div", { class: "legend" },
+      ...[["dashed", "hole: a stand-in body"], ["work", "changed in this view"], ["merge", "on the main line"], ["bad", "conflict or refusal"]]
+        .map(([k, text]) => $("span", {}, $("i", { style: k === "dashed" ? "border:1px dashed var(--soft)" : `background:var(--${k})` }), text))));
+    box.append($("h3", {}, "Steps"));
+    box.append(timeline(arm, agents));
+    box.append($("h3", {}, "What was run and what it said"));
+    box.append($("ol", { id: `${arm}-log` }));
+    arms.append(box);
+  }
+}
+
+function timeline(arm, agents) {
+  const all = steps(arm);
+  const lanes = [...new Set(all.map((s) => s.who))].sort((a, b) => agents.indexOf(a) - agents.indexOf(b));
+  const left = 96, width = 430, row = 18, height = lanes.length * row + 22;
+  const root = svg("svg", { viewBox: `0 0 ${left + width + 8} ${height}`, role: "img", "aria-label": "Timeline of steps" });
+  const x = (time) => left + (time / span) * width;
+  lanes.forEach((who, i) => {
+    const y = i * row;
+    root.append(svg("line", { x1: left, x2: left + width, y1: y + row / 2, y2: y + row / 2, stroke: "var(--grid)" }));
+    const label = svg("text", { x: left - 8, y: y + row / 2 + 4, "text-anchor": "end", "font-size": 10, fill: "var(--soft)" });
+    label.textContent = who;
+    root.append(label);
+    for (const s of all.filter((s) => s.who === who)) {
+      const bad = !s.ok || s.phase === "settle";
+      const bar = svg("rect", { x: x(s.start), y: y + 4, height: row - 8, rx: 3, width: 0,
+        fill: `var(--${bad ? "bad" : KIND[s.phase]})` });
+      bar.dataset.start = s.start;
+      bar.dataset.seconds = s.seconds;
+      const tip = svg("title");
+      tip.textContent = `${NAME[s.phase]} · ${who} · ${s.seconds.toFixed(2)} s${s.ok ? "" : " · refused"}`;
+      bar.append(tip);
+      root.append(bar);
+    }
+  });
+  for (let tick = 0; tick <= span; tick++) {
+    const label = svg("text", { x: x(tick), y: height - 4, "text-anchor": "middle", "font-size": 9, fill: "var(--soft)" });
+    label.textContent = `${tick} s`;
+    root.append(label);
+  }
+  root.append(svg("line", { class: "now", x1: left, x2: left, y1: 0, y2: height - 14, stroke: "var(--soft)" }));
+  root.dataset.left = left;
+  root.dataset.width = width;
+  return root;
+}
+
+function draw() {
+  document.getElementById("clock").textContent = `${t.toFixed(1)} s`;
+  document.getElementById("scrub").value = Math.round((t / span) * 1000);
+  for (const [arm] of ARMS) {
+    const all = steps(arm), result = scenario[arm], agents = scenario.agents.map((a) => a.branch);
+    const over = t >= result.wall_seconds;
+    const refused = all.filter((s) => s.phase === "merge" && !s.ok && state(s) === "done").length;
+    const made = arm === "quilt" ? (t > 0.2 ? result.disk_mb : 0)
+      : Math.round(result.disk_mb * avg(agents.map((who) => progress(all, who, "workspace"))));
+    const tiles = [
+      [`${Math.min(t, result.wall_seconds).toFixed(1)} s`, false],
+      [`${made} MB`, false],
+      [String(refused), refused > 0],
+      [over ? (result.main_passes ? "tests pass" : "tests fail") : "…", over && !result.main_passes],
+    ];
+    tiles.forEach(([value, bad], i) => {
+      const tile = document.getElementById(`${arm}-tile-${i}`);
+      tile.firstChild.textContent = value;
+      tile.classList.toggle("bad", bad);
+    });
+    // What each agent sees, and what the main line holds.
+    const declared = !scenario.holes || all.some((s) => s.phase === "declare" && state(s) === "done");
+    const landed = {};
+    for (const who of agents) {
+      const merged = all.some((s) => s.who === who && s.phase === "merge" && s.ok && state(s) === "done");
+      const clash = all.some((s) => s.who === who && s.phase === "merge" && !s.ok && state(s) !== "pending") && !merged;
+      const work = all.find((s) => s.who === who && s.phase === "fill");
+      const mine = scenario.touches[who] || [];
+      for (const unit of scenario.units) {
+        const cell = document.getElementById(`${arm}-${who}-${unit.name}`);
+        const touched = mine.includes(unit.name);
+        const isHole = (scenario.holes || []).includes(unit.name);
+        let look = "";
+        if (isHole && !declared) look = "absent";
+        else if (touched && work && state(work) === "done") look = clash ? "clash" : "mine";
+        else if (touched && work && state(work) === "running") look = "writing";
+        else if (isHole) look = "hole";
+        cell.className = "unit " + look;
+        if (touched && merged) (landed[unit.name] ||= []).push(who);
+      }
+      const deps = document.getElementById(`${arm}-${who}-deps`);
+      if (deps) deps.firstChild.style.width = `${100 * progress(all, who, "workspace")}%`;
+    }
+    const planMerged = !scenario.plan
+      || all.some((s) => s.who === scenario.plan && s.phase === "merge" && s.ok && state(s) === "done");
+    for (const unit of scenario.units) {
+      const isHole = (scenario.holes || []).includes(unit.name);
+      const broken = over && !result.main_passes && Object.values(scenario.signature || {}).includes(unit.name);
+      // With quilt, fills land on the plan and the plan lands on the main line. With worktrees,
+      // the plan's stand-ins are merged to the main line first and each fill lands there.
+      const onMain = landed[unit.name] && (arm === "worktree" || planMerged);
+      const main = document.getElementById(`${arm}-main-${unit.name}`);
+      main.className = "unit " + (broken ? "clash" : onMain ? "landed"
+        : isHole ? (arm === "worktree" && planMerged ? "hole" : "absent") : "");
+      const plan = scenario.plan && document.getElementById(`${arm}-${scenario.plan}-${unit.name}`);
+      if (plan) plan.className = "unit " + (isHole && !declared ? "absent"
+        : landed[unit.name] && arm === "quilt" ? "landed" : isHole ? "hole" : "");
+    }
+    // Timeline bars and the playhead.
+    const root = document.querySelector(`#${arm} svg`);
+    const left = +root.dataset.left, width = +root.dataset.width;
+    root.querySelectorAll("rect").forEach((bar) => {
+      const start = +bar.dataset.start, seconds = +bar.dataset.seconds;
+      const shown = Math.max(0, Math.min(t - start, seconds));
+      bar.setAttribute("width", t < start ? 0 : Math.max(4, (shown / span) * width - 1.5));
+    });
+    const now = root.querySelector(".now");
+    now.setAttribute("x1", left + (t / span) * width);
+    now.setAttribute("x2", left + (t / span) * width);
+    // The log, newest first.
+    const log = document.getElementById(`${arm}-log`);
+    const seen = scenario[arm].steps.filter((s) => state(s) !== "pending" && s.phase !== "reserve").reverse();
+    if (log.dataset.count !== String(seen.length) + scenario.key) {
+      log.dataset.count = String(seen.length) + scenario.key;
+      log.replaceChildren(...seen.map((s) => {
+        const told = scenario.agents.find((a) => a.branch === s.who && s.phase === "fill");
+        return $("li", { class: s.ok ? "" : "no" },
+          $("time", {}, `${s.start.toFixed(2)} s`),
+          $("b", {}, `${s.ok ? "" : "× "}${NAME[s.phase]}`),
+          $("div", {}, `${s.who}${told ? ": " + told.told : ""}`, $("code", {}, s.said || "(no output)")));
+      }));
+    }
+    [...log.children].forEach((li, i) => li.classList.toggle("now", state(seen[i]) === "running"));
+  }
+}
+const avg = (list) => list.reduce((a, b) => a + b, 0) / (list.length || 1);
+function progress(all, who, phase) {
+  const s = all.find((s) => s.who === who && s.phase === phase);
+  return s ? Math.max(0, Math.min(1, (t - s.start) / s.seconds)) : 0;
+}
+
+function tick(now) {
+  if (playing) {
+    t += ((now - last) / 1000) * speed;
+    if (t > span + 1.5) t = 0;
+    draw();
+  }
+  last = now;
+  requestAnimationFrame(tick);
+}
+function setPlaying(on) {
+  playing = on;
+  document.getElementById("play").textContent = on ? "Pause" : "Play";
+  if (!on) history.replaceState(null, "", `#${scenario.key}/${t.toFixed(1)}`);
+}
+
+fetch("results.json").then((r) => r.json()).then((loaded) => {
+  data = loaded;
+  const tabs = document.getElementById("tabs");
+  for (const s of data.scenarios) {
+    const b = $("button", { "data-key": s.key }, s.title);
+    b.onclick = () => { pick(s.key); history.replaceState(null, "", `#${s.key}`); };
+    tabs.append(b);
+  }
+  const speeds = document.getElementById("speeds");
+  for (const value of [0.5, 1, 2]) {
+    const b = $("button", { "aria-pressed": value === 1 }, `${value}×`);
+    b.onclick = () => { speed = value; speeds.querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b)); };
+    speeds.append(b, " ");
+  }
+  document.getElementById("play").onclick = () => setPlaying(!playing);
+  document.getElementById("scrub").oninput = (e) => { t = (e.target.value / 1000) * span; setPlaying(false); draw(); };
+  document.getElementById("link").onclick = (e) => {
+    const url = `${location.origin}${location.pathname}#${scenario.key}/${t.toFixed(1)}`;
+    history.replaceState(null, "", url);
+    navigator.clipboard?.writeText(url);
+    e.target.textContent = "Link copied";
+    setTimeout(() => (e.target.textContent = "Copy link to this moment"), 1500);
+  };
+  // A link names a scenario, and optionally a moment: #fills or #fills/3.2
+  const [key, at] = location.hash.slice(1).split("/");
+  pick(key || "fills", at ? parseFloat(at) : undefined);
+  if (at || matchMedia("(prefers-reduced-motion: reduce)").matches) setPlaying(false);
+  requestAnimationFrame((now) => { last = now; requestAnimationFrame(tick); });
+});
+</script>
+</body>
+</html>

@@ -224,12 +224,152 @@ def summary(scenarios: list[dict], mode: str) -> str:
     )
 
 
+def views(scenario: dict, mode: str) -> str:
+    """What each agent sees: the main line, the plan and each agent's view, as blocks that fill in."""
+    ink = INK[mode]
+    surface = "#ffffff" if mode == "light" else "#0d1117"
+    agents = [a["branch"] for a in scenario["agents"]]
+    units = [u["name"] for u in scenario["units"]]
+    holes = scenario.get("holes", [])
+    cols = ["main line"] + ([f"plan: {scenario['plan']}"] if scenario.get("plan") else []) + agents
+    cw, ch, gap, panel = 82, 20, 6, len(cols) * 88 + 8
+    longest = max(scenario[a]["wall_seconds"] for a, _ in ARMS)
+    cycle = longest + 2.5
+    out, styles, n = [], [], 0
+
+    def when(arm: str, who: str, phase: str, ok: bool | None = None) -> float | None:
+        ends = [
+            s["start"] + s["seconds"]
+            for s in scenario[arm]["steps"]
+            if s["who"] == who and s["phase"] == phase and ok in (None, s["ok"])
+        ]
+        return max(ends) if ends else None
+
+    def appear(x: float, y: float, colour: str, at: float | None, label: str) -> None:
+        nonlocal n
+        if at is None:
+            return
+        n += 1
+        pct = 100 * at / cycle
+        styles.append(
+            f"@keyframes v{n}{{0%,{max(pct - 2, 0):.2f}%{{opacity:0}}{pct:.2f}%,100%{{opacity:1}}}}"
+            f"#v{n}{{animation:v{n} {cycle:.2f}s linear infinite}}"
+        )
+        out.append(
+            f'<g id="v{n}" class="fade"><rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="4" fill="{colour}"/>'
+            + text(x + 6, y + 14, label, "#ffffff", 10)
+            + "</g>"
+        )
+
+    for p, (arm, title) in enumerate(ARMS):
+        ox = p * (panel + 28)
+        out.append(text(ox, 14, title, ink["text"], 13, weight="600"))
+        plan = scenario.get("plan")
+        for c, col in enumerate(cols):
+            x = ox + c * 88
+            out.append(
+                text(
+                    x,
+                    38,
+                    col,
+                    ink["text"] if c == 0 else ink["soft"],
+                    10,
+                    weight="600" if c == 0 else "400",
+                )
+            )
+            who = "main" if c == 0 else plan if col.startswith("plan: ") else col
+            for r, unit in enumerate(units):
+                y = 46 + r * (ch + gap)
+                hole = unit in holes
+                seen = not (hole and who == "main" and arm == "quilt")
+                if seen:
+                    dash = ' stroke-dasharray="4 3"' if hole else ""
+                    out.append(
+                        f'<rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="4" fill="{surface}" '
+                        f'stroke="{ink["soft"] if hole else ink["grid"]}"{dash}/>'
+                    )
+                    out.append(text(x + 6, y + 14, unit[:13], ink["soft"], 10))
+                touched = [a for a in agents if unit in scenario["touches"].get(a, [])]
+                if who in agents and unit in scenario["touches"].get(who, []):
+                    appear(x, y, ink["work"], when(arm, who, "fill"), unit[:13])
+                elif who == "main":
+                    landed = [
+                        when(arm, a, "merge", True) or when(arm, a, "settle") for a in touched
+                    ]
+                    last = when(arm, plan, "merge", True) if plan and arm == "quilt" else None
+                    times = [t for t in landed if t is not None]
+                    if times:
+                        appear(x, y, ink["merge"], last or min(times), unit[:13])
+                    broken = (
+                        unit in scenario.get("signature", {}).values()
+                        and not scenario[arm]["main_passes"]
+                    )
+                    if broken:
+                        appear(x, y, ink["bad"], scenario[arm]["wall_seconds"], unit[:13])
+                elif who == plan and arm == "quilt":
+                    times = [when(arm, a, "merge", True) for a in touched]
+                    times = [t for t in times if t is not None]
+                    if times:
+                        appear(x, y, ink["merge"], min(times), unit[:13])
+            if who in agents and arm == "worktree":
+                y = 46 + len(units) * (ch + gap)
+                out.append(
+                    f'<rect x="{x}" y="{y}" width="{cw}" height="{ch}" rx="4" fill="{ink["setup"]}" opacity="0.3"/>'
+                )
+                out.append(text(x + 6, y + 14, "dependencies", ink["soft"], 10))
+        y = 46 + len(units) * (ch + gap) + (ch + gap if arm == "worktree" else 0)
+        note = (
+            f"a copy of the dependencies in each: {scenario[arm]['disk_mb']} MB"
+            if arm == "worktree"
+            else f"one set of dependencies, borrowed by every view: {scenario[arm]['disk_mb']} MB"
+        )
+        out.append(
+            f'<rect x="{ox}" y="{y}" width="{panel - 14}" height="{ch}" rx="4" fill="{ink["setup"]}" opacity="{0.12 if arm == "worktree" else 0.3}"/>'
+        )
+        out.append(text(ox + 6, y + 14, note, ink["soft"], 10))
+        refused = scenario[arm]["merges_refused"]
+        passes = scenario[arm]["main_passes"]
+        verdict = (
+            f"{refused} conflicting or refused merge{'s' * (refused != 1)}"
+            if refused
+            else "no conflicting merge"
+        )
+        verdict += " · main line passes its tests" if passes else " · main line FAILS its tests"
+        fine = passes and not refused
+        out.append(text(ox, y + 44, verdict, ink["text"] if fine else ink["bad"], 12, weight="600"))
+    height = 46 + (len(units) + 2) * (ch + gap) + 44
+    for x, (kind, label) in zip(
+        (0, 160, 350),
+        (
+            ("soft", "hole: a stand-in body"),
+            ("work", "changed in that agent's view"),
+            ("merge", "on the plan or the main line"),
+        ),
+        strict=True,
+    ):
+        dash = (
+            f'fill="none" stroke="{ink["soft"]}" stroke-dasharray="3 2"'
+            if kind == "soft"
+            else f'fill="{ink[kind]}"'
+        )
+        out.append(f'<rect x="{x}" y="{height - 6}" width="10" height="10" rx="2" {dash}/>')
+        out.append(text(x + 15, height + 3, label, ink["soft"], 11))
+    styles.append("@media (prefers-reduced-motion: reduce){.fade{animation:none!important}}")
+    total = 2 * panel + 28
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total} {height + 12}" width="{total}" {FONT} role="img" '
+        f'aria-label="What each agent sees, with a worktree per agent and with quilt">'
+        f"<style>{''.join(styles)}</style>{''.join(out)}</svg>\n"
+    )
+
+
 def write(scenarios: list[dict], folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     for mode in INK:
         (folder / f"summary-{mode}.svg").write_text(summary(scenarios, mode))
         for s in scenarios:
             (folder / f"{s['key']}-{mode}.svg").write_text(timeline(s, mode))
+            (folder / f"{s['key']}-views-{mode}.svg").write_text(views(s, mode))
 
 
 def picture(name: str, alt: str, base: str) -> str:

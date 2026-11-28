@@ -13,5 +13,5 @@
 - Added `git quilt init`, a first look at a repository that writes nothing, and `git quilt brief`, a briefing for an agent built from what the repository already has.
 - Added `git quilt mcp`, which serves quilt as tools for an agent over the Model Context Protocol.
 - Added `docs/agents.md`, a page an agent can be pointed at to start using quilt.
-- Added `scripts/bench`, which reproduces `docs/benchmarks.md`: four scenarios on flask run with a worktree per agent and with quilt. Added `scripts/bench-setup` and `scripts/measure-view`.
+- Added `scripts/bench`, which reproduces `docs/benchmarks.md`: four scenarios on flask run with a worktree per agent and with quilt. Its report has looping replays of every scenario, and `docs/pages/` holds an interactive replay with links to any moment. Added `scripts/bench-setup` and `scripts/measure-view`.
 - Rewrote the design around snapshot isolation, holes and plugs, with the platform facts and related work checked against their sources.
