@@ -206,7 +206,7 @@ Not built: resuming a plan part-way, adding or dropping stubs while a plan runs,
 
 A stub is a function that the plan's branch already has, with a stand-in body, assigned to the branch that will fill it. Nothing about it is special to a language, because quilt never writes or recognises the stand-in. Whoever plans the work writes it, in whatever the language uses: a raised "not implemented", a `todo!()`, a typed hole, a canned value. quilt only tracks the assignment.
 
-1. **Declare.** A plan branch adds the functions with their signatures and stand-in bodies. It is not merged yet.
+1. **Declare.** A plan branch adds the functions with their signatures and stand-in bodies. It is not merged yet. A stand-in should work, not only compile: the signature, a doc comment with two or three example calls and their results, and a body that returns those results and fails clearly for anything else. Code that calls the function then builds and its tests run before the function is written, in every branch, and the agent that fills it has the examples to meet. It is ordinary code in the repository's language, so nothing here depends on a test or mocking library. This is guidance in the instructions given to agents ([llms.txt](llms.txt)); quilt does not enforce it, and it has not been measured.
 2. **Assign.** `git quilt lock --for BRANCH PATH::NAME…` assigns each stub to a branch, all or none.
 3. **Fill.** Each fill is a branch started from the plan branch. It replaces a stand-in with the real body. A fill changes a body only, so it merges into the plan branch unchecked and cannot collide with another fill.
 4. **Close.** Merging a fill releases its assignment. When none is left, the plan branch merges into the main line, as one change.

@@ -78,3 +78,4 @@
 - The benchmark's prompts, and the instructions for agents in `docs/llms.txt`, ask for a report of one or two short lines. The recorded run predates this, so its replies are longer and the page cuts them to a line.
 - The rows of the agent-time strip step from deepest at the whole to lightest at the finest detail.
 - The benchmark reports disk: what the agents' workspaces add, as a mean per task (about 1 MB for quilt's copy-on-write views against about 257 MB for four worktrees on flask).
+- The instructions for agents ask for each stub to be a working stand-in: its signature, two or three example calls with their results, and a body that returns those results. Code that calls the function then builds and its tests run before the function is written. A fill that finds the signature or an example wrong changes it in its own branch; that merges first, with the checks, and dependants are updated. This is guidance, not enforced, and not yet measured.

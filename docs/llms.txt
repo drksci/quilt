@@ -74,7 +74,17 @@ run = "AGENT-COMMAND 'Fill in query in src/search.py. Keep its signature. {note}
 git quilt plan search.toml
 ```
 
-It adds the stubs on the plan's branch, assigns each to its fill, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no stub is open. A placeholder body is whatever the language accepts, such as raising "not implemented". If a fill changes its signature, that change merges first. The fills that use the function are then updated and run again with `{note}` set to what changed.
+It adds the stubs on the plan's branch, assigns each to its fill, runs every fill at once, merges them into the plan's branch, and merges the plan into the main line once no stub is open. 
+
+Make each stub a working stand-in, not a blank:
+
+- its final signature;
+- a doc comment with two or three examples: a call and the result it must give;
+- a body that returns exactly those results, and fails with a clear message for any other input.
+
+Then code that calls the function builds, and its tests run, before the function is written. The agent that fills the stub has the examples to satisfy. Where results cannot be listed, return the simplest value of the right type. A stand-in is ordinary code in the repository's own language; it needs no test or mocking library.
+
+A stand-in can turn out to be wrong. If a fill finds that a signature or an example has to change, it changes it in its own branch and says so in its report. That change merges first, with the check command. The fills that use the function are then updated and run again with `{note}` set to what changed.
 
 ## When something is in the way
 
