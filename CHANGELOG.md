@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The docs site has one layout throughout: a top bar that scrolls sideways in one row on a phone, a link on each heading, a copy button on each command block (a console block copies its commands only), previous and next links in reading order, and a footer with an edit link. Command cells in tables no longer break one word to a line, short inline commands are not split at a hyphen, comments in code are set apart, and how each scenario ended is a coloured badge with its word.
+- The landing page sets each section's text and picture on one top line, gives the wide diagrams the full width so their labels can be read, and names each section the same way (Views, Patches, Merging, Ports, Footprint).
+- Pages open with what they cover and no longer describe themselves. The rules page has a heading over its rules, so its list of sections is complete. The status page's opening is a short lead and a list of the release checks. The first-run picture on the usage page moved to the section about running several agents, which it shows. Links read as page names (Status, Rules), not file names. The rules page gave a `uvx` line from the removed Python build for running without an install; it now gives the `npx` line, and it says the live runs have been made on Flask.
+
 ## 0.1.2, 28 November 2026
 
 - The design page is split in two. `docs/design.md` keeps the explanation (the problem, the seven steps, a worked example, the model, the comparison with worktrees), each part with its picture, and `docs/rules.md` takes the exact rules, internals, risks and related work. The site's navigation lists Rules. The usage page's `init` and `units` sections have pictures drawn from real output by `scripts/demo_console.py`.

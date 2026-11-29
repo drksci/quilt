@@ -1,6 +1,16 @@
 # Status
 
-Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository; the tests are black-box and run it as a command. On 28 November 2026 `npx -y github:drksci/quilt --version` and the install script were each run against the release on Linux x86-64 and gave `git-quilt 0.1.0`, and the released wheel was run with `uvx` from a local copy. The same two lines were run against 0.1.1 and gave `git-quilt 0.1.1`, and with that binary work left in a view when quilt was killed was saved by the next command. The `smoke` workflow then ran 0.1.1 on all four kinds of machine (Linux and macOS, x86-64 and ARM) and passed on each: the `npx` line, the install script, and a branch worked on in a view and merged ([run](https://github.com/drksci/quilt/actions/runs/46157197596)). No person has used quilt on a Mac. The earlier Python build was removed in the move to Rust. Figures below that were taken with it say so.
+What quilt can do today, what has been measured and how, and what is not built or not verified. The step marked **next** is at the end.
+
+Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. No person has used quilt on a Mac.
+
+quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository. The tests are black-box and run it as a command. The earlier Python build was removed in the move to Rust; figures below that were taken with it say so.
+
+Releases checked by hand and in CI:
+
+- **0.1.0**, 28 November 2026: `npx -y github:drksci/quilt --version` and the install script, each on Linux x86-64, gave `git-quilt 0.1.0`. The released wheel ran with `uvx` from a local copy.
+- **0.1.1**: the same two lines gave `git-quilt 0.1.1`, and work left in a view when quilt was killed was saved by the next command.
+- **0.1.1 in CI**: the `smoke` workflow passed on all four kinds of machine (Linux and macOS, x86-64 and ARM): the `npx` line, the install script, and a branch worked on in a view and merged ([run](https://github.com/drksci/quilt/actions/runs/46157197596)).
 
 | Section | Holds |
 |---|---|

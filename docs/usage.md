@@ -1,6 +1,6 @@
 # Usage
 
-quilt is a set of Git subcommands. Each agent works on its own branch in a view: a private layer over the repository that holds only what that agent changes, with the installed dependencies already there. An agent is given [llms.txt](llms.txt) instead of this page.
+How to install quilt, run a first branch, and use each command, with its real output. Each agent works on its own branch in a view: a private layer over the repository that holds only what that agent changes, with the installed dependencies already there. An agent reads [llms.txt](llms.txt) instead.
 
 ## Install
 
@@ -16,9 +16,7 @@ On any other machine, build it from source. `cargo install --git https://github.
 
 ## A first run
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer over the one repository." src="img/views-light.svg" width="100%"></picture>
-
-In any repository, on its main branch, run a command on a new branch, check what is in flight, then merge it. Here the command appends a line to a file. In practice it is an agent.
+In any repository, on its main branch, run a command on a new branch, check what is in flight, then merge it. Here the command appends a line to a file; in practice it is an agent.
 
 ```console
 $ git quilt run fix-login -- sh -c "echo '# note' >> src/search.py"
@@ -64,6 +62,8 @@ git quilt run fix-login -- claude        # an agent on its own branch
 git quilt run add-search -- codex        # another, at the same time
 git quilt switch fix-login               # or a shell on a branch
 ```
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer over the one repository, each filling one function and seeing the others as open patches." src="img/views-light.svg" width="100%"></picture>
 
 The agent edits files and uses `git` as it normally would. The main checkout is not switched or written to.
 
@@ -479,4 +479,4 @@ git quilt mcp
 
 ## Next
 
-For how it works, see [design](design.md). For what is built and what is not verified, see [status](status.md).
+[How it works](design.md) explains the model behind these commands. [Status](status.md) lists what is built and what is not verified.

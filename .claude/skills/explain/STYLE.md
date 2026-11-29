@@ -23,7 +23,9 @@ Each page has one purpose, taken from the four kinds in [Diátaxis](https://diat
 | Page | Kind |
 |---|---|
 | `usage.md` | How-to and reference: each command, with its output |
+| `index.md` | The landing page: one section per idea, text beside its table or above its picture |
 | `design.md` | Explanation: the model and the reasons for it |
+| `rules.md` | Reference: the exact rules, internals, risks and related work |
 | `status.md` | Reference: what is built, measured and not verified |
 | `scenarios.md` | Reference: each case, run both ways |
 | `benchmarks.md` | Reference and method |
@@ -42,6 +44,7 @@ Rules for every page:
 - **Every claim is backed where it is made**: a figure with its source, or a link to a test, a run or a status section. Otherwise it is cut or marked not verified.
 - **No filler words**: simply, just, easy, obviously, powerful, seamless.
 - **Errors and refusals say what to do next**, with the exact command.
+- **The layout does the furniture.** `docs/_layouts/default.html` adds heading links, copy buttons, previous and next links, the contents list (from `##` headings, so a page's sections start at `##`) and status badges (a table cell that reads `handled`, `flagged`, `same as Git` or `not handled`). Do not write these by hand.
 - **A page about the tool does not narrate itself.** No "this page explains", no account of how it was written.
 
 ## Checking a change

@@ -10,107 +10,217 @@
 <style>
 /* The documentation, set as GitHub sets a rendered Markdown file. Colours come from tokens.css. */
 * { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; background: var(--surface); color: var(--text);
-  font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
 a { color: var(--edit); text-decoration: none; }
 a:hover { text-decoration: underline; }
-.top { border-bottom: 1px solid var(--grid); background: var(--panel); position: sticky; top: 0; z-index: 2; }
-.top div { max-width: 1120px; margin: 0 auto; padding: 12px 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 14px; }
-.top .home { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); margin-right: auto; }
-.top img { width: 20px; height: 20px; }
-.top a[aria-current] { color: var(--text); font-weight: 600; }
-.shell { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
+:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; border-radius: 4px; }
+
+/* The bar along the top. On a phone the links scroll sideways in one row. */
+.top { border-bottom: 1px solid var(--grid); background: var(--panel); position: sticky; top: 0; z-index: 3; }
+.top > div { max-width: 1120px; margin: 0 auto; padding: 0 16px; display: flex; align-items: center; gap: 24px; height: 52px; }
+.top .home { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--text); flex: none; }
+.top .home:hover { text-decoration: none; }
+.top .home img { width: 20px; height: 20px; }
+.top nav { display: flex; gap: 4px; margin-left: auto; overflow-x: auto; scrollbar-width: none; font-size: 14px; }
+.top nav::-webkit-scrollbar { display: none; }
+.top nav a { flex: none; color: var(--soft); padding: 6px 10px; border-radius: 6px; white-space: nowrap; }
+.top nav a:hover { color: var(--text); background: var(--grid); text-decoration: none; }
+.top nav a[aria-current] { color: var(--text); font-weight: 600; }
+@media (max-width: 760px) {
+  .top > div { flex-wrap: wrap; height: auto; padding-top: 10px; gap: 6px; }
+  .top nav { margin: 0 -16px; padding: 0 12px 6px; width: calc(100% + 32px);
+    mask-image: linear-gradient(to right, #000 85%, transparent); -webkit-mask-image: linear-gradient(to right, #000 85%, transparent); }
+}
+
+/* The page, with the list of sections beside it on a wide screen. */
+.shell { max-width: 1120px; margin: 0 auto; padding: 40px 16px 48px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; }
 main { min-width: 0; max-width: 800px; }
 main > p:first-of-type { font-size: 18px; color: var(--soft); }
-.toc { display: none; font-size: 13px; }
+.toc { display: none; font-size: 13px; line-height: 1.4; }
 .toc b { display: block; font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
-.toc a { display: block; padding: 4px 0 4px 12px; color: var(--soft); border-left: 1px solid var(--grid); }
+.toc a { display: block; padding: 5px 0 5px 12px; color: var(--soft); border-left: 1px solid var(--grid); }
 .toc a:hover { color: var(--text); text-decoration: none; }
-.toc a.here { color: var(--text); border-left-color: var(--text); }
+.toc a.here { color: var(--text); border-left: 2px solid var(--edit); padding-left: 11px; }
 @media (min-width: 1000px) {
-  .shell.has-toc { grid-template-columns: minmax(0, 800px) 200px; justify-content: space-between; }
-  .has-toc .toc { display: block; position: sticky; top: 72px; align-self: start; max-height: calc(100vh - 96px); overflow: auto; }
+  .shell.has-toc { grid-template-columns: minmax(0, 800px) 220px; justify-content: space-between; }
+  .has-toc .toc { display: block; position: sticky; top: 84px; align-self: start; max-height: calc(100vh - 108px); overflow: auto; }
 }
-h2, h3 { scroll-margin-top: 64px; }
-/* The landing page. */
-.home-page main { max-width: none; }
-.hero { text-align: center; padding: 40px 0 8px; }
-.hero img { width: 56px; height: 56px; }
-.hero h1 { border: 0; font-size: 44px; letter-spacing: -0.02em; margin: 16px 0 8px; padding: 0; }
-.hero p { font-size: 20px; color: var(--soft); margin: 0 auto 24px; max-width: 560px; }
-.hero pre { display: inline-block; max-width: 100%; margin: 0 0 16px; text-align: left; border: 1px solid var(--grid); }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 40px; }
-.button { display: inline-block; padding: 6px 16px; border: 1px solid var(--grid); border-radius: 6px; font-size: 14px; font-weight: 500; color: var(--text); background: var(--panel); }
-.button:hover { text-decoration: none; border-color: var(--soft); }
-.button.primary { background: var(--text); color: var(--surface); border-color: var(--text); }
-.idea { display: grid; gap: 16px 40px; align-items: center; padding: 32px 0; border-top: 1px solid var(--grid); }
-.idea h2 { border: 0; padding: 0; margin: 0 0 8px; font-size: 22px; }
-.idea p { margin: 0 0 8px; color: var(--soft); font-size: 16px; }
-.ic { width: 20px; height: 20px; flex: none; }
-.idea small { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--soft); margin-bottom: 8px; }
-@media (min-width: 900px) { .idea { grid-template-columns: 300px minmax(0, 1fr); } }
-@media (min-width: 900px) { .idea.wide { grid-template-columns: minmax(0, 1fr); } }
-.idea.wide picture, .idea.wide img { display: block; width: 100%; }
-.home-page table { display: table; width: 100%; }
-.idea > * { min-width: 0; }
-.hero pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
-.hero .paste { font-size: 14px; margin: 0 auto 8px; }
-.hero-picture, .hero-picture img { display: block; width: 100%; height: auto; }
-.hero-picture { margin: 0 0 32px; }
-ul.plain { margin: 0; padding-left: 1.2em; font-size: 15px; color: var(--soft); }
-@media (max-width: 480px) { .home-page th, .home-page td { padding: 6px 8px; font-size: 14px; } }
-h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 24px 0 16px; }
+
+/* Markdown, as GitHub sets it. */
+h1, h2, h3, h4 { font-weight: 600; line-height: 1.25; margin: 32px 0 16px; position: relative; }
 h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 0; }
-h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); }
+h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 40px; }
 h3 { font-size: 1.25em; }
-p, ul, ol, table, pre, blockquote { margin: 0 0 16px; }
+h4 { font-size: 1em; }
+h2, h3, h4 { scroll-margin-top: 72px; }
+h3 picture img, h3 > img { vertical-align: -3px; margin-right: 4px; }
+.anchor { position: absolute; left: -22px; padding-right: 6px; color: var(--soft); opacity: 0; font-weight: 400; }
+h2:hover .anchor, h3:hover .anchor, h4:hover .anchor, .anchor:focus { opacity: 1; text-decoration: none; }
+@media (max-width: 860px) { .anchor { display: none; } }
+p, ul, ol, table, pre, blockquote, details, picture { margin: 0 0 16px; }
 ul, ol { padding-left: 2em; }
 li + li { margin-top: .25em; }
+li > p { margin-bottom: 8px; }
+strong, b { font-weight: 600; }
 code { font: 85%/1.45 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; background: var(--panel); border-radius: 6px; padding: .2em .4em; }
-pre { background: var(--panel); border-radius: 6px; padding: 16px; overflow: auto; }
-pre code { background: none; padding: 0; font-size: 85%; }
-table { border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; }
-th, td { border: 1px solid var(--grid); padding: 6px 13px; text-align: left; }
+pre { background: var(--panel); border: 1px solid var(--grid); border-radius: 6px; padding: 16px; overflow: auto; line-height: 1.45; }
+pre code { background: none; padding: 0; font-size: 85%; white-space: pre; }
+.highlight { position: relative; }
+.highlight .c, .highlight .c1, .highlight .cm, .highlight .cd, .highlight .ch, .highlight .cs { color: var(--soft); font-style: italic; }
+.highlight .gp { color: var(--soft); user-select: none; }
+.copy { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 500; line-height: 26px;
+  color: var(--soft); background: var(--surface); border: 1px solid var(--grid); border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.highlight:hover .copy, .copy:focus-visible { opacity: 1; }
+.copy:hover { color: var(--text); }
+.copy.done { color: var(--merge); }
+@media (hover: none) { .copy { opacity: 1; } }
+table { border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; font-size: 15px; }
+th, td { border: 1px solid var(--grid); padding: 6px 13px; text-align: left; vertical-align: top; }
 th { font-weight: 600; background: var(--panel); }
+@media (min-width: 700px) { td:first-child code { white-space: nowrap; } }
+@media (max-width: 699px) { td code { white-space: normal !important; } }
 blockquote { padding: 0 1em; color: var(--soft); border-left: .25em solid var(--grid); }
 img { max-width: 100%; }
+main picture, main picture img { display: block; }
+h3 picture, h3 picture img { display: inline; }
 hr { height: 1px; border: 0; background: var(--grid); margin: 24px 0; }
-footer { max-width: 1120px; margin: 0 auto; padding: 0 16px 40px; font-size: 12px; color: var(--soft); }
+
+.badge { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); }
+
+/* Previous and next page, in reading order. */
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 48px; }
+.pager a { display: block; padding: 12px 16px; border: 1px solid var(--grid); border-radius: 6px; color: var(--text); }
+.pager a:hover { border-color: var(--edit); text-decoration: none; }
+.pager small { display: block; font-size: 12px; color: var(--soft); }
+.pager .next { grid-column: 2; text-align: right; }
+
+footer { border-top: 1px solid var(--grid); }
+footer div { max-width: 1120px; margin: 0 auto; padding: 20px 16px 40px; display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--soft); }
+footer a { color: var(--soft); }
+footer a:hover { color: var(--edit); }
+footer .edit { margin-right: auto; }
+
+/* The landing page. */
+.home-page main { max-width: none; }
+.home-page .shell { padding-top: 24px; }
+.hero { text-align: center; padding: 40px 0 8px; }
+.hero > img { width: 56px; height: 56px; }
+.hero h1 { border: 0; font-size: clamp(34px, 6vw, 48px); letter-spacing: -0.02em; margin: 16px 0 12px; padding: 0; }
+.hero > p { font-size: 20px; color: var(--soft); margin: 0 auto 24px; max-width: 560px; }
+.hero .paste { font-size: 14px; margin: 0 auto 8px; }
+.hero pre { display: inline-block; max-width: 100%; margin: 0 0 20px; text-align: left; }
+.hero pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 40px; }
+.button { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 1px solid var(--grid); border-radius: 6px; font-size: 14px; font-weight: 500; color: var(--text); background: var(--panel); }
+.button:hover { text-decoration: none; border-color: var(--soft); }
+.button.primary { background: var(--text); color: var(--surface); border-color: var(--text); }
+.hero-picture, .hero-picture img { display: block; width: 100%; height: auto; }
+.hero-picture { margin: 0 0 24px; }
+.idea { display: grid; gap: 20px 48px; align-items: start; padding: 40px 0; border-top: 1px solid var(--grid); }
+.idea h2 { border: 0; padding: 0; margin: 0 0 8px; font-size: 24px; }
+.idea p { margin: 0 0 12px; color: var(--soft); }
+.idea > * { min-width: 0; }
+.idea .more { font-size: 14px; }
+.ic { width: 20px; height: 20px; flex: none; }
+.idea small { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--soft); margin-bottom: 10px; }
+.idea pre, .idea table, .idea picture { margin: 0; }
+@media (min-width: 900px) {
+  .idea { grid-template-columns: 320px minmax(0, 1fr); }
+  .idea.wide { grid-template-columns: minmax(0, 1fr); }
+  .idea.wide > div:first-child { max-width: 680px; }
+}
+.idea.wide picture, .idea.wide img { width: 100%; }
+.home-page .idea table { display: table; width: 100%; }
+ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px 32px; color: var(--soft); }
+ul.plain li { margin: 0; padding-left: 20px; position: relative; }
+ul.plain li::before { content: "·"; position: absolute; left: 6px; font-weight: 700; }
+ul.plain b { color: var(--text); }
+@media (min-width: 700px) { ul.plain { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 480px) { .home-page th, .home-page td { padding: 6px 8px; font-size: 14px; } }
 </style>
 </head>
 <body>
-<nav class="top" aria-label="quilt"><div>
+{% assign order = "usage.md|Usage,design.md|How it works,rules.md|Rules,scenarios.md|Scenarios,benchmarks.md|Benchmarks,status.md|Status" | split: "," %}
+<header class="top"><div>
   <a class="home" href="{{ '/' | relative_url }}"><img src="{{ '/pages/logo.svg' | relative_url }}" alt="">quilt</a>
-  <a href="{{ '/pages/' | relative_url }}">Replays</a>
-  <a href="{{ '/usage' | relative_url }}"{% if page.name == 'usage.md' %} aria-current="page"{% endif %}>Usage</a>
-  <a href="{{ '/design' | relative_url }}"{% if page.name == 'design.md' %} aria-current="page"{% endif %}>How it works</a>
-  <a href="{{ '/rules' | relative_url }}"{% if page.name == 'rules.md' %} aria-current="page"{% endif %}>Rules</a>
-  <a href="{{ '/scenarios' | relative_url }}"{% if page.name == 'scenarios.md' %} aria-current="page"{% endif %}>Scenarios</a>
-  <a href="{{ '/benchmarks' | relative_url }}"{% if page.name == 'benchmarks.md' %} aria-current="page"{% endif %}>Benchmarks</a>
-  <a href="{{ '/status' | relative_url }}"{% if page.name == 'status.md' %} aria-current="page"{% endif %}>Status</a>
-  <a href="https://github.com/drksci/quilt">GitHub</a>
-</div></nav>
+  <nav aria-label="Pages">
+    {% for entry in order %}{% assign e = entry | split: "|" %}{% assign slug = e[0] | remove: ".md" %}<a href="{{ '/' | append: slug | relative_url }}"{% if page.name == e[0] %} aria-current="page"{% endif %}>{{ e[1] }}</a>
+    {% endfor %}<a href="{{ '/pages/' | relative_url }}">Replays</a>
+    <a href="https://github.com/drksci/quilt">GitHub</a>
+  </nav>
+</div></header>
 <div class="shell{% if page.home %} home-page{% else %} has-toc{% endif %}">
 <main>
 {{ content }}
+{% unless page.home %}
+{% for entry in order %}{% assign e = entry | split: "|" %}{% if page.name == e[0] %}{% assign i = forloop.index0 %}{% endif %}{% endfor %}
+{% if i != nil %}
+<nav class="pager" aria-label="Previous and next page">
+{% if i > 0 %}{% assign pi = i | minus: 1 %}{% assign p = order[pi] | split: "|" %}<a class="prev" href="{{ '/' | append: p[0] | remove: '.md' | relative_url }}"><small>Previous</small>{{ p[1] }}</a>{% endif %}
+{% assign n = i | plus: 1 %}{% if order[n] %}{% assign q = order[n] | split: "|" %}<a class="next" href="{{ '/' | append: q[0] | remove: '.md' | relative_url }}"><small>Next</small>{{ q[1] }}</a>{% endif %}
+</nav>
+{% endif %}
+{% endunless %}
 </main>
 {% unless page.home %}<nav class="toc" aria-label="On this page"><b>On this page</b></nav>{% endunless %}
 </div>
-<footer>This page is <a href="https://github.com/drksci/quilt/blob/main/docs/{{ page.path }}">docs/{{ page.path }}</a> in the repository.</footer>
+<footer><div>
+  <a class="edit" href="https://github.com/drksci/quilt/edit/main/docs/{{ page.path }}">Edit this page on GitHub</a>
+  <a href="https://github.com/drksci/quilt/releases/latest">Latest release</a>
+  <a href="{{ '/llms.txt' | relative_url }}">llms.txt</a>
+  <a href="https://github.com/drksci/quilt/blob/main/CHANGELOG.md">Changelog</a>
+  <a href="https://github.com/drksci/quilt/blob/main/LICENSE">MIT licence</a>
+</div></footer>
 <script>
-// The list of sections beside the page, made from its own headings.
+// A link on each heading, a copy button on each command block, and the list of sections beside the page.
+// How a case ended, in a table, is a badge in its status colour, with its word.
+const tones = { "handled": "--merge", "flagged": "--edit", "same as git": "--soft", "not handled": "--bad", "not built": "--soft", "not verified": "--run" };
+for (const td of document.querySelectorAll("main td")) {
+  const tone = tones[td.textContent.trim().toLowerCase()];
+  if (tone && !td.children.length) { const t = td.textContent.trim(); td.textContent = ""; const b = document.createElement("span"); b.className = "badge"; b.style.setProperty("--tone", `var(${tone})`); b.textContent = t; td.append(b); }
+}
+// A short inline command or flag is not broken across lines at its hyphens.
+for (const c of document.querySelectorAll("main :not(pre) > code")) {
+  if (c.textContent.length <= 28) c.style.whiteSpace = "nowrap";
+}
+for (const h of document.querySelectorAll("main h2[id], main h3[id], main h4[id]")) {
+  if (h.closest(".idea")) continue;
+  const a = document.createElement("a");
+  a.className = "anchor"; a.href = "#" + h.id; a.textContent = "#"; a.setAttribute("aria-label", "Link to this section");
+  h.prepend(a);
+}
+for (const box of document.querySelectorAll("main div.highlight")) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "copy"; b.textContent = "Copy";
+  b.addEventListener("click", async () => {
+    // In a console block, copy the commands only, without their prompt or output.
+    const code = box.querySelector("code");
+    const console = box.closest(".language-console");
+    let text = code ? code.innerText : box.innerText;
+    if (console) text = text.split("\n").filter(l => l.startsWith("$ ")).map(l => l.slice(2)).join("\n") || text;
+    try { await navigator.clipboard.writeText(text.trimEnd()); b.textContent = "Copied"; b.classList.add("done"); }
+    catch { b.textContent = "Select and copy"; }
+    setTimeout(() => { b.textContent = "Copy"; b.classList.remove("done"); }, 1500);
+  });
+  box.append(b);
+}
 const toc = document.querySelector(".toc");
 if (toc) {
   const heads = [...document.querySelectorAll("main h2[id]")];
   if (heads.length < 2) toc.remove();
   for (const h of heads) {
     const a = document.createElement("a");
-    a.href = "#" + h.id; a.textContent = h.textContent; toc.append(a);
+    a.href = "#" + h.id;
+    a.textContent = [...h.childNodes].filter(n => !(n.classList && n.classList.contains("anchor"))).map(n => n.textContent).join("").trim();
+    toc.append(a);
   }
   const mark = () => {
     let now = heads[0];
-    for (const h of heads) if (h.getBoundingClientRect().top < 90) now = h;
-    for (const a of toc.querySelectorAll("a")) a.classList.toggle("here", now && a.hash === "#" + now.id);
+    for (const h of heads) if (h.getBoundingClientRect().top < 100) now = h;
+    for (const a of toc.querySelectorAll("a")) a.classList.toggle("here", !!now && a.hash === "#" + now.id);
   };
   addEventListener("scroll", mark, { passive: true }); mark();
 }
