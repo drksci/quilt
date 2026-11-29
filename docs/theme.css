@@ -1,0 +1,190 @@
+/* The documentation, set as GitHub sets a repository and a rendered Markdown file.
+   Every colour is a variable from pages/tokens.css, written by scripts/tokens.py. */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--surface); color: var(--text);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; }
+a { color: var(--edit); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--edit); outline-offset: 2px; border-radius: 4px; }
+.loading { padding: 40px; color: var(--soft); }
+.progress { position: fixed; top: 0; left: 0; height: 2px; background: var(--edit); z-index: 10; transition: width .2s, opacity .4s; }
+
+/* The frame: a sidebar of pages on the left, the page on the right. */
+main { display: block; }
+.sidebar { position: fixed; top: 0; bottom: 0; left: 0; width: 280px; overflow-y: auto; z-index: 4;
+  background: var(--panel); border-right: 1px solid var(--grid); padding: 0 0 40px; transition: transform .2s; }
+.sidebar .app-name { margin: 0; padding: 16px 20px 12px; font-size: 16px; border: 0; }
+.sidebar .app-name a { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.sidebar .app-name a:hover { text-decoration: none; }
+.sidebar .app-name img { width: 20px; height: 20px; }
+.sidebar-nav { padding: 0 12px; font-size: 14px; }
+.sidebar-nav ul { list-style: none; margin: 0; padding: 0; }
+.sidebar-nav > ul > li { margin: 0 0 12px; }
+.sidebar-nav > ul > li > p, .sidebar-nav > ul > li > strong { display: block; margin: 12px 8px 4px; font-size: 12px; font-weight: 600; color: var(--soft); }
+.sidebar-nav li { margin: 0; }
+.sidebar-nav li a { display: block; padding: 5px 8px; border-radius: 6px; color: var(--text); line-height: 1.4; }
+.sidebar-nav li a:hover { background: var(--grid); text-decoration: none; }
+.sidebar-nav li.active > a { background: var(--surface); font-weight: 600; box-shadow: inset 2px 0 0 var(--edit); }
+.sidebar-nav ul ul ul { margin: 2px 0 6px 12px; padding-left: 8px; border-left: 1px solid var(--grid); }
+.sidebar-nav ul ul ul a { color: var(--soft); font-size: 13px; padding: 3px 8px; }
+.sidebar-nav ul ul ul li.active > a { color: var(--text); background: none; box-shadow: none; }
+
+.search { padding: 4px 20px 12px; border-bottom: 1px solid var(--grid); margin-bottom: 12px; }
+.search .input-wrap { display: flex; align-items: center; }
+.search input { width: 100%; height: 32px; padding: 0 10px; font: inherit; font-size: 14px; color: var(--text);
+  background: var(--surface); border: 1px solid var(--grid); border-radius: 6px; outline: none; }
+.search input:focus { border-color: var(--edit); box-shadow: 0 0 0 3px color-mix(in srgb, var(--edit) 25%, transparent); }
+.search .clear-button { display: none; }
+.search .results-panel { display: none; }
+.search .results-panel.show { display: block; margin-top: 8px; }
+.search .matching-post { padding: 8px 4px; border-bottom: 1px solid var(--grid); }
+.search .matching-post h2 { font-size: 14px; margin: 0 0 4px; border: 0; padding: 0; }
+.search .matching-post p { font-size: 12px; color: var(--soft); margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.search .search-keyword { background: var(--mark); color: var(--text); font-style: normal; }
+.search .empty { font-size: 13px; color: var(--soft); padding: 8px 4px; }
+
+.sidebar-toggle { position: fixed; bottom: 16px; left: 16px; z-index: 5; width: 40px; height: 40px; display: none;
+  align-items: center; justify-content: center; border: 1px solid var(--grid); border-radius: 6px; background: var(--panel); cursor: pointer; }
+.sidebar-toggle span { display: block; width: 16px; height: 2px; margin: 2px auto; background: var(--text); }
+
+.content { margin-left: 280px; padding: 40px 48px 64px; min-height: 100vh; }
+.markdown-section { max-width: 880px; margin: 0 auto; }
+body.home .markdown-section { max-width: 1040px; }
+
+@media (max-width: 860px) {
+  .sidebar { transform: translateX(-100%); box-shadow: none; }
+  body.close .sidebar { transform: none; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+  .sidebar-toggle { display: block; padding: 10px 0; }
+  .content { margin-left: 0; padding: 24px 16px 80px; }
+}
+@media (min-width: 861px) { body.close .sidebar { transform: none; } }
+
+/* Markdown, as GitHub sets it. */
+.markdown-section h1, .markdown-section h2, .markdown-section h3, .markdown-section h4 { font-weight: 600; line-height: 1.25; margin: 32px 0 16px; scroll-margin-top: 24px; }
+.markdown-section h1 { font-size: 2em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 0; }
+.markdown-section h2 { font-size: 1.5em; padding-bottom: .3em; border-bottom: 1px solid var(--grid); margin-top: 40px; }
+.markdown-section h3 { font-size: 1.25em; }
+.markdown-section h4 { font-size: 1em; }
+.markdown-section h1 a, .markdown-section h2 a, .markdown-section h3 a, .markdown-section h4 a { color: inherit; }
+.markdown-section h2 a.anchor:hover, .markdown-section h3 a.anchor:hover { text-decoration: none; }
+.markdown-section h2 a.anchor::after, .markdown-section h3 a.anchor::after { content: " #"; color: var(--soft); opacity: 0; font-weight: 400; }
+.markdown-section h2:hover a.anchor::after, .markdown-section h3:hover a.anchor::after { opacity: 1; }
+.markdown-section h3 picture img, .markdown-section h3 > img { vertical-align: -3px; margin-right: 4px; display: inline; }
+.markdown-section > h1 + p { font-size: 18px; color: var(--soft); }
+.markdown-section p, .markdown-section ul, .markdown-section ol, .markdown-section table, .markdown-section pre,
+.markdown-section blockquote, .markdown-section details, .markdown-section picture { margin: 0 0 16px; }
+.markdown-section ul, .markdown-section ol { padding-left: 2em; }
+.markdown-section li + li { margin-top: .25em; }
+.markdown-section li > p { margin-bottom: 8px; }
+.markdown-section strong, .markdown-section b { font-weight: 600; }
+.markdown-section code { font: 85%/1.45 ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  background: var(--panel); border-radius: 6px; padding: .2em .4em; }
+.markdown-section pre { position: relative; background: var(--panel); border: 1px solid var(--grid); border-radius: 6px;
+  padding: 16px; overflow: auto; line-height: 1.45; }
+.markdown-section pre code { background: none; padding: 0; font-size: 85%; white-space: pre; display: block; }
+.markdown-section pre::after { content: attr(data-lang); position: absolute; top: 6px; right: 12px; font-size: 11px; color: var(--soft); }
+.markdown-section pre:hover::after { opacity: 0; }
+.markdown-section table { border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; font-size: 15px; }
+.markdown-section th, .markdown-section td { border: 1px solid var(--grid); padding: 6px 13px; text-align: left; vertical-align: top; }
+.markdown-section th { font-weight: 600; background: var(--panel); }
+@media (min-width: 700px) { .markdown-section td:first-child code { white-space: nowrap; } }
+@media (max-width: 699px) { .markdown-section td code { white-space: normal !important; } }
+.markdown-section blockquote { padding: 0 1em; color: var(--soft); border-left: .25em solid var(--grid); }
+.markdown-section img { max-width: 100%; }
+.markdown-section picture, .markdown-section picture img { display: block; }
+.markdown-section h3 picture { display: inline; }
+.markdown-section hr { height: 1px; border: 0; background: var(--grid); margin: 24px 0; }
+
+/* Code, coloured only where it helps: comments set back, a prompt set apart. */
+.token.comment, .token.prolog { color: var(--soft); font-style: italic; }
+
+.token.keyword, .token.function { color: var(--text); font-weight: 600; }
+
+/* GitHub's alerts, written in Markdown as "> [!NOTE]". */
+.markdown-section blockquote.alert { color: var(--text); border-left-color: var(--tone); padding: 8px 16px; }
+.alert .alert-title { display: flex; align-items: center; gap: 8px; color: var(--tone); font-weight: 600; margin: 0 0 4px; }
+.alert .alert-title svg { width: 16px; height: 16px; }
+.alert > p:last-child { margin-bottom: 0; }
+
+/* The furniture added by quilt.js. */
+.copy { position: absolute; top: 8px; right: 8px; height: 28px; padding: 0 10px; font: inherit; font-size: 12px; font-weight: 500;
+  color: var(--soft); background: var(--surface); border: 1px solid var(--grid); border-radius: 6px; cursor: pointer; opacity: 0; transition: opacity .15s; z-index: 1; }
+.markdown-section pre:hover .copy, .copy:focus-visible { opacity: 1; }
+.copy:hover { color: var(--text); }
+.copy.done { color: var(--merge); }
+@media (hover: none) { .copy { opacity: 1; } }
+.badge { display: inline-block; padding: 0 8px; border-radius: 6px; font-size: 12px; font-weight: 500; line-height: 20px; white-space: nowrap;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 12%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 30%, transparent); }
+.pager { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 56px; }
+.pager a { display: block; padding: 12px 16px; border: 1px solid var(--grid); border-radius: 6px; color: var(--text); }
+.pager a:hover { border-color: var(--edit); text-decoration: none; }
+.pager small { display: block; font-size: 12px; color: var(--soft); }
+.pager .next { grid-column: 2; text-align: right; }
+.page-foot { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--grid); font-size: 13px; color: var(--soft); }
+.page-foot a { color: var(--soft); }
+.page-foot a:hover { color: var(--edit); }
+.page-foot .edit { margin-right: auto; }
+
+/* A page about one part of the architecture opens with where it sits. */
+.trail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; color: var(--soft); margin: 0 0 8px; }
+.trail a { color: var(--soft); }
+.trail span::before { content: "›"; margin-right: 6px; }
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 0 0 24px; }
+.card-grid a { display: block; padding: 14px 16px; border: 1px solid var(--grid); border-radius: 6px; color: var(--text); background: var(--surface); }
+.card-grid a:hover { border-color: var(--edit); text-decoration: none; }
+.card-grid b { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-bottom: 4px; }
+.card-grid span { display: block; font-size: 14px; color: var(--soft); line-height: 1.45; }
+.card-grid .ic { width: 18px; height: 18px; }
+.pending { border: 1px dashed var(--grid); border-radius: 6px; padding: 10px 16px; color: var(--soft); font-size: 14px; margin: 0 0 16px; }
+.pending b { color: var(--text); }
+
+/* The landing page. */
+.hero { text-align: center; padding: 24px 0 8px; }
+.hero > img { width: 56px; height: 56px; }
+.markdown-section .hero h1 { border: 0; font-size: clamp(34px, 6vw, 48px); letter-spacing: -0.02em; margin: 16px 0 12px; padding: 0; }
+.hero > p { font-size: 20px; color: var(--soft); margin: 0 auto 24px; max-width: 560px; }
+.hero .paste { font-size: 14px; margin: 0 auto 8px; }
+.markdown-section .hero pre { display: inline-block; max-width: 100%; margin: 0 0 20px; text-align: left; }
+.markdown-section .hero pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-bottom: 40px; }
+.button { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border: 1px solid var(--grid); border-radius: 6px;
+  font-size: 14px; font-weight: 500; color: var(--text); background: var(--panel); }
+.button:hover { text-decoration: none; border-color: var(--soft); }
+.button.primary { background: var(--text); color: var(--surface); border-color: var(--text); }
+.hero-picture, .hero-picture img { display: block; width: 100%; height: auto; }
+.idea { display: grid; gap: 20px 48px; align-items: start; padding: 40px 0; border-top: 1px solid var(--grid); }
+.markdown-section .idea h2 { border: 0; padding: 0; margin: 0 0 8px; font-size: 24px; }
+.idea p { margin: 0 0 12px; color: var(--soft); }
+.idea > * { min-width: 0; }
+.idea .more { font-size: 14px; }
+.ic { width: 20px; height: 20px; flex: none; }
+.idea small { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--soft); margin-bottom: 10px; }
+.markdown-section .idea pre, .markdown-section .idea table, .markdown-section .idea picture { margin: 0; }
+@media (min-width: 1000px) {
+  .idea { grid-template-columns: 300px minmax(0, 1fr); }
+  .idea.wide { grid-template-columns: minmax(0, 1fr); }
+  .idea.wide > div:first-child { max-width: 680px; }
+}
+.idea.wide picture, .idea.wide img { width: 100%; }
+body.home .idea table { display: table; width: 100%; }
+ul.plain { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px 32px; color: var(--soft); }
+.markdown-section ul.plain li { margin: 0; padding-left: 20px; position: relative; }
+ul.plain li::before { content: "·"; position: absolute; left: 6px; font-weight: 700; }
+ul.plain b { color: var(--text); }
+@media (min-width: 700px) { ul.plain { grid-template-columns: 1fr 1fr; } }
+
+/* The layer stack on the architecture page: each layer a band in its colour, its parts as chips. */
+.stack { display: grid; gap: 6px; margin: 0 0 24px; }
+.stack .layer { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 16px; align-items: center; padding: 12px 16px;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent); border-left: 4px solid var(--tone); border-radius: 6px;
+  background: color-mix(in srgb, var(--tone) 7%, var(--surface)); color: var(--text); }
+.stack .layer:hover { text-decoration: none; background: color-mix(in srgb, var(--tone) 13%, var(--surface)); }
+.stack b { color: var(--tone); font-weight: 600; }
+.stack span { color: var(--soft); font-size: 14px; }
+.stack i { grid-column: 2; display: flex; flex-wrap: wrap; gap: 6px; font-style: normal; }
+.stack i code { font-size: 12px; background: var(--surface); border: 1px solid var(--grid); }
+@media (max-width: 600px) { .stack .layer { grid-template-columns: 1fr; } .stack i { grid-column: 1; } }
+.sidebar { display: flex; flex-direction: column; }
+.sidebar .app-name { order: -1; }

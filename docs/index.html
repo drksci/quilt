@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quilt</title>
+<meta name="description" content="Git subcommands that let several coding agents work on one repository at once.">
+<link rel="icon" href="pages/logo.svg">
+<!-- The palette is written by scripts/tokens.py; the theme below uses only its variables. -->
+<link rel="stylesheet" href="pages/tokens.css">
+<link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div id="app"><p class="loading">Loading the documentation…</p></div>
+<script>
+// docsify reads the Markdown files beside this page and draws them in the browser. GitHub Pages
+// serves this folder from main as it is (.nojekyll), so there is no build step.
+window.$docsify = {
+  name: '<img src="pages/logo.svg" alt="" width="20" height="20"> quilt',
+  nameLink: '#/',
+  repo: '',
+  homepage: 'README.md',
+  loadSidebar: true,
+  alias: { '/.*/_sidebar.md': '/_sidebar.md' },
+  subMaxLevel: 2,
+  maxLevel: 3,
+  auto2top: true,
+  relativePath: false,
+  notFoundPage: true,
+  externalLinkTarget: '_self',
+  search: { placeholder: 'Search', noData: 'Nothing found', depth: 3, paths: 'auto' },
+  plugins: [],
+};
+</script>
+<script src="quilt.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/docsify.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docsify@4.13.1/lib/plugins/search.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-bash.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-markup-templating.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-php.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-python.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-toml.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-json.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-rust.min.js"></script>
+</body>
+</html>

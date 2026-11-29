@@ -1,10 +1,10 @@
 # How it works
 
-This page walks one request through the seven steps, each with the idea it rests on, then one real workflow from the logged run, and then the exact rules and the related work. The loop it describes runs today as an alpha: work on a branch in a view, save, merge. [status.md](status.md) says what is built, what is not verified, and holds the measurements.
+Why quilt works the way it does, for a reader who knows Git: one request followed through seven steps, a worked example from WordPress, and where the model comes from. The exact rules are on [Rules](rules.md); what is built and measured is on [Status](status.md).
 
-## Problem
+## A worktree per agent has four costs
 
-Several agents working on one repository collide. The usual answer is a worktree per agent, which has four costs.
+Several agents working in one checkout overwrite each other. The usual answer is a worktree per agent, and it costs four things.
 
 1. Each worktree duplicates dependencies and build caches, or pays to install and build them again.
 2. Checkouts drift from each other and from the main branch.
@@ -37,11 +37,11 @@ A request goes through seven steps, and each step below says what quilt does and
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/info-dark.svg"><img alt="" src="img/icons/info-light.svg" width="20" height="20" align="top"></picture> 1. A request arrives
 
-A person or an agent asks for a change. It can be as large as the WordPress request in the README, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
+A person or an agent asks for a change. It can be as large as the WordPress request above, and it can touch several files that must agree. Deciding how to cut it up is a matter of judgement, so it is left to the person or the agent, and quilt takes the result.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/request-dark.svg"><img alt="A request as it arrives, to WordPress: write one careful helper, wp_remove_surrounding_empty_script_tags(), and use it everywhere it is hand-written today, in six places. It is split into 4 parts." src="img/request-light.svg" width="100%"></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/plan-dark.svg"><img alt="" src="img/icons/plan-light.svg" width="20" height="20" align="top"></picture> 2. Outline the shared patches {#a-patch-a-marked-working-stand-in}
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/plan-dark.svg"><img alt="" src="img/icons/plan-light.svg" width="20" height="20" align="top"></picture> 2. Outline the shared patches :id=a-patch-a-marked-working-stand-in
 
 The seams that more than one part depends on are committed once, on the plan's branch, each as a patch: its final shape, a stand-in body and a `quilt:patch` comment. This is like mocking a dependency before it exists. The check runs on the outline, so a mistake in the shape shows up before anyone has started.
 
@@ -66,7 +66,7 @@ def slugify(text):
 
 A signature (the name, parameters and return type) is what other code is written against, so it is fixed first. The body is a stand-in that works: it returns exactly the examples in the doc comment. Code that calls the function then builds, and its tests run, before the function is written, and the agent that fills it has the examples to meet. The patch is open while its marker is there and filled when a branch removes it. quilt tracks the marker, so a patch is still found after its function is renamed, moved to another file or given a new signature.
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/branch-dark.svg"><img alt="" src="img/icons/branch-light.svg" width="20" height="20" align="top"></picture> 3. Branch out, a view each {#a-view-the-repository-privately}
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/branch-dark.svg"><img alt="" src="img/icons/branch-light.svg" width="20" height="20" align="top"></picture> 3. Branch out, a view each :id=a-view-the-repository-privately
 
 Each agent gets a view on its own branch, started from the outline. A view is the repository as it stands, at its own branch, with the installed dependencies already there. A worktree per agent would make a full copy each at this point.
 
@@ -74,7 +74,7 @@ Each agent gets a view on its own branch, started from the outline. A view is th
 
 An agent works on an ordinary Git branch, in its view. A view is copy-on-write, so it shares every file with the main checkout until the agent changes one. When a command in the view ends, whatever it wrote is committed to the branch, so work is not lost. A worktree per agent is the same idea paid for in full: a whole checkout, and the dependencies installed again.
 
-On Linux a view is an overlay mount; the overlay view is Linux only, and macOS and other systems get a clone or copy view. On a Python project with its dependencies it takes about 0.04 s to make. After the project's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [status.md](status.md) has the runs.
+On Linux a view is an overlay mount; the overlay view is Linux only, and macOS and other systems get a clone or copy view. On a Python project with its dependencies it takes about 0.04 s to make. After the project's tests have run in it, the view's own files come to 76 KB, and the filesystem reports about 6 MB more in use. Where the overlay is unavailable, a clone view (through the reflink-copy library, run on XFS and Btrfs) takes 0.6 to 0.9 s and 13 to 26 MB, and a plain copy about 230 MB. macOS and Windows are not verified. Native Windows is not supported, and quilt says to use WSL 2. [Status](status.md#clone-views-and-hard-links) has the runs.
 
 ### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/hole-dark.svg"><img alt="" src="img/icons/hole-light.svg" width="20" height="20" align="top"></picture> 4. Each agent fills its patch
 
@@ -82,7 +82,7 @@ An agent replaces its stand-in with the real body and deletes the comment. It se
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/views-dark.svg"><img alt="Four agents work at the same time, each in its own thin layer, each filling one patch and seeing the others as open patches." src="img/views-light.svg" width="100%"></picture>
 
-### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/join-dark.svg"><img alt="" src="img/icons/join-light.svg" width="20" height="20" align="top"></picture> 5. Merge each fill, no checks {#the-merge-rule-a-body-at-once-a-signature-checked}
+### <picture><source media="(prefers-color-scheme: dark)" srcset="img/icons/join-dark.svg"><img alt="" src="img/icons/join-light.svg" width="20" height="20" align="top"></picture> 5. Merge each fill, no checks :id=the-merge-rule-a-body-at-once-a-signature-checked
 
 A fill changes nothing that others depend on, so it merges as soon as it is done, with no checks.
 
@@ -140,7 +140,7 @@ The file loads with the stand-in in place, so the callers can be written against
 - If the agent filling the helper changed its signature, that branch would merge first and the repository's check would run on the result. Any branch whose added lines call the helper would be out of date, and its agent would update it and run again with a note saying which signature changed.
 - When no patch is open, the plan's branch merges into the main line, once.
 
-In the recorded run, with a script in place of each agent, both tools passed 207 of 207 withheld tests. Four worktrees added 414 MB and four set-ups, and quilt added 1 MB. [status.md](status.md#wordpress-seven-real-changes-both-ways) has the figures for all seven changes.
+In the recorded run, with a script in place of each agent, both tools passed 207 of 207 withheld tests. Four worktrees added 414 MB and four set-ups, and quilt added 1 MB. [Status](status.md#wordpress-seven-real-changes-both-ways) has the figures for all seven changes.
 
 ## Where the model comes from
 
@@ -180,7 +180,7 @@ A worktree per agent gives each agent a full checkout. quilt gives each a view o
 | A signature changed under another agent's code | merges cleanly, and the main line was left failing | the check command runs, and the other agent is told |
 | Merge of a branch that changed no signature | 0.01 s for `git merge` | 0.2 to 0.4 s on a Python project |
 
-The figures are in [status.md](status.md); the WordPress rows are one run each.
+The figures are in [Status](status.md#measured-so-far); the WordPress rows are one run each.
 
 The changelog case, as run, is [scenario 7a](scenarios.md#7a-every-agent-adds-a-changelog-line-two-add-a-dependency-line).
 
@@ -193,6 +193,6 @@ The changelog case, as run, is [scenario 7a](scenarios.md#7a-every-agent-adds-a-
 - A signature change runs one full check, and such merges wait for each other.
 - Work that does not overlap gains little in time: on the WordPress changes quilt's time advantage came from not setting up four copies, and the two tools tied on one change (5.4 s each).
 
-[status.md](status.md) lists what is not verified.
+[Status](status.md#not-verified) lists what is not verified.
 
-The exact rules are on [Rules and internals](rules).
+The exact rules are on [Rules and internals](rules.md).

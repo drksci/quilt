@@ -1,6 +1,16 @@
 # Status
 
-Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository; the tests are black-box and run it as a command. On 28 November 2026 `npx -y github:drksci/quilt --version` and the install script were each run against the release on Linux x86-64 and gave `git-quilt 0.1.0`, and the released wheel was run with `uvx` from a local copy. The same two lines were run against 0.1.1 and gave `git-quilt 0.1.1`, and with that binary work left in a view when quilt was killed was saved by the next command. The `smoke` workflow then ran 0.1.1 on all four kinds of machine (Linux and macOS, x86-64 and ARM) and passed on each: the `npx` line, the install script, and a branch worked on in a view and merged ([run](https://github.com/drksci/quilt/actions/runs/46157197596)). No person has used quilt on a Mac. The earlier Python build was removed in the move to Rust. Figures below that were taken with it say so.
+What quilt can do today, what has been measured and how, and what is not built or not verified. The step marked **next** is at the end.
+
+Alpha. The [latest release](https://github.com/drksci/quilt/releases/latest) has ready-built binaries for Linux (x86-64 and ARM) and macOS (Apple silicon and Intel). The loop (work on a branch in a view, save, merge, plan) runs and is tested on Linux. No person has used quilt on a Mac.
+
+quilt is one Rust program, `git-quilt`, built from `Cargo.toml` at the root of the repository. The tests are black-box and run it as a command. The earlier Python build was removed in the move to Rust; figures below that were taken with it say so.
+
+Releases checked by hand and in CI:
+
+- **0.1.0**, 28 November 2026: `npx -y github:drksci/quilt --version` and the install script, each on Linux x86-64, gave `git-quilt 0.1.0`. The released wheel ran with `uvx` from a local copy.
+- **0.1.1**: the same two lines gave `git-quilt 0.1.1`, and work left in a view when quilt was killed was saved by the next command.
+- **0.1.1 in CI**: the `smoke` workflow passed on all four kinds of machine (Linux and macOS, x86-64 and ARM): the `npx` line, the install script, and a branch worked on in a view and merged ([run](https://github.com/drksci/quilt/actions/runs/46157197596)).
 
 | Section | Holds |
 |---|---|
@@ -191,7 +201,7 @@ Linux 6.18 on ext4, 4-core 2.1 GHz Xeon, each repository with its dependencies i
 | Checkout view: disk used | not timed | 403 MB | 829 MB apparent |
 | Clone view | not available on ext4 | not available on ext4 | not available on ext4 |
 
-<details markdown="1">
+<details>
 <summary>How to read the view table</summary>
 
 - An overlay view is made in about 20 ms whatever the size of the dependencies, because nothing is copied. Flask's 494 tests pass in it. The main checkout was clean after every run.
@@ -220,7 +230,7 @@ Flask at `49943b5a`, four agents per task, one run each: Claude Code 2.1.332 (Cl
 - In the last task quilt merged the signature change first and sent the agent whose test used the old signature back with a note. It changed its test, and the main line passed. With worktrees the two merged cleanly and the main line was left failing.
 - One harness and one model, on small tasks.
 
-<details markdown="1">
+<details>
 <summary>History of the runs</summary>
 
 This is the fifth run of the benchmark. The second, third and fifth gave the same picture within a few seconds per task. The fourth stopped part-way when one of four parallel `git worktree add` calls failed in the worktree arm; the harness now retries that step and writes results as it goes. The first found two faults, both fixed and tested since: the main checkout was not always brought up to its branch after a merge, and an idle view saw files that other branches had merged as its own untracked files.
@@ -261,7 +271,7 @@ Measured on one Linux machine (6.18.44, 4 cores, a cloud container as root). No 
 - Flask's 494 tests pass in the clone and in the copy on both filesystems, and the main checkout was clean after each run.
 - On XFS and Btrfs, the Python build's `pytest tests/test_task.py -k view` ran the clone test that skips on ext4, and it passed. That file is gone; the black-box tests in `tests/conformance/test_cli_views.py` skip a kind of view the machine cannot make, with the reason. The previous `cp --reflink=always` path also passed on both.
 
-<details markdown="1">
+<details>
 <summary>Library against `cp` for the clone</summary>
 
 Three runs each, timing the clone of the installed dependencies.
