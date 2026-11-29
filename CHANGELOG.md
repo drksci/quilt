@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The docs site is drawn by docsify from the Markdown under `docs/`, served by GitHub Pages from `main` with no build. `docs/theme.css` sets it as GitHub sets a repository, from the palette in `pages/tokens.css`, with a bar along the top holding search and the four sections, a sidebar of pages, "On this page" beside a wide page, copy buttons, GitHub's alerts, status badges and previous and next links (`docs/quilt.js`). The old addresses (`/usage`, `/status#…` and the rest) still lead to their page and heading. The Jekyll layout is removed, and the `site` job in CI is replaced by `tests/test_docs.py`, which checks every page, link, anchor and picture.
+- New pages: an introduction with the philosophy and paradigms every part of quilt rests on; a vocabulary of every term, in Git's words first; the architecture as five layers (ground, workspace, merging, coordination, surfaces), each with its overview, philosophy, paradigms, parts, source and tests; and four use cases told from a recorded run (helper, changelog, signature, ports), each section with a front page of cards. What is still to be written on each layer page is marked as such.
+
 ## 0.1.2, 28 November 2026
 
 - The design page is split in two. `docs/design.md` keeps the explanation (the problem, the seven steps, a worked example, the model, the comparison with worktrees), each part with its picture, and `docs/rules.md` takes the exact rules, internals, risks and related work. The site's navigation lists Rules. The usage page's `init` and `units` sections have pictures drawn from real output by `scripts/demo_console.py`.

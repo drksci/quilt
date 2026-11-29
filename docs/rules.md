@@ -1,6 +1,8 @@
 # Rules and internals
 
-The exact rules quilt follows, in the order a branch meets them: the branch, its view, saving, merging, the kind of each file, locks, plans and patches. After the rules come how quilt fits an agent's tools, the two rules for building it, how it is measured, the known risks, the platform facts and the related work. [How it works](design) explains the model first.
+The exact rules quilt follows, in the order a branch meets them, then how it fits an agent's tools, how it is built and measured, its known risks and the related work. For a reader who wants the precise behaviour; [How it works](design.md) explains the model first.
+
+## The rules, in the order a branch meets them
 
 ### A branch is the unit of work
 
@@ -25,7 +27,7 @@ Tests and builds are native processes that need real files. A view is a linked G
 
 quilt takes the finest tier the machine supports. Nobody chooses one or installs anything for it, and the commands and their results are the same on each.
 
-A view holds files, not sockets, so two views would still share the machine's ports. A command that runs in a view therefore also gets a network namespace of its own, made by `pasta` (from passt), which copies the machine's addresses, routes and name servers so the outside network still works. `127.0.0.1` is the command's own, and the machine's loopback is reached only for the proxy the environment names and for ports listed in `QUILT_HOST_PORTS`. Where `pasta` is missing or refused, the command runs with the machine's ports and quilt says so once. [usage.md](usage.md#private-ports-in-a-view) has the details.
+A view holds files, not sockets, so two views would still share the machine's ports. A command that runs in a view therefore also gets a network namespace of its own, made by `pasta` (from passt), which copies the machine's addresses, routes and name servers so the outside network still works. `127.0.0.1` is the command's own, and the machine's loopback is reached only for the proxy the environment names and for ports listed in `QUILT_HOST_PORTS`. Where `pasta` is missing or refused, the command runs with the machine's ports and quilt says so once. [Private ports](usage.md#private-ports-in-a-view) has the details.
 
 The overlay is mounted on the main checkout's own path, and only the command's namespace sees it. Every absolute path recorded in a virtual environment or a build cache therefore leads into the view, and several branches each have a mount at that one path at the same time. Two agents ran a Python project's 494 tests at once this way, at the same path, on different branches.
 
@@ -167,7 +169,7 @@ What a fill's merge does not promise: that the body is right. A wrong body is wr
 
 Not built: a check that a branch filling a patch changed only what was assigned to it, and anything that re-plans when a fill turns out to need a different signature. Today that case is a signature change, which takes the checked path.
 
-### Fitting in
+## Fitting in with an agent's tools
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/quiet-dark.svg"><img alt="quilt adds no file, hook or service to the repository. Its state is in refs/quilt and .git/quilt inside .git." src="img/quiet-light.svg" width="100%"></picture>
 
@@ -177,7 +179,7 @@ quilt works at the level of files and processes, underneath the agent. It does n
 - The check command comes from the repository: an executable `check` or `test` script, a Makefile target, or a command quoted in a rule file. Where none is found, `merge` says the result was not checked.
 - `git quilt init` reports what was found and writes nothing.
 - `git quilt mcp` serves the same functions as tools over the Model Context Protocol, for an agent with no shell. It is an adapter and holds no state. Other agent protocols would be further adapters of the same size; none has been looked at.
-- quilt needs no install: `uvx --from git+https://github.com/drksci/quilt git-quilt …` runs any command from a cache.
+- quilt needs no install: `npx -y github:drksci/quilt …` fetches the ready-built binary on first use and runs any command from a cache.
 
 ### What an agent cannot do from where it is
 
@@ -202,11 +204,11 @@ Two things in earlier drafts were dropped on that rule. A splice that lifts sing
 
 ## Measuring it
 
-The figures so far are in [status.md](status.md). The plan has three layers, cheapest first.
+The figures so far are in [Status](status.md#measured-so-far). The plan has three layers, cheapest first.
 
 1. **Survey** (built). Reads history and reports collisions by file, by function and by kind of file, and the rate of signature changes.
 2. **Replay** (not built). Takes real commits, breaks them into edits to single functions and pushes them through views and `merge` concurrently in shuffled orders. It passes when the final tree matches history and the check is green after every merge. It would also show where Git's merge refuses changes that touch different functions, which is the evidence a finer merge would need. This tests the mechanism and is not a benchmark.
-3. **Live runs** (not built). A task is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never merged, and time the branch spent red. Results are reported with the run count and the raw traces kept.
+3. **Live runs** (two of the four arms, a worktree per agent and quilt, run once per task on Flask: [Real agents, both ways](status.md#real-agents-both-ways); not yet on WordPress). A task is a starting commit, a prompt, the observables and the scoring. Arms run on the same model, agent count and token budget: one agent serially, a worktree per agent, a shared tree with no coordination, and quilt. Observables are hidden-test pass rate, time to green, tokens, time blocked, lost swaps, tokens spent on edits that never merged, and time the branch spent red. Results are reported with the run count and the raw traces kept.
 
 Tasks come in three shapes: disjoint work, a shared file, and a forced signature change.
 

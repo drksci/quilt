@@ -35,11 +35,3 @@ jobs:
           git config --global user.email ci@localhost
       - run: cargo build
       - run: uv run pytest -q -rfEs -n auto tests/conformance
-  site:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/jekyll-build-pages@v1
-        with:
-          source: docs
-          destination: _site
