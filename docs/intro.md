@@ -64,12 +64,13 @@ The piece of a change that several agents depend on goes in first, with its fina
 
 Nothing stops an agent from writing. Overlaps are reported while agents work (`git quilt status`) and settled when a branch merges. The rule at merge depends on the kind of change: a body merges at once, a signature is checked first, a list is merged as the union of both sides. See [Merging](layers/merging.md).
 
-## How these pages are laid out
+## Where to go next
 
-| Section | Holds | Read it when |
-|---|---|---|
-| [Vocabulary](vocabulary.md) | Every term, in Git's words first | A word on another page is new |
-| [Usage](usage.md) | Install, a first run, each command with its output | You are about to use it |
-| [Use cases](examples/helper.md) | Real runs, told from the request to the merge | You want to see it work |
-| [Architecture](layers/README.md) | Every part of quilt, layer by layer, simplest first | You want to know how it works and why |
-| Reference: [Rules](rules.md), [Scenarios](scenarios.md), [Benchmarks](benchmarks.md), [Status](status.md) | Exact rules, cases, measurements, what is built | You need a precise answer |
+<div class="card-grid">
+<a href="#/vocabulary"><b>Vocabulary</b><span>Every term, in Git's words first. Read it when a word on another page is new.</span></a>
+<a href="#/usage"><b>Usage</b><span>Install, a first run, and each command with its real output.</span></a>
+<a href="#/examples/README"><b>Use cases</b><span>Four real runs, told from the request to the merge.</span></a>
+<a href="#/layers/README"><b>Architecture</b><span>Every part of quilt, layer by layer, simplest first.</span></a>
+<a href="#/rules"><b>Rules</b><span>The exact rules, in the order a branch meets them.</span></a>
+<a href="#/status"><b>Status</b><span>What is built, what is measured, and what is not verified.</span></a>
+</div>

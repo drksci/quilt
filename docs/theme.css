@@ -188,3 +188,60 @@ ul.plain b { color: var(--text); }
 @media (max-width: 600px) { .stack .layer { grid-template-columns: 1fr; } .stack i { grid-column: 1; } }
 .sidebar { display: flex; flex-direction: column; }
 .sidebar .app-name { order: -1; }
+
+/* ---- Frame, as GitHub draws a repository: a bar along the top, pages on the left, the page,
+   and "On this page" on the right. These rules follow and replace the frame above. ---- */
+:root { --bar: 56px; --side: 264px; --toc: 220px; }
+html { scroll-padding-top: calc(var(--bar) + 16px); }
+.topbar { position: fixed; top: 0; left: 0; right: 0; height: var(--bar); z-index: 6; display: flex; align-items: center; gap: 16px;
+  padding: 0 16px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-bottom: 1px solid var(--grid);
+  backdrop-filter: saturate(180%) blur(8px); -webkit-backdrop-filter: saturate(180%) blur(8px); }
+.topbar .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; color: var(--text); flex: none; }
+.topbar .brand:hover { text-decoration: none; }
+.topbar .brand img { width: 24px; height: 24px; }
+.topbar nav { display: flex; gap: 2px; font-size: 14px; }
+.topbar nav a { color: var(--soft); padding: 6px 10px; border-radius: 6px; white-space: nowrap; position: relative; }
+.topbar nav a:hover { color: var(--text); background: color-mix(in srgb, var(--grid) 60%, transparent); text-decoration: none; }
+.topbar .sections a.here { color: var(--text); font-weight: 600; }
+.topbar .sections a.here::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -11px; height: 2px; border-radius: 2px; background: var(--stitch); }
+.topbar .find { margin-left: auto; width: 260px; }
+.topbar .search { padding: 0; border: 0; margin: 0; position: relative; }
+.topbar .search input { height: 32px; background: var(--surface); }
+.topbar .search .results-panel.show { position: absolute; top: 40px; right: 0; width: min(440px, 92vw); max-height: 70vh; overflow: auto;
+  background: var(--surface); border: 1px solid var(--grid); border-radius: 8px; padding: 4px 12px; box-shadow: 0 8px 24px rgba(1,4,9,.2); margin: 0; }
+.topbar .menu { display: none; width: 32px; height: 32px; padding: 7px; border: 1px solid var(--grid); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; }
+.topbar .menu svg { width: 16px; height: 16px; display: block; }
+
+.sidebar { top: var(--bar); width: var(--side); padding-top: 16px; }
+.sidebar .app-name, .sidebar-toggle { display: none !important; }
+.content { margin-left: var(--side); padding: calc(var(--bar) + 40px) 48px 64px; }
+.markdown-section { max-width: 820px; margin: 0; }
+body.home .markdown-section { max-width: 1040px; margin: 0 auto; }
+
+.toc { display: none; position: fixed; top: calc(var(--bar) + 40px); right: 24px; width: var(--toc); max-height: calc(100vh - var(--bar) - 64px);
+  overflow: auto; font-size: 13px; line-height: 1.4; }
+.toc b { display: block; font-size: 12px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.toc a { display: block; padding: 5px 0 5px 12px; color: var(--soft); border-left: 1px solid var(--grid); }
+.toc a:hover { color: var(--text); text-decoration: none; }
+.toc a.here { color: var(--text); border-left: 2px solid var(--stitch); padding-left: 11px; }
+@media (min-width: 1320px) {
+  body:not(.home) .toc:not(:empty) { display: block; }
+  body:not(.home) .content { padding-right: calc(var(--toc) + 64px); }
+  .markdown-section { margin: 0 auto; }
+}
+@media (max-width: 1100px) { .topbar .sections { display: none; } }
+@media (max-width: 860px) {
+  .topbar .menu { display: block; }
+  .topbar .find { width: auto; flex: 1; min-width: 0; }
+  .topbar .ends { display: none; }
+  .content { margin-left: 0; padding: calc(var(--bar) + 24px) 16px 80px; }
+  .sidebar { transform: translateX(-100%); }
+  body.close .sidebar { transform: translateX(-100%); }
+  body.nav-open .sidebar { transform: none; box-shadow: 0 8px 24px rgba(1,4,9,.25); }
+}
+@media (min-width: 861px) { body.close .sidebar { transform: none; } }
+
+/* Cards that lead to the pages of a section. */
+.card-grid a { transition: border-color .15s, transform .15s; }
+.card-grid a:hover { transform: translateY(-1px); }
+.card-grid .tag { display: inline-block; font-size: 11px; font-weight: 600; color: var(--tone, var(--soft)); margin-bottom: 6px; }

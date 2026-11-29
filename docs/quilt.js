@@ -110,7 +110,57 @@
   const first = location.hash.match(/^(#\/[^?]*\?id=)([0-9].*)$/);
   if (first) history.replaceState(null, "", first[1] + "_" + first[2]);
 
+  // The bar along the top, as on a GitHub repository: the name, search, and the main sections.
+  const sections = [
+    ["Docs", "#/intro", /^\/(intro|vocabulary|usage|design)?$/],
+    ["Use cases", "#/examples/README", /^\/examples\//],
+    ["Architecture", "#/layers/README", /^\/layers\//],
+    ["Reference", "#/rules", /^\/(rules|scenarios|benchmarks|status)$/],
+  ];
+  function addTopbar() {
+    const bar = document.createElement("header");
+    bar.className = "topbar";
+    bar.innerHTML = `<button class="menu" type="button" aria-label="Pages"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 3h14M1 8h14M1 13h14" stroke="currentColor" stroke-width="1.5"/></svg></button>
+      <a class="brand" href="#/"><img src="pages/logo.svg" alt="">quilt</a>
+      <nav class="sections" aria-label="Sections">${sections.map(([w, h]) => `<a href="${h}">${w}</a>`).join("")}</nav>
+      <div class="find"></div>
+      <nav class="ends" aria-label="Elsewhere"><a href="pages/index.html">Replays</a><a href="${repo}">GitHub</a></nav>`;
+    document.body.prepend(bar);
+    bar.querySelector(".menu").addEventListener("click", (e) => { e.stopPropagation(); document.body.classList.toggle("nav-open"); });
+    // A tap outside the open list of pages closes it.
+    document.addEventListener("click", (e) => { if (!e.target.closest(".sidebar")) document.body.classList.remove("nav-open"); });
+    const toc = document.createElement("nav");
+    toc.className = "toc"; toc.setAttribute("aria-label", "On this page");
+    document.body.append(toc);
+  }
+  function placeSearch() {
+    const search = document.querySelector(".sidebar .search");
+    const spot = document.querySelector(".topbar .find");
+    if (search && spot && !spot.contains(search)) spot.append(search);
+  }
+  function markSection(path) {
+    document.querySelectorAll(".topbar .sections a").forEach((a, i) => a.classList.toggle("here", sections[i][2].test(path)));
+  }
+
+  // "On this page", beside the page on a wide screen, with the section being read marked.
+  let spy;
+  function addToc(root) {
+    const toc = document.querySelector(".toc");
+    if (!toc) return;
+    const heads = [...root.querySelectorAll("h2[id]")].filter((h) => !h.closest(".idea"));
+    toc.innerHTML = heads.length < 2 ? "" : "<b>On this page</b>" + heads.map((h) =>
+      `<a href="${location.hash.split("?")[0]}?id=${h.id}" data-id="${h.id}">${h.textContent.trim()}</a>`).join("");
+    if (spy) removeEventListener("scroll", spy);
+    spy = () => {
+      let now = heads[0];
+      for (const h of heads) if (h.getBoundingClientRect().top < 120) now = h;
+      toc.querySelectorAll("a").forEach((a) => a.classList.toggle("here", !!now && a.dataset.id === now.id));
+    };
+    addEventListener("scroll", spy, { passive: true }); spy();
+  }
+
   function quilt(hook, vm) {
+    hook.mounted(addTopbar);
     hook.beforeEach((md) => fixIds(md));
     hook.doneEach(() => {
       const root = document.querySelector(".markdown-section");
@@ -124,6 +174,8 @@
       // A table written with an empty header row ("| | |") is a list of facts: drop the empty row.
       for (const head of root.querySelectorAll("thead")) if (!head.textContent.trim()) head.remove();
       markAlerts(root); addCopy(root); addBadges(root); keepShortCode(root); addFoot(root, vm);
+      placeSearch(); markSection(vm.route.path); addToc(root);
+      document.body.classList.remove("nav-open");
       const h1 = root.querySelector("h1");
       document.title = vm.route.path === "/" ? "quilt" : `${h1 ? h1.textContent.replace(/#$/, "").trim() : ""} · quilt`;
     });

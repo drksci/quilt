@@ -25,6 +25,7 @@ Each page has one purpose, taken from the four kinds in [Diátaxis](https://diat
 | `README.md` | The landing page: one section per idea, text beside its table or above its picture |
 | `intro.md` | Explanation: what quilt is, and the root philosophy and paradigms every layer inherits |
 | `vocabulary.md` | Reference: every term, in Git's words first |
+| `examples/README.md`, `layers/README.md` | A section's front page: what it holds, then a card or a band for each page |
 | `examples/NAME.md` | Explanation told as a story: one use case from a recorded run, from the scene to the result |
 | `layers/NAME.md` | Explanation and reference: one layer of the architecture |
 | `usage.md` | How-to and reference: each command, with its output |
@@ -37,7 +38,7 @@ Each page has one purpose, taken from the four kinds in [Diátaxis](https://diat
 
 ### The site
 
-GitHub Pages serves `docs/` from `main` as it is (`.nojekyll`). `docs/index.html` loads [docsify](https://docsify.js.org/), which draws each Markdown page in the browser: there is no build. `docs/theme.css` sets the pages as GitHub sets a repository and its rendered Markdown, using only the variables in `pages/tokens.css`. `docs/quilt.js` adds what docsify lacks: GitHub's `> [!NOTE]` alerts, a copy button on code blocks, status badges (a table cell that reads `handled`, `flagged`, `same as Git`, `not handled`, `built`, `not built`, `not verified` or `pending`), previous and next links in the sidebar's order, and an edit link. Do not write these by hand. `_sidebar.md` is the order of the site. `tests/test_docs.py` checks every page, link, anchor and picture.
+GitHub Pages serves `docs/` from `main` as it is (`.nojekyll`). `docs/index.html` loads [docsify](https://docsify.js.org/), which draws each Markdown page in the browser: there is no build. `docs/theme.css` sets the pages as GitHub sets a repository and its rendered Markdown, using only the variables in `pages/tokens.css`. `docs/quilt.js` adds what docsify lacks: a bar along the top (the name, the four sections, search, Replays and GitHub), "On this page" on the right of a wide screen, GitHub's `> [!NOTE]` alerts, a copy button on code blocks, status badges (a table cell that reads `handled`, `flagged`, `same as Git`, `not handled`, `built`, `not built`, `not verified` or `pending`), previous and next links in the sidebar's order, and an edit link. Do not write these by hand. `_sidebar.md` is the order of the site. `tests/test_docs.py` checks every page, link, anchor and picture.
 
 - **Names are one plain word.** A use case is `examples/helper.md`, not `examples/wordpress-script-helper.md`; a layer is `layers/merging.md`.
 - **Links are relative `.md` links** (`[Status](status.md#not-verified)`). In raw HTML, use the route: `href="#/status?id=not-verified"`.

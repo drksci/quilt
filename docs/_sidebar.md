@@ -5,6 +5,7 @@
   - [Usage](usage.md)
   - [A request, step by step](design.md)
 - **Use cases**
+  - [All use cases](examples/README.md)
   - [Helper](examples/helper.md)
   - [Changelog](examples/changelog.md)
   - [Signature](examples/signature.md)
