@@ -6,6 +6,11 @@
 
 **Many agents, one repository, no worktrees.**
 
+<p align="center">
+  <a href="https://drksci.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://drksci.com/badge/by-drksci-dark.svg"><img src="https://drksci.com/badge/by-drksci.svg" alt="by drksci" height="20"></picture></a>
+  &nbsp;<a href="https://drksci.com/quilt"><b>Read the write-up on drksci.com</b></a>
+</p>
+
 [![status: alpha](https://img.shields.io/badge/status-alpha-bc4c00)](https://drksci.github.io/quilt/status)
 [![checks](https://github.com/drksci/quilt/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/drksci/quilt/actions/workflows/check.yml)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-1a7f37)](LICENSE)
@@ -104,3 +109,9 @@ No run with real agents has been counted yet. [Method and sources](https://drksc
 Alpha. Binaries for Linux and macOS (x86-64 and ARM). The overlay view is Linux only. [Status](https://drksci.github.io/quilt/status) lists what is built and what is not verified.
 
 [Contributing](CONTRIBUTING.md) · [MIT licence](LICENSE)
+
+## Support
+
+quilt has measured seven WordPress changes with no model in the loop. The goal now is real agents on the same seven, more than once each, and the same run on a Mac. Agents bill by the token and Macs bill by the Mac, so every beer helps.
+
+<p><a href="https://ko-fi.com/Z6F22BJVPR"><picture><source media="(prefers-color-scheme: dark)" srcset="https://drksci.com/badge/shout-a-beer-dark.svg"><img src="https://drksci.com/badge/shout-a-beer.svg" alt="Shout a beer on Ko-fi" height="20"></picture></a></p>
